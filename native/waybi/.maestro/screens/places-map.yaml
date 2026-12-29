@@ -1,6 +1,9 @@
 # The map with the picked circle's places as rings and pictures. On CI's emulator a map's pins and pictures are drawn
 # into the map and never reach the screen's element list (Kai's pin isn't there either), so this flow waits for the map
-# and takes the picture; opening a place from its picture is on the release check list.
+# and takes the picture; opening a place from its picture is on the release check list. The map opens on Kai close in,
+# where no place was in view (Dec 29), so the camera moves to Family's places in Brooklyn first, at 11.8, just past
+# where places show (PLACES_MIN_ZOOM): Home, the corner store, School and the swim club, all clear of the round
+# buttons on the OnePlus 12 (scripts/checks/waybiMapZoomViews.ts). Work, across the river, is out of this view.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -15,4 +18,14 @@ appId: dev.moondreams.waybi
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 5000
+- openLink: waybi://dev/look?lat=40.681&lon=-73.954&zoom=11.8
+- extendedWaitUntil:
+    visible:
+      id: map-style-loads
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
 - takeScreenshot: 01-map

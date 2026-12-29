@@ -7,7 +7,7 @@ const DB = `http://127.0.0.1:9000`;
 const NS = `${PROJECT}-default-rtdb`;
 const owner = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const at = Date.now();
-const spot = { lat: 40.66, lon: -73.86, accuracyM: 8, atMs: at, updatedAt: at };
+const spot = { lat: 40.7, lon: -73.89, accuracyM: 8, atMs: at, updatedAt: at };
 for (const path of ['waybi/live/seed-kai', 'waybi/stream/seed-kai']) {
   const res = http.request(`${DB}/${path}.json?ns=${NS}`, { method: 'PUT', headers: owner, body: JSON.stringify(spot) });
   if (res.status >= 300) throw new Error(`map-zooms Kai ${path}: ${res.status} ${res.body}`);
