@@ -1,5 +1,4 @@
 # Late alerts (owner, Dec 22): an arrival recorded with no connection reaches the server within a minute of the phone
-# Probe run for #2022 (throwaway branch waybi-g56-probe, never merged): this line only makes the flow run.
 # coming back online, without waiting for a location fix. And nothing goes while no circle can hear (owner, Dec 28:
 # "nothing saved when no circle can hear"): an arrival kept offline isn't sent once the person has gone Hidden or
 # started a break everywhere, and one made while nobody hears isn't kept at all. Run once signed in (sign-in.yaml), on
