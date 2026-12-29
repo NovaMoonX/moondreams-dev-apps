@@ -49,15 +49,15 @@ const school = {
 };
 
 check('a size stays in range and lands on a nearby stop', () => {
-  assert.equal(settleRadius(40, 'metric'), 100);
+  assert.equal(settleRadius(40, 'metric'), 60);
   assert.equal(settleRadius(9000, 'metric'), 500);
   assert.equal(settleRadius(158, 'metric'), 150);
   assert.equal(settleRadius(220.4, 'metric'), 220);
   assert.equal(settleRadius(291, 'metric'), 300);
-  // In miles the stops are 350 ft, 500 ft, 0.2 mi and 0.3 mi.
+  // In miles the stops are 200 ft, 500 ft, 0.2 mi and 0.3 mi.
   assert.equal(settleRadius(158, 'imperial'), 152);
   assert.equal(settleRadius(313, 'imperial'), 322);
-  assert.equal(settleRadius(40, 'imperial'), 107);
+  assert.equal(settleRadius(40, 'imperial'), 61);
   // Saving keeps a size as it is, only in range, so a mile stop isn't moved onto a meter one.
   assert.equal(clampRadius(152), 152);
   assert.equal(clampRadius(640.2), 500);
@@ -445,23 +445,32 @@ check(
   },
 );
 
-check('a place with no address shows its map numbers, short enough to paste into a map app', () => {
-  assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
-  assert.equal(spotLine({ lat: 30.26721, lng: -97.74306 }), '30.2672, -97.7431');
-  assert.equal(spotLine({ lat: -33.86882, lng: 151.20929 }), '-33.8688, 151.2093');
-  // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
-  assert.equal(pinAddress({}), '');
-  assert.equal(cleanAddress(''), null);
-});
+check(
+  'a place with no address shows its map numbers, short enough to paste into a map app',
+  () => {
+    assert.equal(spotLine({ lat: 36.5, lng: -40.25 }), '36.5000, -40.2500');
+    assert.equal(
+      spotLine({ lat: 30.26721, lng: -97.74306 }),
+      '30.2672, -97.7431',
+    );
+    assert.equal(
+      spotLine({ lat: -33.86882, lng: 151.20929 }),
+      '-33.8688, 151.2093',
+    );
+    // Never saved: a pin where nothing has a name keeps no address, so a later lookup can still name it.
+    assert.equal(pinAddress({}), '');
+    assert.equal(cleanAddress(''), null);
+  },
+);
 
 check('the size stops read as round numbers in miles', () => {
   const stops = PLACE_SIZE_STOPS.imperial.map((stop) =>
     formatDistance(stop.meters, 'imperial'),
   );
-  assert.deepEqual(stops, ['350 ft', '500 ft', '0.2 mi', '0.3 mi']);
+  assert.deepEqual(stops, ['200 ft', '500 ft', '0.2 mi', '0.3 mi']);
   assert.deepEqual(
     PLACE_SIZE_STOPS.metric.map((stop) => stop.meters),
-    [100, 150, 300, 500],
+    [60, 150, 300, 500],
   );
 });
 

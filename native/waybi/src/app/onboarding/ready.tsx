@@ -27,6 +27,7 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
+import { afterLevelPicked } from '@/permissions/watchOnly';
 import { WaybiArt } from '@/art/WaybiArt';
 import { useWaitingLevel } from '@/data/pendingChoices';
 
@@ -234,9 +235,11 @@ function Joined({
   const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next, mine?.level ?? 'places').catch((error: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, error),
-    );
+    setMyLevel(uid, cid, next, mine?.level ?? 'places')
+      .then(() => afterLevelPicked(next, '/map'))
+      .catch((error: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, error),
+      );
 
   return (
     <Screen

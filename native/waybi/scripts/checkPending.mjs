@@ -117,6 +117,26 @@ const cases = [
       /stillSees\(\s*mine\s*[,)]/.test(readFileSync(f, 'utf8')));
     assert.deepEqual(bad.map((f) => f.split('/src/')[1]), [], 'use useStillOnServer (pendingChoices) for what the circle still sees');
   }],
+  ['a pick counts as sent only once the server confirms it, never on the connection flag (Dec 28)', () => {
+    // "Not sent yet" reads the picks still saved on the phone (useWaitingSince), so sendChoice may take a pick off only
+    // after the database write resolves (the server's acknowledgement) or the rules refuse it. The connection flag
+    // (.info/connected) can say "online" for a moment after the signal is gone; it may only start a resend.
+    const src = readFileSync(new URL('../src/data/pendingChoices.ts', import.meta.url), 'utf8');
+    const start = src.indexOf('export async function sendChoice');
+    assert.ok(start >= 0, 'sendChoice not found in pendingChoices.ts');
+    const body = src.slice(start, src.indexOf('\n}\n', start));
+    assert.doesNotMatch(body, /info\/connected|whenConnected|confirmedWithin/, 'sendChoice must not decide on the connection flag or a timeout');
+    const write = body.indexOf('await update(');
+    assert.ok(write >= 0, 'sendChoice must await the database write');
+    const removals = [...body.matchAll(/removeIfSame\(/g)].map((m) => m.index);
+    assert.ok(removals.length > 0, 'sendChoice must take the pick off once sent');
+    for (const at of removals) {
+      const inCatch = body.lastIndexOf('catch', at) > write && body.slice(body.lastIndexOf('catch', at), at).includes('isRefusal');
+      assert.ok(at > write && (inCatch || body.slice(write, at).includes('}')), 'a pick comes off only after the write resolves, or in the refusal branch');
+    }
+    const watch = src.slice(src.indexOf('export function watchWaitingChoices'));
+    assert.doesNotMatch(watch.slice(0, watch.indexOf('\n}\n')), /removeIfSame|save\(uid, \{\}\)/, 'the connection flag only starts a resend');
+  }],
 ];
 
 const failures = cases.filter(([name, run]) => {

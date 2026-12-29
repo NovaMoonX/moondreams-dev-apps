@@ -14,12 +14,21 @@ It refuses a PR, naming why, when:
 - it is a draft or closed.
 A missing or stale design review is the `sections` check failing, so the second rule covers it.
 
-The train's PR lists each PR with the commit it was taken at, copies every answered item for Nova word for word, and
-asks for every part of the phone checks (the merge-train, all-screens and live-closed labels).
+Before it pushes, it runs the plain checks that need no packages on the merged branch (PLAIN_CHECKS) and stops if
+one fails: a merge can drop a line that each PR had on its own (Dec 28, #1979 lost an import that way). The type
+checks and lint need packages, so GitHub runs them: on a PR labelled merge-train, no phone part starts until they pass.
 
-Run: python3 scripts/mergeTrain.py NAME PR... (prints the plan), add --open to build, push and open the PR.
+The train's PR lists each PR with the commit it was taken at, copies every answered item for Nova word for word, and
+asks for every part of the phone checks (the merge-train, all-screens and live-closed labels). A label added after a
+PR opens doesn't change its runs, so the labels go on before the train's full branch is pushed: the PR opens on the
+first PR's merge alone, gets its labels, and then the whole train is pushed to it, which starts the run that counts
+(and replaces the first one).
+
+Run: python3 scripts/mergeTrain.py NAME PR... (prints the plan), add --open to build, check, push and open the PR.
+     python3 scripts/mergeTrain.py --check (runs the plain checks on the branch checked out now)
      python3 scripts/mergeTrain.py --self-test
 """
+import glob
 import json
 import re
 import subprocess
@@ -33,6 +42,17 @@ FAILED = {'failure', 'timed_out', 'cancelled', 'action_required', 'startup_failu
 NOT_COUNTED = {'version-label'}
 OWNER_BOX = re.compile(r'^\s*[-*]\s+\[([ xX])\]\s+(.*\(who:[^)]*\b(?:owner|nova)\b[^)]*\).*)$', re.I)
 TRAIN_LABELS = ['merge-train', 'all-screens', 'live-closed', 'lane:ci']
+# Checks that need no installed packages, run on the merged branch before it is pushed. Every Waybi check*.mjs is
+# picked up by itself; scripts/checks/*.ts files go here only when they import nothing but Node's own modules.
+PLAIN_CHECKS = [
+    ['python3', 'scripts/checks/runInCi.py'],
+    ['node', '--experimental-strip-types', '--no-warnings', 'scripts/checks/personPictures.ts'],
+    ['bash', 'native/waybi/scripts/maestroLint.sh'],
+    ['bash', 'native/waybi/scripts/ciPartsTest.sh'],
+    ['bash', 'native/waybi/scripts/ciShareTest.sh'],
+    ['bash', 'native/waybi/scripts/ciTimeBudgetTest.sh'],
+    ['node', 'scripts/checks/tsSyntax.cjs'],
+]
 
 
 def gh(path):
@@ -134,6 +154,26 @@ def body(name, entries):
     return '\n'.join(lines)
 
 
+def plain_checks(root='.'):
+    """Every plain check that exists on this branch: the list above plus each native/waybi/scripts/check*.mjs."""
+    from os.path import exists, join
+    found = [c for c in PLAIN_CHECKS if exists(join(root, c[-1]))]
+    found += [['node', '--experimental-strip-types', '--no-warnings', f]
+              for f in sorted(glob.glob('native/waybi/scripts/check*.mjs', root_dir=root))]
+    return found
+
+
+def run_checks():
+    """Runs the plain checks on the branch checked out now; returns the ones that failed, with their last lines."""
+    failed = []
+    for cmd in plain_checks():
+        got = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if got.returncode != 0:
+            tail = (got.stdout + got.stderr).strip().splitlines()[-3:]
+            failed.append(f'{" ".join(cmd[-1:])}: ' + ' / '.join(tail))
+    return failed
+
+
 def git(*args):
     return subprocess.run(['git', *args], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -175,13 +215,23 @@ def main(argv):
             git('merge', '--abort')
             print(f'#{pr["number"]} clashes with the train so far ({clash.replace(chr(10), ", ")}): solve it by hand, or leave it out.')
             return 1
-    git('push', '-q', '-u', 'origin', name)
+    failed = run_checks()
+    if failed:
+        print(f'Not pushing {name}: {len(failed)} plain check(s) failed on the merged branch:')
+        for line in failed:
+            print(f'- {line}')
+        return 1
+    # Open the PR on the first PR's merge alone and put its labels on, then push the whole train: a label added after
+    # a PR opens doesn't change its runs, so the run that counts must start after the labels are there.
+    first = git('rev-list', '--first-parent', '--reverse', 'origin/main..HEAD').splitlines()[0]
+    git('push', '-q', '-u', 'origin', f'{first}:refs/heads/{name}')
     title = f'Waybi: merge train {name} ({", ".join("#" + str(pr["number"]) for pr, _ in entries)})'
     made = json.loads(subprocess.run(
         ['gh', 'api', f'repos/{REPO}/pulls', '-f', f'title={title}', '-f', f'head={name}', '-f', 'base=main',
          '-f', f'body={body(name, entries)}'], check=True, capture_output=True, text=True).stdout)
     subprocess.run(['gh', 'api', '-X', 'POST', f'repos/{REPO}/issues/{made["number"]}/labels',
                     *sum([['-f', f'labels[]={label}'] for label in TRAIN_LABELS], [])], check=True, capture_output=True)
+    git('push', '-q', 'origin', f'HEAD:refs/heads/{name}')
     print(f'Opened {made["html_url"]}. It merges nothing: merge it once its full run is green.')
     return 0
 
@@ -215,11 +265,26 @@ def self_test():
     text = body('train', [entry])
     assert '[#7](https://github.com/NovaMoonX/moondreams-dev-apps/pull/7) at aaaaaaaa' in text
     assert 'Fine? (who: owner) Nova: "Yes"' in text and '- [x] [#7]' in text
-    print('merge train: 14 cases pass.')
+    import os
+    import tempfile
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(f'{root}/native/waybi/scripts')
+        os.makedirs(f'{root}/scripts/checks')
+        for f in ['native/waybi/scripts/checkA.mjs', 'native/waybi/scripts/notACheck.mjs', 'scripts/checks/runInCi.py']:
+            open(f'{root}/{f}', 'w').close()
+        names = [c[-1] for c in plain_checks(root)]
+        assert 'native/waybi/scripts/checkA.mjs' in names and 'native/waybi/scripts/notACheck.mjs' not in names
+        assert 'scripts/checks/runInCi.py' in names and 'scripts/checks/personPictures.ts' not in names, \
+            'a listed check that is missing on this branch is left out, not failed'
+    print('merge train: 16 cases pass.')
 
 
 if __name__ == '__main__':
     if '--self-test' in sys.argv:
         self_test()
         sys.exit(0)
+    if '--check' in sys.argv:
+        failed = run_checks()
+        print(f'{len(plain_checks())} plain checks, {len(failed)} failed.' + ''.join(f'\n- {line}' for line in failed))
+        sys.exit(1 if failed else 0)
     sys.exit(main(sys.argv[1:]))

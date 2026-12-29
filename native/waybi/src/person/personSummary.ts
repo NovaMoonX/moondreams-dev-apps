@@ -80,8 +80,8 @@ export function closeFact(
   return { label, value: rough || mine === 'moving' ? `About ${words} away` : `${words} away` };
 }
 
-/** How exact the spot is, in a line of its own: "Most likely within 50 ft of this spot." Null when unknown. */
+/** How exact the spot is, small under where they are: "Most likely within 50 ft". Null when unknown. */
 export function exactLine(accuracyM: number | null, units: 'imperial' | 'metric' = 'imperial'): string | null {
   const close = howClose(accuracyM, units);
-  return close === null ? null : `Most likely ${close[0].toLowerCase()}${close.slice(1)} of this spot.`;
+  return close === null ? null : `Most likely ${close[0].toLowerCase()}${close.slice(1)}`;
 }

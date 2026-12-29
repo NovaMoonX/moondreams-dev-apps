@@ -193,6 +193,20 @@ export const watchCircleMembers = (
     onError,
   );
 
+/** The signed-in person's own record in one circle (level and break), or null once they aren't a member. */
+export const watchMyMembership = (
+  cid: string,
+  uid: string,
+  onChange: (member: CircleMember | null) => void,
+  onError: (error: Error) => void,
+) =>
+  watch(
+    `waybi/circles/${cid}/members/${uid}`,
+    (value) => readMember(uid, value),
+    onChange,
+    onError,
+  );
+
 /** The direct shares the signed-in person has made, each with the viewer and its end time. */
 export const watchMyDirectShares = (
   uid: string,
