@@ -250,3 +250,69 @@ export function replyFor(
     ttlSeconds: 60 * 60,
   });
 }
+
+/**
+ * A record is kept a day after its last ask: by then the ask can't be answered (`ANSWER_WITHIN_MS`) and no ask time
+ * on it counts for "asked 3 times today" (`ASK_HISTORY_MS`). The daily clean-up (checkInCleanup.ts) removes it, answer
+ * and all. A record with no ask time at all is stale too, since nothing on it can be used.
+ */
+export const CHECK_IN_KEEP_MS = Math.max(ANSWER_WITHIN_MS, ASK_HISTORY_MS);
+
+export function isStaleCheckIn(record: unknown, nowMs: number): boolean {
+  const times = askTimes(record, Number.MIN_SAFE_INTEGER);
+  if (times.length === 0) return true;
+  return nowMs - times[times.length - 1] > CHECK_IN_KEEP_MS;
+}
+
+export type CheckInCleanupStore = {
+  /** Everyone asked, each a key of `waybi/checkIns`. */
+  owners(): Promise<string[]>;
+  /** One person's records, by asker. */
+  recordsOf(owner: string): Promise<Record<string, unknown>>;
+  /**
+   * Removes one record only if it is still stale when written (`isStaleCheckIn` again, inside a transaction), so an
+   * ask made since it was read is never lost. True when it was removed.
+   */
+  removeIfStale(owner: string, asker: string, nowMs: number): Promise<boolean>;
+};
+
+export type CheckInCleanup = {
+  owners: number;
+  removed: number;
+  kept: number;
+  /** The owner the run stopped before, out of time; null when it went through everyone. */
+  stoppedAt: string | null;
+};
+
+/** Removes every check-in record whose last ask is more than a day old. Starts no new owner past `deadlineMs`. */
+export async function pruneCheckIns(
+  store: CheckInCleanupStore,
+  nowMs: number,
+  deadlineMs: number = Number.POSITIVE_INFINITY,
+  clock: () => number = Date.now,
+): Promise<CheckInCleanup> {
+  const result: CheckInCleanup = {
+    owners: 0,
+    removed: 0,
+    kept: 0,
+    stoppedAt: null,
+  };
+  for (const owner of await store.owners()) {
+    if (clock() >= deadlineMs) {
+      result.stoppedAt = owner;
+      break;
+    }
+    result.owners += 1;
+    for (const [asker, record] of Object.entries(
+      await store.recordsOf(owner),
+    )) {
+      if (
+        isStaleCheckIn(record, nowMs) &&
+        (await store.removeIfStale(owner, asker, nowMs))
+      )
+        result.removed += 1;
+      else result.kept += 1;
+    }
+  }
+  return result;
+}

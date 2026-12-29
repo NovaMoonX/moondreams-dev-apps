@@ -7,6 +7,8 @@ import {
   type RetentionStore,
   VISIT_RECORDED_FLOOR,
 } from './pointRetention.js';
+import { pruneCheckIns } from './checkIn.js';
+import { checkInCleanupStore } from './checkInCleanup.js';
 import { childKeys, shallowKeys } from './prunePoints.js';
 
 const TIMEOUT_SECONDS = 540;
@@ -43,7 +45,11 @@ const store = (): RetentionStore => {
   };
 };
 
-/** Removes visits the server recorded 30 days ago or more, once a day, so none is kept more than a day past 30 days. */
+/**
+ * Once a day: removes visits the server recorded 30 days ago or more, so none is kept more than a day past 30 days,
+ * and first every check-in record whose last ask is more than a day old (`pruneCheckIns`), so none is kept past two
+ * days. Each part logs its own failure and the other still runs.
+ */
 export const pruneWaybiVisits = onSchedule(
   {
     schedule: '20 5 * * *',
@@ -53,10 +59,25 @@ export const pruneWaybiVisits = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
+    const deadlineMs = startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS;
+    try {
+      const checkIns = await pruneCheckIns(
+        checkInCleanupStore(getDatabase().ref()),
+        startedAt,
+        deadlineMs,
+      );
+      if (checkIns.stoppedAt !== null)
+        logger.warn('waybi.checkIns.pruneStopped', checkIns);
+      else logger.info('waybi.checkIns.pruned', checkIns);
+    } catch (error) {
+      logger.error('waybi.checkIns.pruneFailed', {
+        code: (error as { code?: string })?.code ?? 'unknown',
+      });
+    }
     const result = await pruneOldPoints(store(), startedAt, {
       node: 'visits',
       byKey: false,
-      deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+      deadlineMs,
     });
     if (result.stoppedAt !== null)
       logger.warn('waybi.visits.pruneStopped', result);

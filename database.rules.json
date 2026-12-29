@@ -174,7 +174,7 @@
       "checkIns": {
         "$owner": {
           "$asker": {
-            ".read": "auth != null && (auth.uid === $owner || auth.uid === $asker)"
+            ".read": "auth != null && (auth.uid === $owner || (auth.uid === $asker && !root.child('waybi/blocks/' + $owner + '/' + $asker).exists()))"
           }
         }
       },

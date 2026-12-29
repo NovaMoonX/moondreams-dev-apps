@@ -643,6 +643,14 @@ def main():
         ('waybi check-ins: the asker adds an ask time', 'PUT', f'waybi/checkIns/{other}/{me}/asks/1766444400000', True, me_tok, 'deny'),
         ('waybi check-ins: the asker clears their ask times', 'DELETE', f'waybi/checkIns/{other}/{me}/asks', None, me_tok, 'deny'),
         ('waybi check-ins: the asked person clears an asker\'s ask times', 'DELETE', f'waybi/checkIns/{me}/{other}/asks', None, me_tok, 'deny'),
+        # Owner, Dec 29: someone who was blocked can't read their record with the person who blocked them, answer or ask
+        # times; the person who made the block still reads it, and so does anyone they ask.
+        ('waybi check-ins: a blocked asker reads their record with the blocker', 'GET', f'waybi/checkIns/{sharing["s"]["blockedMe"]}/{me}', None, me_tok, 'deny'),
+        ('waybi check-ins: a blocked asker reads their ask times with the blocker', 'GET', f'waybi/checkIns/{sharing["s"]["blockedMe"]}/{me}/asks', None, me_tok, 'deny'),
+        ('waybi check-ins: a blocked asker reads the answer on their record', 'GET', f'waybi/checkIns/{sharing["s"]["blockedMe"]}/{me}/answer', None, me_tok, 'deny'),
+        ('waybi check-ins: the person who blocked reads the ask to them', 'GET', f'waybi/checkIns/{sharing["s"]["blockedMe"]}/{me}', None, token(sharing['s']['blockedMe']), 'allow'),
+        ('waybi check-ins: the person who blocked reads their own ask to the one they blocked', 'GET', f'waybi/checkIns/{me}/{sharing["s"]["blockedMe"]}', None, token(sharing['s']['blockedMe']), 'allow'),
+        ('waybi check-ins: the blocked person reads an ask made to them', 'GET', f'waybi/checkIns/{me}/{sharing["s"]["blockedMe"]}', None, me_tok, 'allow'),
         # Alerts (#1606): what a viewer asked to hear about someone's place; only that viewer reads or writes it.
         ('waybi alerts: turns on arrive alerts for someone\'s place', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': True, 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi alerts: reads own alert choices', 'GET', f'waybi/alertsFor/{me}', None, me_tok, 'allow'),
