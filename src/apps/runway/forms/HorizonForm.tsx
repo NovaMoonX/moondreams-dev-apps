@@ -49,6 +49,7 @@ import { getGoalCost } from '@apps/runway/engine/horizonGoal';
 import { getNextTierRank } from '@apps/runway/engine/priorities';
 import CostForm from '@apps/runway/forms/CostForm';
 import { useEnvelopeIntoHorizonToast } from '@apps/runway/hooks/useEnvelopeIntoHorizon';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import { addHorizon } from '@apps/runway/store/actions/horizonActions';
@@ -62,7 +63,6 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import {
   selectBills,
   selectComingDays,
-  selectEnvelopes,
   selectGoals,
   selectHorizonItems,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -199,7 +199,7 @@ function HorizonForm({
   const today = todayAsUtcDate();
   const lastDate = addUtcMonths(today, LOOKAHEAD_MONTHS);
   const bills = useAppSelector((state) => selectBills(state, today));
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes } = useEnvelopesByUse(today);
   const goals = useAppSelector((state) => selectGoals(state, today));
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const comingDays = useAppSelector((state) => selectComingDays(state, today));

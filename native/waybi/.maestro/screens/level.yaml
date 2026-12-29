@@ -79,9 +79,14 @@ onFlowComplete:
     timeout: 10000
 - takeScreenshot: level-break-not-sent
 - runFlow: ../net/restore.yaml
+# The database library can take up to about a minute to reconnect (#1990): wait 90 s, and log the real time.
 - extendedWaitUntil:
     notVisible: "Not sent yet. .*"
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: level-Not-sent-yet
 
 # End the break so later flows see the normal seed.
 - runScript:
@@ -113,7 +118,11 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible:
       id: break-not-sent
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: level-break-Not-sent-yet
 
 # End the break again, then go back to the map.
 - runScript:

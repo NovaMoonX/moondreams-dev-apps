@@ -12,8 +12,8 @@ import {
   RUNWAY_SEARCH_THRESHOLD,
 } from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import {
-  selectEnvelopes,
   selectHorizonItems,
   selectItemLooks,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -48,7 +48,7 @@ function EnvelopePickSheet({
   onClose,
 }: EnvelopePickSheetProps) {
   const today = todayAsUtcDate();
-  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const { envelopes, isByUse } = useEnvelopesByUse(today);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));
   const looks = useAppSelector(selectItemLooks);
   const { isHidden } = useValuesHidden();
@@ -98,34 +98,41 @@ function EnvelopePickSheet({
                 {shownHorizons.length > 0 && (
                   <SectionDivider label={NEEDS_HOME_WORDS.bulkEnvelopes} />
                 )}
-                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                  {shown.map(({ item }) => {
-                    const name = looks.get(item.id)?.name ?? item.id;
-                    const effect = effectOf ? effectOf(item.id) : null;
-                    const lead = effect ? describePickEffect(effect) : null;
-                    return (
-                      <ItemRow
-                        key={item.id}
-                        name={name}
-                        emoji={looks.get(item.id)?.emoji ?? null}
-                        detailLead={lead}
-                        detail={
-                          effect && !isHidden
-                            ? describeRunsOut(
-                                effect.spillTo,
-                                (id) => looks.get(id)?.name ?? 'An envelope',
-                              )
-                            : null
-                        }
-                        isPrivate={lead !== null}
-                        ariaLabel={lead ? `${name}, ${lead.text}` : name}
-                        hiddenAriaLabel={name}
-                        isAction
-                        onOpen={() => onPick(item.id)}
-                      />
-                    );
-                  })}
-                </ul>
+                <div className='space-y-1.5'>
+                  {isByUse && (
+                    <p className='text-muted-foreground text-xs'>
+                      {NEEDS_HOME_WORDS.mostPickedFirst}
+                    </p>
+                  )}
+                  <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                    {shown.map(({ item }) => {
+                      const name = looks.get(item.id)?.name ?? item.id;
+                      const effect = effectOf ? effectOf(item.id) : null;
+                      const lead = effect ? describePickEffect(effect) : null;
+                      return (
+                        <ItemRow
+                          key={item.id}
+                          name={name}
+                          emoji={looks.get(item.id)?.emoji ?? null}
+                          detailLead={lead}
+                          detail={
+                            effect && !isHidden
+                              ? describeRunsOut(
+                                  effect.spillTo,
+                                  (id) => looks.get(id)?.name ?? 'An envelope',
+                                )
+                              : null
+                          }
+                          isPrivate={lead !== null}
+                          ariaLabel={lead ? `${name}, ${lead.text}` : name}
+                          hiddenAriaLabel={name}
+                          isAction
+                          onOpen={() => onPick(item.id)}
+                        />
+                      );
+                    })}
+                  </ul>
+                </div>
               </>
             )}
             {horizon && shownHorizons.length > 0 && (

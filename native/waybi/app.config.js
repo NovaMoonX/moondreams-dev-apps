@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.6',
+    version: '0.1.7',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -80,6 +80,10 @@ module.exports = {
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
+      // Expo's starting template adds "display over other apps", which Waybi never uses, so every build leaves it out
+      // and Android's app info and Play's reviewers don't list it (docs/waybi/permissions.md). One list for every build,
+      // development ones included, keeps the fingerprint the same everywhere (fingerprint.config.js).
+      blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
       // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
       // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
       intentFilters: [
