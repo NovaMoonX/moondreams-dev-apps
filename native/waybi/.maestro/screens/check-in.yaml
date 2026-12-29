@@ -17,6 +17,15 @@ appId: dev.moondreams.waybi
     visible:
       id: person-check-in
     timeout: 15000
+    optional: true
+# Below Alerts, so at large text (the OnePlus 12) the sheet scrolls to it, as person.yaml does for Alerts.
+- scrollUntilVisible:
+    element:
+      id: person-check-in
+    direction: DOWN
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: 01-check-in-button
 - tapOn:
     id: person-check-in
