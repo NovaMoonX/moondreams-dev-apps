@@ -15,6 +15,26 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible:
       id: pile-person-seed-kai
+    timeout: 5000
+    optional: true
+# On the unfolded Fold 8, coming back from Kai's page, a tap at the pile's spot was taken by the map beside it ("map
+# at", #2022 and #2026's runs): the map was still settling though it read as still. Once more, from a fresh reading,
+# with a picture named for it, so a second try always shows in the run's files and is never silent.
+- runFlow:
+    when:
+      notVisible:
+        id: pile-person-seed-kai
+    commands:
+      - takeScreenshot: pile-tap-again
+      - runFlow: read-still.yaml
+      - copyTextFrom:
+          id: map-pin-points
+      - evalScript: ${output.pile = maestro.copiedText.match(/pile@([0-9]+,[0-9]+)/)[1]}
+      - tapOn:
+          point: ${output.pile}
+- extendedWaitUntil:
+    visible:
+      id: pile-person-seed-kai
     timeout: 10000
 - assertVisible:
     id: pile-person-me
