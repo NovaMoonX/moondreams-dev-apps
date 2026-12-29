@@ -8,6 +8,7 @@ import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
+import { markJobDone } from './jobRunsDone.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -104,6 +105,10 @@ export const pruneWaybiPoints = onSchedule(
     });
     if (result.stoppedAt !== null)
       logger.warn('waybi.points.pruneStopped', result);
-    else logger.info('waybi.points.pruned', result);
+    else {
+      logger.info('waybi.points.pruned', result);
+      // Only a whole pass counts: one that stopped at the deadline picks up tomorrow (waybi-job-runs.yml).
+      await markJobDone('pruneWaybiPoints');
+    }
   },
 );

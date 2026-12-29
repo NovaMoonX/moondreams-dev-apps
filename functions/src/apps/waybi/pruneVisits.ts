@@ -8,6 +8,7 @@ import {
   VISIT_RECORDED_FLOOR,
 } from './pointRetention.js';
 import { childKeys, shallowKeys } from './prunePoints.js';
+import { markJobDone } from './jobRunsDone.js';
 import { staleQuietPaths } from './visitAlerts.js';
 
 const TIMEOUT_SECONDS = 540;
@@ -73,5 +74,7 @@ export const pruneWaybiVisits = onSchedule(
         .ref()
         .update(Object.fromEntries(stale.map((path) => [path, null])));
     logger.info('waybi.visitQuiet.pruned', { removed: stale.length });
+    // Only a whole pass counts: one that stopped at the deadline picks up tomorrow (waybi-job-runs.yml).
+    if (result.stoppedAt === null) await markJobDone('pruneWaybiVisits');
   },
 );
