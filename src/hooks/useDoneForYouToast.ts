@@ -10,11 +10,10 @@ const TOAST_ID = 'done-for-you';
 const SHOWN_MS = 10_000;
 const BUSY_RETRY_MS = 2000;
 
-// Mid-task: a sheet or dialog is open, rows are being picked, or a screen the person works through (marked `data-working-list`) is up.
+// Mid-task: a sheet or dialog is open, or rows are being picked.
 const isPersonBusy = () =>
   getDialogsAbove(null).length > 0 ||
-  document.documentElement.hasAttribute('data-selection-bar') ||
-  document.querySelector('[data-working-list]') !== null;
+  document.documentElement.hasAttribute('data-selection-bar');
 
 const readToasted = (key: string): number | null => {
   try {

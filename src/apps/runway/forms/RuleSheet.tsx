@@ -26,6 +26,7 @@ import {
 } from '@apps/runway/engine/rules';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import RuleRemovalSummary from '@apps/runway/components/RuleRemovalSummary';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   assignPurchase,
@@ -38,7 +39,6 @@ import {
   updateRule,
 } from '@apps/runway/store/actions/ruleActions';
 import {
-  selectEnvelopes,
   selectItemLooks,
   selectRules,
 } from '@apps/runway/store/selectors/runwaySelectors';
@@ -125,9 +125,7 @@ function RuleSheet({
   } = useRuleNames();
   const rules = useAppSelector(selectRules);
   const history = useAppSelector((state) => state.runway.purchases);
-  const envelopes = useAppSelector((state) =>
-    selectEnvelopes(state, todayAsUtcDate()),
-  );
+  const { envelopes } = useEnvelopesByUse(todayAsUtcDate());
   const looks = useAppSelector(selectItemLooks);
   const facts = getFacts(purchase, rule, seed);
   const isBroad = isBroadMerchant(facts.merchantKey, rules);

@@ -3,16 +3,16 @@ import { History } from 'lucide-react';
 import HeaderIconButton from '@/components/HeaderIconButton';
 
 interface DoneForYouButtonProps {
-  /** Something in the list the person has not looked at yet. */
-  hasUnseen: boolean;
+  /** Draws a dot for something not looked at yet; left out where the list is a record nobody needs to be drawn to. */
+  hasUnseen?: boolean;
   onClick: () => void;
   /** The list's name, as the accessible name and the hover title. */
   label: string;
 }
 
-/** The header's quiet clock that opens what an app did on its own, with a small dot while something there is unseen. */
+/** The header's quiet clock that opens what an app did on its own, with an optional small dot while something there is unseen. */
 function DoneForYouButton({
-  hasUnseen,
+  hasUnseen = false,
   onClick,
   label,
 }: DoneForYouButtonProps) {

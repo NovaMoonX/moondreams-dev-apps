@@ -399,6 +399,8 @@ jobs:
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
+          # And every font the app loads, so the first flow's phone never waits on Metro for one (#2019, Dec 28).
+          bash scripts/ciAssetsWarm.sh
       - name: Install Maestro
         if: env.RUN_PART == 'true'
         run: |
