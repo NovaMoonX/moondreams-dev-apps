@@ -12,6 +12,9 @@ export const LIVE_UNREAD: MyBadge = {
   tone: 'plain',
 };
 
+/** The height of a line of `text-sm`, which grows with the phone's text size, so the dot stays level with the word. */
+const LINE = 20;
+
 /** Keeps "5 people" together when the line wraps. */
 const together = (words: string) => words.replace(/ /g, '\u00a0');
 
@@ -43,7 +46,7 @@ export function SeesLine({
     <View>
       <View className='flex-row'>
         {tone === 'plain' ? null : (
-          <View className='h-5 justify-center pr-1.5'>
+          <View className='justify-center pr-1.5' style={{ height: LINE * fontScale }}>
             <View className={cn('size-2 rounded-full', tone === 'live' ? 'bg-live' : 'bg-stale')} />
           </View>
         )}
