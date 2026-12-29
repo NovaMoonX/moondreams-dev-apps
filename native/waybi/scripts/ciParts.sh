@@ -99,6 +99,8 @@ else
   fi
 fi
 { echo "not-run<<EOF"; printf '%s' "$not_run"; echo "EOF"; } >> "$out"
+# THROWAWAY PROBE (never merged): only the screens part, for level at two clock hours.
+{ echo 'parts=["screens"]'; echo "run-screens=true"; for p in core live places more screens-2 screens-3 screens-4; do echo "run-$p=false"; done; echo "spread-screens=false"; echo "all-screens=false"; } >> "$out"
 [ "$release" = false ] || echo "This PR changes Waybi's version: every part runs."
 [ "$app" = true ] || echo "Nothing in the app changed, so no part runs."
 [ -z "$not_run" ] || { echo "Parts skipped, not run:"; printf '%s' "$not_run"; }

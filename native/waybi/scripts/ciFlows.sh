@@ -226,6 +226,18 @@ fi
 # When every screen runs, screens-3 shares the light pass with them (scripts/ciShare.sh) and takes no device pass.
 # With five or more changed screens (spread), screens to screens-4 each take a quarter of the light pass and one phone.
 runs screens || runs screens-2 || runs screens-3 || runs screens-4 || screens=()
+# THROWAWAY PROBE (never merged): level alone, twice, on the light phone, with the runner's and the phone's clock set
+# to 00:51 UTC and then 13:00 UTC (the runner's clock is what the test data and the Firebase emulator use).
+if [ "$PART" = screens ]; then screens=(home level level); ALL_SCREENS=false; SPREAD_SCREENS=false; PROBE_HOURS=(00:51 13:00); fi
+probe_clock() {
+  local h=$1 stamp
+  sudo timedatectl set-ntp false 2>/dev/null || true
+  sudo date -u -s "$(date -u +%Y-%m-%d) $h:00" > /dev/null
+  adb shell su 0 settings put global auto_time 0 2>/dev/null || true
+  stamp=$(date -u +%m%d%H%M%Y.%S)
+  adb shell su 0 date -u "$stamp" > /dev/null 2>&1 || adb shell su 0 toybox date "$stamp" > /dev/null 2>&1 || true
+  echo "::notice::Probe: runner clock $(date -u '+%H:%M:%S UTC'), phone clock $(adb shell date -u '+%H:%M:%S UTC' | tr -d '\r')"
+}
 # Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
 FAILS_NAME=failures.txt; [ "$PART" = screens-2 ] && FAILS_NAME=failures-2.txt; [ "$PART" = screens-3 ] && FAILS_NAME=failures-3.txt; [ "$PART" = screens-4 ] && FAILS_NAME=failures-4.txt
 # shellcheck source=ciShare.sh
@@ -363,6 +375,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   for mode in "${modes[@]}"; do
     adb shell cmd uimode night "$([ "$mode" = dark ] && echo yes || echo no)"
     for name in "${mode_screens[@]}"; do
+      if [ "$name" = level ] && [ ${#PROBE_HOURS[@]} -gt 0 ]; then probe_clock "${PROBE_HOURS[0]}"; PROBE_HOURS=("${PROBE_HOURS[@]:1}"); fi
       if out_of_time; then not_run+=("$name ($mode)"); continue; fi
       runout="$OUT/screens/run-$mode-$name"; mkdir -p "$runout"
       screens_db_reset
@@ -446,6 +459,7 @@ if [ ${#screens[@]} -gt 0 ]; then
   # in light already takes about 11 minutes, and three more passes of all of them would pass the job's 40-minute limit
   # (#1780's first run), so all-screens adds no extra device pictures beyond those.
   device_screens=()
+  [ "$PART" = screens ] && devices=()  # THROWAWAY PROBE: no device passes
   for name in "${screens[@]}"; do
     case " ${SCREENS_CHANGED:-} " in
       *"/.maestro/screens/$name.yaml"*|*"/.maestro/screens/$name.after-theme.yaml"*) device_screens+=("$name") ;;
