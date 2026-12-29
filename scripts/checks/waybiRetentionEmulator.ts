@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 
 // Waybi's daily prune (`pruneWaybiPoints`) run for real against the Realtime Database emulator: the shallow read of
 // who has points, the key query and the multi-path removal. Run by `npm run check:waybi-retention-emulator`.
@@ -168,6 +169,95 @@ await check(
     assert.ok(await read('waybi/live/solo'));
     await call('PUT', '', null);
     await run();
+  },
+);
+
+// Working out a day (`updateWaybiHistoryOnUpload`) keeps where it got to at `waybi/historyWork/{uid}`, which holds
+// places: read back from the real database it must give the same day as every point does, and it goes with the points.
+const { updateWaybiHistoryOnUpload } =
+  await import('../../functions/src/apps/waybi/syncHistory.ts');
+const { readDay } =
+  await import('../../functions/src/apps/waybi/dayHistory.ts');
+const { toKept } =
+  await import('../../functions/src/apps/waybi/historyDays.ts');
+// The functions' own copy of the Admin SDK, whose app is the one they started.
+const { getDatabase } = createRequire(
+  new URL('../../functions/package.json', import.meta.url),
+)('firebase-admin/database') as typeof import('firebase-admin/database');
+
+await check(
+  'An upload carries on from the kept walk, and the day is the same as from every point',
+  async () => {
+    const midnight = Math.floor(NOW / DAY) * DAY;
+    const MIN = 60_000;
+    const path: Record<string, object> = {};
+    const add = (at: number, north: number, reason: string) => {
+      path[key(at)] = { ...ROW, lat: 1 + north, reason };
+    };
+    for (let m = 0; m < 8 * 60; m += 15)
+      add(midnight + m * MIN, 0, 'HEARTBEAT');
+    for (let m = 0; m < 60; m += 1)
+      add(midnight + (8 * 60 + m) * MIN, m / 300, 'MOVING');
+    const upload = async (now: number) => {
+      const sent = Object.fromEntries(
+        Object.entries(path).filter(([at]) => Number(at) <= now),
+      );
+      await call('PUT', 'waybi/points/hana', sent);
+      await call('PUT', 'waybi/live/hana', { ...SPOT, atMs: now });
+      Date.now = () => now;
+      const after = await getDatabase().ref('waybi/live/hana').get();
+      await updateWaybiHistoryOnUpload.run({
+        data: { before: after, after },
+        params: { uid: 'hana' },
+      } as unknown as Parameters<typeof updateWaybiHistoryOnUpload.run>[0]);
+      const day = new Date(midnight).toISOString().slice(0, 10);
+      const stored = (await read(`waybi/history/hana/days/${day}`)) as {
+        entries: unknown;
+      };
+      const points = Object.entries(sent).map(
+        ([at, row]) => [Number(at), row] as [number, object],
+      );
+      const expected = readDay(toKept(points), midnight, midnight + DAY, now);
+      // The database stores no nulls ("here now" is a stop with no end).
+      assert.deepEqual(
+        stored.entries,
+        JSON.parse(
+          JSON.stringify(expected, (_k, v) => (v === null ? undefined : v)),
+        ),
+      );
+      return (await read('waybi/historyWork/hana')) as {
+        throughMs: number;
+        wholeAtMs: number;
+      };
+    };
+    try {
+      await call('PUT', '', null);
+      const first = await upload(midnight + (8 * 60 + 20) * MIN);
+      const second = await upload(midnight + (8 * 60 + 45) * MIN);
+      assert.equal(second.wholeAtMs, first.wholeAtMs, 'read whole again');
+      assert.equal(second.throughMs, first.throughMs + 25 * MIN);
+    } finally {
+      Date.now = () => NOW;
+    }
+  },
+);
+
+await check(
+  'What working out a day left behind goes once a phone stops uploading',
+  async () => {
+    await call('PUT', '', {
+      waybi: {
+        historyWork: {
+          stopped: { throughMs: NOW - 3 * DAY, day: '2026-01-01' },
+          broken: { day: '2026-01-01' },
+          today: { throughMs: NOW - DAY, day: '2026-01-02' },
+        },
+      },
+    });
+    await run();
+    assert.deepEqual(Object.keys((await read('waybi/historyWork')) as object), [
+      'today',
+    ]);
   },
 );
 
