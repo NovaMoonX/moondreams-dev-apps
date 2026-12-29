@@ -123,12 +123,13 @@ const cases = [
     const screen = readFileSync(new URL('../src/app/check-in/[uid].tsx', import.meta.url), 'utf8');
     assert.match(screen, /const open = blocks !== null && !isBlocked && /);
   }],
-  ['a read the rules refuse to the end shows as Hidden, with no error', () => {
+  // Owner, Dec 29: Hidden from the first refusal, not after the tries (scripts/checkMapReads.mjs runs the timing).
+  ['a read the rules refuse shows as Hidden, with no error', () => {
     assert.equal(isRefusal(new Error('[database/permission-denied] Client does not have permission')), true);
     assert.equal(isRefusal(new Error('network')), false);
     for (const file of ['../src/app/(tabs)/map.tsx', '../src/map/useLiveRecords.ts']) {
       const text = readFileSync(new URL(file, import.meta.url), 'utf8');
-      assert.match(text, /if \(refused\) return;\n\s+showError\(`Couldn't load/);
+      assert.match(text, /if \(refuse\(error\)\) return;\n\s+setReads\([^\n]+failed: true \} \}\)\);\n\s+showError\(`Couldn't load/);
     }
   }],
   ['the people you blocked are split off, in the same order', () => {

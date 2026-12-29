@@ -39,7 +39,8 @@ import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
 import { useGrants } from '@/data/grants';
-import { isRefusal, watchPatiently } from '@/data/patientWatch';
+import { isRefusal, RETRY_WAITS_MS, watchPatiently } from '@/data/patientWatch';
+import { markWaiting, notCurrentYet } from '@/map/waitingSpots';
 import { peopleCount } from '@/data/peopleLine';
 import { useCirclePhotos, useMyPhoto } from '@/data/photos';
 import {
@@ -378,13 +379,17 @@ function useCircles(uid: string | null, inFront: boolean): Circles {
   return { loaded: ids !== null && list.length === ids.length, failed, list, retry };
 }
 
-/** `refused`: the rules said no to the end, which shows as Hidden and never as an error (src/blocks/blockModel.ts). */
-type SpotRead = { spot: LiveSpot | null; failed: boolean; refused?: boolean };
+/**
+ * `refused`: the rules said no, which shows as Hidden and never as an error (src/blocks/blockModel.ts). `waiting`: a
+ * spot kept from before the map went out of view, not read again yet, so it shows greyed as last seen, not as current.
+ */
+type SpotRead = { spot: LiveSpot | null; failed: boolean; refused?: boolean; waiting?: boolean };
 
 /**
- * The newest spot of each person listed, as it changes while the map is up. A refused read is tried again at 2, 5
- * and 15 seconds (a grant the server hasn't written yet); one still refused then shows as Hidden, and any other failure
- * is reported, once per person.
+ * The newest spot of each person listed, as it changes while the map is up. A refused read shows as Hidden at once
+ * (owner, Dec 29) and is tried again at 2, 5 and 15 seconds in case the server hadn't written the grant yet; a try
+ * that's let in shows them again. Any other failure is reported once the tries run out, once per person. Coming back
+ * to the map, each spot already shown is marked `waiting` until its first read answers (`markWaiting`).
  */
 function useSpots(uids: string[], describe: (uid: string) => string, inFront: boolean): Record<string, SpotRead> {
   const showError = useShowError();
@@ -394,21 +399,36 @@ function useSpots(uids: string[], describe: (uid: string) => string, inFront: bo
     describeRef.current = describe;
   });
   const key = [...uids].sort().join(',');
+  // Only coming back to the map greys what's kept: a change in who is listed restarts the reads with nothing missed.
+  const away = useRef(true);
+  useEffect(() => {
+    if (!inFront) away.current = true;
+  }, [inFront]);
 
   useEffect(() => {
     if (key === '' || !inFront) return;
-    const stops = key.split(',').map((uid) =>
-      watchPatiently<LiveSpot | null>(
+    const ids = key.split(',');
+    if (away.current) setReads((all) => markWaiting(all, ids));
+    away.current = false;
+    const stops = ids.map((uid) => {
+      const refuse = (error: Error) => {
+        const refused = isRefusal(error);
+        if (refused) setReads((all) => ({ ...all, [uid]: { spot: null, failed: false, refused } }));
+        return refused;
+      };
+      return watchPatiently<LiveSpot | null>(
         (onValue, onError) => watchLiveSpot(uid, onValue, onError),
         (spot) => setReads((all) => ({ ...all, [uid]: { spot, failed: false } })),
         (error) => {
-          const refused = isRefusal(error);
-          setReads((all) => ({ ...all, [uid]: { spot: null, failed: !refused, refused } }));
-          if (refused) return;
+          if (refuse(error)) return;
+          setReads((all) => ({ ...all, [uid]: { spot: null, failed: true } }));
           showError(`Couldn't load ${describeRef.current(uid)}'s spot on the map.`, error);
         },
-      ),
-    );
+        RETRY_WAITS_MS,
+        undefined,
+        refuse,
+      );
+    });
     return () => stops.forEach((stop) => stop());
   }, [key, inFront, showError]);
 
@@ -619,7 +639,9 @@ export default function MapHome() {
     // A still iPhone's own word, only while its latest spot is the one shown (not a newer Live record).
     const stillQuiet = !dot?.current && read?.spot?.stillQuiet === true;
     const byAge = personFreshness({ atMs: spotMs, breakUntil: member.breakUntil, isLiveLevel: false, pace, stillQuiet }, serverNow);
-    const freshness = byAge !== 'break' && dot?.isLive ? 'live' : byAge;
+    // A spot kept from before the map went out of view shows greyed until its read answers again (waitingSpots.ts).
+    const waiting = spot !== null && ((read?.waiting ?? false) || (liveRead?.waiting ?? false));
+    const freshness = notCurrentYet(byAge !== 'break' && dot?.isLive ? 'live' : byAge, waiting);
     const onBreak = freshness === 'break';
     const sees = seesSpot(member) || seesLive(member);
     const shows = memberShows(member, serverNow);
