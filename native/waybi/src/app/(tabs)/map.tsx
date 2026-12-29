@@ -1201,7 +1201,7 @@ export default function MapHome() {
   const sideColumn = { left: mapSize.width - SIDE_COLUMN_PT, top: 0, right: mapSize.width, bottom: sideBottom };
   const edgeKey = `${pinned
     .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
-    .join('|')}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
+    .join('|')}:${mySpot ? `${mySpot.lat},${mySpot.lon}` : '-'}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapStarted || pinned.length === 0) {
@@ -1211,13 +1211,16 @@ export default function MapHome() {
     }
     let gone = false;
     const area = edgeArea;
-    Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat])))
-      .then((points) => {
+    // Your own pin counts as a pin on show (never as an edge marker): its spot is projected last.
+    const spots = [...pinned.map((person) => person.spot as LiveSpot), ...(mySpot ? [mySpot] : [])];
+    Promise.all(spots.map((spot) => map.project([spot.lon, spot.lat])))
+      .then((all) => {
         if (gone) return;
+        const points = all.slice(0, pinned.length);
         setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
         const half = PIN_DRAWN_PT / 2;
         setPinBoxes(
-          points
+          all
             .filter(([x, y]) => x >= area.left && x <= area.right && y >= area.top && y <= area.bottom)
             .map(([x, y]) => ({ left: x - half, right: x + half, top: y - half - PIN_ROOM_PT, bottom: y + half + PIN_ROOM_PT })),
         );
