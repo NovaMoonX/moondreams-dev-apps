@@ -86,17 +86,43 @@ export const EDGE_PILL_MARGIN_PT = 8;
 
 /**
  * Where an edge marker's pill is centred so the whole pill stays on the map: at the marker, moved in just as far as its
- * width or height needs (a long "Kai and 4 more" pill was cut off by the left side, OnePlus 12, Dec 28).
+ * width or height needs (a long "Kai and 4 more" pill was cut off by the left side, OnePlus 12, Dec 28), and clear of
+ * every control over the map (`blocks`: the round buttons down the right side reach below the top row, and a pill to
+ * the east sat under Report a problem with only its arrow showing, OnePlus 12 and folded Fold 8, #2022's third run).
+ * A pill that would overlap one moves the shortest way out of it that keeps it on the map.
  */
 export function pillCenter(
   marker: { x: number; y: number },
   size: { width: number; height: number },
   area: Area,
   margin = EDGE_PILL_MARGIN_PT,
+  blocks: readonly Area[] = [],
 ): { x: number; y: number } {
   const fit = (value: number, low: number, high: number) => (low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high));
-  return {
-    x: fit(marker.x, area.left + margin + size.width / 2, area.right - margin - size.width / 2),
-    y: fit(marker.y, area.top + margin + size.height / 2, area.bottom - margin - size.height / 2),
-  };
+  const inArea = (at: { x: number; y: number }) => ({
+    x: fit(at.x, area.left + margin + size.width / 2, area.right - margin - size.width / 2),
+    y: fit(at.y, area.top + margin + size.height / 2, area.bottom - margin - size.height / 2),
+  });
+  const first = inArea(marker);
+  const hits = (at: { x: number; y: number }) =>
+    blocks.some(
+      (b) =>
+        at.x - size.width / 2 < b.right + margin &&
+        at.x + size.width / 2 > b.left - margin &&
+        at.y - size.height / 2 < b.bottom + margin &&
+        at.y + size.height / 2 > b.top - margin,
+    );
+  if (!hits(first)) return first;
+  // Out of each block it meets: to its left, its right, below or above, kept on the map; the nearest that's clear.
+  const tries = blocks.flatMap((b) => [
+    { x: b.left - margin - size.width / 2, y: first.y },
+    { x: b.right + margin + size.width / 2, y: first.y },
+    { x: first.x, y: b.bottom + margin + size.height / 2 },
+    { x: first.x, y: b.top - margin - size.height / 2 },
+  ]);
+  const clear = tries
+    .map(inArea)
+    .filter((at) => !hits(at))
+    .sort((a, b) => Math.hypot(a.x - first.x, a.y - first.y) - Math.hypot(b.x - first.x, b.y - first.y));
+  return clear[0] ?? first;
 }
