@@ -131,6 +131,21 @@ if [ -n "${PROBE_SEND:-}" ]; then
   grep -E "WaybiNet|\[Pending\]|\[Probe\]|Waybi's database|[Ss]cheduling|connection attempt|Trying to|onReady|onDisconnect|Got on disconnect|interrupt|resume|Realtime connection|pc_[0-9]+ - (Auth|Connect|Disconnect|Scheduling|Trying|Opening|Listen|.*interrupted|.*resumed)" "$P/log.txt" | cut -c1-240 | tail -n 900
   echo "::endgroup::"
   bash "$ROOT/scripts/ciSendProbeTimes.sh" "$P/log.txt" || true
+  grep -E "\[Probe2059\]" "$P/log.txt" | head -n 10
+  B="$OUT_ABS/blink-probe"; mkdir -p "$B"
+  (cd "$ROOT/.maestro/screens" && mtest "Pin blink probe" pin-blink-probe.yaml --test-output-dir "$B" > "$B/maestro.log" 2>&1) || echo "::warning::Pin blink probe: the flow failed."
+  tail -n 30 "$B/maestro.log"
+  # Each picture: how much of a pin (dark initial and green ring) is in the middle of the map, where Kai stands.
+  find "$ROOT/.maestro/screens" "$B" -name 'blink-*.png' 2>/dev/null | sort | while read -r f; do
+    python3 -I -c 'import sys
+from PIL import Image
+im=Image.open(sys.argv[1]).convert("RGB"); w,h=im.size
+px=im.crop((0,int(h*0.08),w,int(h*0.6))).getdata()
+dark=sum(1 for r,g,b in px if r+g+b<200)
+green=sum(1 for r,g,b in px if g>100 and r<80 and b<120)
+print(sys.argv[1].rsplit("/",1)[-1], "dark", dark, "green", green)' "$f" 2>/dev/null || echo "$f: no PIL"
+    cp "$f" "$OUT_ABS/" 2>/dev/null || true
+  done
   [ "$rc" -eq 0 ] || { echo "::error::Send after signal probe: the flow failed (a line that never went, or a step)."; crash_log "Send after signal probe"; exit 1; }
   exit 0
 fi

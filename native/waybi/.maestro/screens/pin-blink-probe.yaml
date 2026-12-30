@@ -1,0 +1,56 @@
+# Throwaway probe (#2067): does Kai's pin vanish while it is made again with its Live ring? Pictures back to back.
+# Was: the travel sign on a Live person's pin (#1786): walking, running, cycling and "In a vehicle", each only when Kai's
+# phone was sure and the speed fits (src/live/liveDot.ts travelSign). Android draws pins as pictures outside what
+# Maestro can read, so the pictures are the check for the sign itself; the speed rules are in travel-sign:check. Then
+# your own switch on the Sharing tab, **Show how I get around**, on and off (Nova's yes, Dec 30).
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406
+- runFlow:
+    file: lib/start.yaml
+    env:
+      PHONE_SET: 'yes'
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 20000
+- openLink: waybi://dev/look?lat=40.6786&lon=-73.9438&zoom=16
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+# The list folded down, so Kai's pin is clear of it.
+- swipe:
+    start: 50%, 50%
+    end: 50%, 92%
+    duration: 400
+- waitForAnimationToEnd
+
+# Kai goes Live, then pictures as fast as Maestro takes them.
+- takeScreenshot: blink-00-before
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '1'
+- takeScreenshot: blink-01
+- takeScreenshot: blink-02
+- takeScreenshot: blink-03
+- takeScreenshot: blink-04
+- takeScreenshot: blink-05
+- takeScreenshot: blink-06
+- takeScreenshot: blink-07
+- takeScreenshot: blink-08
+- takeScreenshot: blink-09
+- takeScreenshot: blink-10

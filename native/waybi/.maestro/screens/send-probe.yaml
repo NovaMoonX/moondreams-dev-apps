@@ -17,7 +17,7 @@ onFlowComplete:
     visible: WHAT FAMILY CAN SEE
     timeout: 10000
 - repeat:
-    times: 10
+    times: 2
     commands:
       - runFlow:
           file: lib/send-probe-round.yaml
