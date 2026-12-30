@@ -74,6 +74,7 @@ import ReceiptFileInput, {
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import BillPickView from '@apps/runway/components/BillPickView';
 import ItemMark from '@apps/runway/components/ItemMark';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
 import PairOffer from '@apps/runway/components/PairOffer';
 import OrderHistory from '@apps/runway/components/OrderHistory';
@@ -286,6 +287,12 @@ function PurchaseScreen({
     line.envelopeId === null
       ? SPEND_WORDS.freeToSpend
       : nameOf(line.envelopeId);
+  const lineMark = (line: PurchaseLine) =>
+    line.envelopeId === null ? (
+      <PriorityMark kind='free' />
+    ) : (
+      <ItemMark itemId={line.envelopeId} name={getLineName(line)} />
+    );
   const lineGroups = (purchase?.lines ?? []).reduce<
     { line: PurchaseLine; spills: PurchaseLine[] }[]
   >(
@@ -906,8 +913,9 @@ function PurchaseScreen({
                   <Fragment key={`${line.envelopeId ?? 'free'}-${index}`}>
                     {line.cents !== 0 && (
                       <div className='flex items-start justify-between gap-3 p-3'>
-                        <dt className='text-muted-foreground min-w-0 break-words'>
-                          {getLineName(line)}
+                        <dt className='text-muted-foreground flex min-w-0 items-start gap-2 break-words'>
+                          {lineMark(line)}
+                          <span className='min-w-0'>{getLineName(line)}</span>
                         </dt>
                         <dd className='font-medium whitespace-nowrap tabular-nums'>
                           {mask(formatCents(Math.abs(line.cents)))}
@@ -928,8 +936,11 @@ function PurchaseScreen({
                                 key={`${spill.envelopeId ?? 'free'}-${at}`}
                                 className='flex items-start justify-between gap-3'
                               >
-                                <span className='min-w-0 break-words'>
-                                  {getLineName(spill)}
+                                <span className='flex min-w-0 items-start gap-2 break-words'>
+                                  {lineMark(spill)}
+                                  <span className='min-w-0'>
+                                    {getLineName(spill)}
+                                  </span>
                                 </span>
                                 <span className='font-medium whitespace-nowrap tabular-nums'>
                                   {mask(formatCents(Math.abs(spill.cents)))}

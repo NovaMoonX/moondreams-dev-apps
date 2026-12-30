@@ -223,7 +223,9 @@ function ItemRow({
               <>
                 <span
                   className={join(
-                    detailLead.isOver && 'text-destructive font-medium',
+                    detailLead.isOver &&
+                      !(isPrivate && isHidden) &&
+                      'text-destructive font-medium',
                   )}
                 >
                   {isPrivate ? (
