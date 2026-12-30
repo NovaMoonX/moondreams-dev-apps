@@ -2880,6 +2880,7 @@ export const AUTO_PAY_WORDS = {
   itsABillCaption: 'Or a bill',
   itsABill: 'It\u2019s a bill',
   itsABillSub: 'Count it as a bill\u2019s payment',
+  itsANewBillSub: 'Make a new bill from it',
   billWaitsSub: 'Once it posts',
   billWaitsBody:
     'Come back when your bank posts it, usually in a few days, and you can say which bill it paid.',

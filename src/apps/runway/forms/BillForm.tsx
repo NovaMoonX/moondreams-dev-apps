@@ -1062,6 +1062,8 @@ function BillFormBody({
     editing === undefined &&
     draft === undefined &&
     fromCost === undefined &&
+    // A one-time bill made from its own charge is already paid, so no money waits for it.
+    !(charge !== null && isOnce) &&
     accountCount >= 2;
   const isKeptInAsked = asksKeptIn(openAccounts.length);
   const keptInAccount =

@@ -40,7 +40,6 @@ const bill = (
   id,
   name,
   since: at(-60),
-  matchFrom: at(-60),
   merchantKeys: [],
   isOpenEnded: true,
   undoneDueOn: [],
@@ -175,7 +174,6 @@ assert.equal(
     [
       bill('b1', 'Comcast', [payment(at(0), 8412)], {
         since: at(1),
-        matchFrom: at(1),
       }),
     ],
   ).length,

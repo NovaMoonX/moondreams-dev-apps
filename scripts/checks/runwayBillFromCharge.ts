@@ -1,3 +1,4 @@
+import { selectUnheldIds } from '../../src/apps/runway/store/selectors/runwaySelectors.ts';
 import assert from 'node:assert/strict';
 
 import {
@@ -157,7 +158,7 @@ assert.equal(toChargePreset(charge).dueOn, chargedOn);
     typeof getBillsDueBeforePay
   >[1];
   assert.equal(
-    getBillsDueBeforePay(payments, nextPay, bills, 'want').cents,
+    getBillsDueBeforePay(payments, nextPay, bills, 'want')?.cents,
     0,
     'nor due before the next pay',
   );
@@ -263,6 +264,33 @@ assert.equal(toChargePreset(charge).dueOn, chargedOn);
     plain.since,
     'a bill with no payment before it was added matches from that day',
   );
+}
+
+// A one-time bill already paid holds nothing, so nobody is asked where it is kept.
+{
+  const bill = (id: string, kind: 'once' | 'monthly') => ({
+    item: { id },
+    version: {
+      payload: { timing: { schedule: { kind, anchor: utc(12, 26) } } },
+    },
+  });
+  type Args = Parameters<typeof selectUnheldIds.resultFunc>;
+  const unheld = selectUnheldIds.resultFunc(
+    {} as Args[0],
+    [
+      bill('paid', 'once'),
+      bill('open', 'once'),
+      bill('phone', 'monthly'),
+    ] as unknown as Args[1],
+    [],
+    [],
+    {
+      paid: [{ paid: { on: utc(12, 26) } }],
+      open: [{ paid: null }],
+      phone: [{ paid: { on: utc(12, 26) } }],
+    } as unknown as Args[4],
+  );
+  assert.deepEqual([...unheld], ['open', 'phone']);
 }
 
 console.log('runway bill-from-charge checks passed');
