@@ -65,7 +65,7 @@ const findPartItemId = (live: PayTransfer | undefined, name: string) => {
   return ids.size === 1 ? ([...ids][0] ?? null) : null;
 };
 
-/** A ticked transfer as its note recorded it; the transfer as it is now, when it still exists, only says which item each part is for. */
+/** A ticked transfer as its note recorded it; the live transfer only says which item a part is for in notes saved before they kept it. */
 export const toNoteView = (
   lineId: string,
   note: MoveNote,
@@ -82,7 +82,7 @@ export const toNoteView = (
   isUnrouted: false,
   parts: note.parts.map((part) => ({
     ...part,
-    itemId: findPartItemId(live, part.name),
+    itemId: part.itemId ?? findPartItemId(live, part.name),
     dueOn: null,
   })),
 });
