@@ -115,6 +115,7 @@ feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end"
 # The probe (#2051) runs at A only, so its B is A: no 22 km jump with Waybi open.
 B_LAT=40.880000; [ -n "${PROBE_MORNING:-}" ] && B_LAT=40.680000
 at_b() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b - 0.03) }'; }
+in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep "isForeground=true" > /dev/null; }
 at_c() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b + 0.0015) }'; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
@@ -200,7 +201,6 @@ if [ "$self" = no ]; then
 fi
 adb exec-out screencap -p > "$OUT/power-save-02-after.png" 2>/dev/null || true
 counters "end"
-in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep "isForeground=true" > /dev/null; }
 in_foreground || fail "Waybi opened after power saving: the tracking service isn't in the foreground (no tracking notification)."
 
 # 5. Unrestricted battery, with the service left running (Nova's Mac, Dec 24): Android limits Waybi in the background
