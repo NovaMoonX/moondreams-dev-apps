@@ -395,6 +395,14 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     up=$(after_push | grep -m1 "WaybiTimeline: spot fence up" | awk '{print $2}')
     ev=$(after_push | grep -m1 -E "WaybiTimeline: spot fence event" | awk '{print $2}')
     secs() { [ -n "$1" ] && date -u -d "1970-01-01 ${1%.*}" +%s || echo ""; }
+    # A spot can reach the server before the fence goes up or sends its event (Dec 30: 40 s after the mode, from the
+    # fallback request), so wait for both, up to the 15-minute check plus the 10 minutes the pass allows the event.
+    for _ in $(seq 1 75); do
+      [ -n "$ev" ] && break
+      feed_for 20
+      up=$(after_push | grep -m1 "WaybiTimeline: spot fence up" | awk '{print $2}')
+      ev=$(after_push | grep -m1 -E "WaybiTimeline: spot fence event" | awk '{print $2}')
+    done
     [ -n "$up" ] || fail "probe ($MORNING_CASE): the spot fence never went up."
     [ -n "$ev" ] || fail "probe ($MORNING_CASE): the spot fence went up at $up but sent no event."
     gap=$(( $(secs "$ev") - $(secs "$up") ))
