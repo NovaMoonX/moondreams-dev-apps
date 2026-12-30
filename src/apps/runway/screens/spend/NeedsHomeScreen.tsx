@@ -697,7 +697,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
             {charges.length > 0 && (
               <div className='space-y-2'>
                 {selection.isActive ? (
-                  <div className='sticky-day-bar bg-background py-2'>
+                  <div className='sticky-day-bar bg-background top-14! py-2'>
                     {selectingHeader}
                   </div>
                 ) : (
