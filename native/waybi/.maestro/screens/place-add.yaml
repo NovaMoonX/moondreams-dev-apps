@@ -94,19 +94,13 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - assertVisible: Icon. Park.*
 - takeScreenshot: 03d-icon-picked
-# Back to School for the circles step.
+# Back to School for the circles step, with its chip (a second round in the name field kept "Grandma" on the folded Fold).
 - scrollUntilVisible:
     element:
       id: place-name
     direction: UP
     timeout: 10000
-- tapOn:
-    id: place-name
-- eraseText: 20
-- inputText: School
-- hideKeyboard
-- waitForAnimationToEnd:
-    timeout: 2000
+- tapOn: School
 - assertVisible:
     id: place-name
     text: School

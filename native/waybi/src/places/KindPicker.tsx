@@ -57,7 +57,7 @@ export function KindSheet({
 }) {
   return (
     <Sheet isOpen={isOpen} onClose={onClose} title='Pick an icon'>
-      <View className='flex-row flex-wrap gap-2 pb-2'>
+      <View className='flex-row flex-wrap justify-center gap-2 pb-2'>
         {PLACE_KINDS.map((each) => {
           const isOn = each === kind;
           return (
