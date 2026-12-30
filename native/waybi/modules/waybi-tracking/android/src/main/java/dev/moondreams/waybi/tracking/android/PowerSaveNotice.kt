@@ -54,6 +54,9 @@ internal object PowerSaveNotice {
         if (!sharingAt(context, System.currentTimeMillis())) clear(context)
     }
 
+    /** Whether the person shares with anyone now, as the app last told the phone (never before it has said). */
+    fun sharingNow(context: Context): Boolean = sharingAt(context, System.currentTimeMillis())
+
     private fun sharingAt(context: Context, nowMs: Long): Boolean {
         val p = prefs(context)
         return p.getBoolean(KNOWN, false) && nowMs >= p.getLong(FROM, Long.MAX_VALUE) && nowMs < p.getLong(UNTIL, 0L)

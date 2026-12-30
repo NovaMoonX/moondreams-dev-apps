@@ -1,13 +1,63 @@
 # Your account, the standard way to picture it for any PR that changes it: the top of the screen, then each section
-# further down. The Distances choice (#1731) is picked both ways, with a picture of each, and put back to miles.
-# Places has "Suggest places" (Dec 29). Sections a branch doesn't have yet are skipped, so this flow works before and after they land.
+# further down, in the screen's own order, since every scroll here only goes down. maestroLint.sh checks that order. None
+# is optional: "Suggest places" came after Distances, which is below it, and was skipped without a word until #2041's
+# run (Dec 30).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
 - runFlow: ../ci/to-account.yaml
 - takeScreenshot: 01-top
-# Distances: Miles and feet is the default. Picked or not is on the whole row (a radio), whose accessibility label is
-# its title then its line ("Miles and feet, Up close 300 ft, ..."), so the checks match the row, not the title's text.
+# If your location stops being shared (Nova, Dec 24 and Dec 29): two switches, each on by default, each turned off and
+# back on by itself.
+- scrollUntilVisible:
+    element:
+      id: quiet-alerts-switch
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertVisible: Tell me right away
+- assertVisible: Keep reminding me
+- waitForAnimationToEnd
+- takeScreenshot: 02-stopped-alerts-on
+- tapOn:
+    id: stop-alerts-switch
+- assertVisible:
+    id: stop-alerts-switch
+    checked: false
+- assertVisible:
+    id: quiet-alerts-switch
+    checked: true
+- takeScreenshot: 03-right-away-off
+- tapOn:
+    id: stop-alerts-switch
+- assertVisible:
+    id: stop-alerts-switch
+    checked: true
+# Places (Dec 29): "Suggest places", on by default, turned off and back on.
+- scrollUntilVisible:
+    element:
+      id: place-ideas-switch
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertVisible:
+    id: place-ideas-switch
+    checked: true
+- takeScreenshot: 04-place-ideas-on
+- tapOn:
+    id: place-ideas-switch
+- assertVisible:
+    id: place-ideas-switch
+    checked: false
+- takeScreenshot: 05-place-ideas-off
+- tapOn:
+    id: place-ideas-switch
+- assertVisible:
+    id: place-ideas-switch
+    checked: true
+# Distances (#1731): picked both ways, with a picture of each, and put back to miles, the default. Picked or not is on
+# the whole row (a radio), whose accessibility label is its title then its line ("Miles and feet, Up close 300 ft,
+# ..."), so the checks match the row, not the title's text.
 # Centred, so the choice is never left under the Sign out and Done footer, where a tap lands on Done (the photo
 # section from #1765 pushed Distances down to there).
 - scrollUntilVisible:
@@ -16,60 +66,19 @@ appId: dev.moondreams.waybi
     direction: DOWN
     timeout: 15000
     centerElement: true
-    optional: true
-- runFlow:
-    when:
-      visible: Kilometers and meters
-    commands:
-      - assertVisible:
-          text: Miles and feet,.*
-          checked: true
-      - takeScreenshot: 02-distances-miles
-      - tapOn: Kilometers and meters
-      - assertVisible:
-          text: Kilometers and meters,.*
-          checked: true
-      - assertVisible:
-          text: Miles and feet,.*
-          checked: false
-      - takeScreenshot: 03-distances-kilometers
-      - tapOn: Miles and feet
-      - assertVisible:
-          text: Miles and feet,.*
-          checked: true
-# Notifications (Dec 24): "When my location stops updating", on by default, turned off and back on.
-- scrollUntilVisible:
-    element:
-      text: When my location stops updating
-    direction: DOWN
-    timeout: 15000
-    centerElement: true
-    optional: true
-- runFlow:
-    when:
-      visible: When my location stops updating
-    commands:
-      - takeScreenshot: 04-notifications-on
-      - tapOn:
-          id: quiet-alerts-switch
-      - takeScreenshot: 05-notifications-off
-      - tapOn:
-          id: quiet-alerts-switch
-# Places (Dec 29): "Suggest places", on by default, turned off and back on.
-- scrollUntilVisible:
-    element:
-      text: Suggest places
-    direction: DOWN
-    timeout: 15000
-    centerElement: true
-    optional: true
-- runFlow:
-    when:
-      visible: Suggest places
-    commands:
-      - takeScreenshot: 06-place-ideas-on
-      - tapOn:
-          id: place-ideas-switch
-      - takeScreenshot: 07-place-ideas-off
-      - tapOn:
-          id: place-ideas-switch
+- assertVisible:
+    text: Miles and feet,.*
+    checked: true
+- takeScreenshot: 06-distances-miles
+- tapOn: Kilometers and meters
+- assertVisible:
+    text: Kilometers and meters,.*
+    checked: true
+- assertVisible:
+    text: Miles and feet,.*
+    checked: false
+- takeScreenshot: 07-distances-kilometers
+- tapOn: Miles and feet
+- assertVisible:
+    text: Miles and feet,.*
+    checked: true

@@ -25,6 +25,7 @@ import { CircleSwitches } from '@/places/CircleSwitches';
 import { circlesLine, Group, SwitchRow } from '@/places/parts';
 import { PlaceMap } from '@/places/PlaceMap';
 import { sizeLabel, spotLine, type VisiblePlace } from '@/places/placeModel';
+import { rememberNewPlaceShown } from '@/places/suggestionsStore';
 import { type PlacesView, usePlaces } from '@/places/usePlaces';
 import { usePutInCircle } from '@/places/usePutInCircle';
 
@@ -290,6 +291,12 @@ export default function PlaceScreen() {
   const wasHere = useRef<string | null>(null);
   const left = useRef(false);
   useAndroidBack(goBack);
+
+  // Seen here (from the notification that it was added, say), so the map doesn't tell them about it as new as well.
+  const seenKey = place && !place.isMine ? place.key : null;
+  useEffect(() => {
+    if (seenKey) void rememberNewPlaceShown(seenKey);
+  }, [seenKey]);
 
   // Gone (removed, here or by someone else, or no longer shared with the person): this screen goes back by itself,
   // but only while it's in front, so a screen opened over it is never popped.

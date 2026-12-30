@@ -164,6 +164,7 @@ function Routes() {
         {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
         <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/from-spot' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='alerts/index' />
@@ -186,6 +187,7 @@ function Routes() {
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
         <Stack.Screen name='dev/opening' />
+        <Stack.Screen name='dev/gap' />
         <Stack.Screen name='dev/stay' />
       </Stack.Protected>
       {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}

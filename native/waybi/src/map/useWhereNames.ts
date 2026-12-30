@@ -19,7 +19,6 @@ import {
   tilesFor,
   TOWN_ZOOM,
   type WhereNames,
-  type WherePlace,
 } from '@/map/whereLine';
 
 // Names for where each person is (#1791), for the line under their name on the map's list (src/map/whereLine.ts).
@@ -195,9 +194,9 @@ export function useWhereNames(asks: WhereAsk[], inFront: boolean): Record<string
 }
 
 /** The places of the circle on show, for "At Home"; an empty list until they're read. */
-export function useCirclePlaces(cid: string | null, inFront: boolean): WherePlace[] {
+export function useCirclePlaces(cid: string | null, inFront: boolean): CirclePlace[] {
   const showError = useShowError();
-  const [places, setPlaces] = useState<{ cid: string; list: WherePlace[] } | null>(null);
+  const [places, setPlaces] = useState<{ cid: string; list: CirclePlace[] } | null>(null);
   useEffect(() => {
     if (cid === null || !inFront) return;
     // Patient, as the map's other circle reads are: leaving a circle, being taken out of it or deleting the account
