@@ -1,23 +1,34 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDatabase, onValue, ref } from '@react-native-firebase/database';
+import { WAYBI_SUPPORT_EMAIL } from '@shared/waybi/copy';
 import { addWaiting, afterTry, looksOffline, MAX_TRIES, nextToSend, tryAgain, type WaitingReport } from '@shared/reports/outbox';
 import type { HealthLog, ReportDetails } from '@shared/reports/details';
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
-import { useShowError } from '@/debug/DebugDetails';
+import { type ShowError, useShowError } from '@/debug/DebugDetails';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 import { createStore, useStore } from '@/lib/valueStore';
 
 import type { ScreenPicture } from '../../modules/waybi-picture';
 
+import { type AboutPerson, PERSON_GONE } from './personReport';
+
 // Reports on their way to the server. Each is saved on the phone first and sent from there, so one made with no signal
 // goes out later, even after Waybi was closed. The rules (when to try again, when to stop) are the shared, tested ones
 // in packages/shared/src/reports/outbox.ts; this file keeps the list, the pictures and the sending.
 
-export type Report = { words: string; details: ReportDetails; log: HealthLog; hasPicture: boolean };
+export type Report = {
+  words: string;
+  /** Both null in a report about a person, which says nothing about the phone. */
+  details: ReportDetails | null;
+  log: HealthLog | null;
+  hasPicture: boolean;
+  /** Set in a report about a person. */
+  about?: AboutPerson;
+};
 export type Waiting = WaitingReport<Report>;
 type Outbox = { uid: string | null; waiting: Waiting[] };
 
@@ -43,7 +54,7 @@ let isSending = false;
 let dropHeldUp: (() => void) | null = null;
 /** Who is signed in now, so a list read slowly never comes back after they signed out. */
 let signedInUid: string | null = null;
-let tellPerson: (words: string, error: unknown) => void = () => undefined;
+let tellPerson: ShowError = () => undefined;
 
 const storageKey = (uid: string) => `waybi.reports.${uid}`;
 const pictureFolder = (uid: string) => new Directory(Paths.document, 'problem-reports', uid);
@@ -141,6 +152,15 @@ function watchSend(uid: string, hasPicture: boolean, abort: AbortController) {
   };
 }
 
+const emailUs = () =>
+  void Linking.openURL(`mailto:${WAYBI_SUPPORT_EMAIL}`).catch((error: unknown) =>
+    tellPerson(`Waybi couldn’t open your email app. You can write to ${WAYBI_SUPPORT_EMAIL}.`, error),
+  );
+const tellPersonGone = (error: unknown) => {
+  const { title, description, button } = PERSON_GONE;
+  tellPerson(title, error, { description: description(WAYBI_SUPPORT_EMAIL), action: { label: button, onClick: emailUs } });
+};
+
 async function trySending(
   uid: string,
   { key, report }: Waiting,
@@ -153,9 +173,10 @@ async function trySending(
     const picture = report.hasPicture && file.exists ? await file.base64() : null;
     // Never under someone else's account.
     if (signedInUid !== uid) return 'later';
-    const { words, details, log } = report;
+    const { words, details, log, about } = report;
     const timeoutMs = report.hasPicture ? PICTURE_TIMEOUT_MS : undefined;
-    await callFunction('sendWaybiReport', { key, words, picture, details, log }, timeoutMs, abort);
+    const sent = about ? { key, words, about } : { key, words, picture, details, log };
+    await callFunction('sendWaybiReport', sent, timeoutMs, abort);
     if (signedInUid === uid) reached.set(true);
     return 'sent';
   } catch (error) {
@@ -169,6 +190,11 @@ async function trySending(
       // Before the list changes, or Your reports would thank them for a report nobody has.
       if (lastSent.get() === key) lastSent.set(null);
       if (isTheirs) tellPerson('Your account is being deleted, so Waybi can’t take a report.', error);
+      return 'refused';
+    }
+    if (reason === 'person-gone') {
+      if (lastSent.get() === key) lastSent.set(null);
+      if (isTheirs) tellPersonGone(error);
       return 'refused';
     }
     if (typeof reason === 'string' && NOT_TAKEN.includes(reason)) {

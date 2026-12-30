@@ -193,9 +193,16 @@ const phoneAppIds = existsSync('native')
       .map((entry) => entry.name)
   : [];
 // A phone app's product pages (`productPage`) are listed pages for the stores to link to, not shared links: they
-// take no worker pages entry.
+// take no worker pages entry. One where people meet others has its rules there too, which both stores ask for.
+const RULES_PAGES = ['waybi/rules'];
+const PRODUCT_PAGE_ROUTES = (id: string) => [
+  id,
+  `${id}/privacy`,
+  `${id}/delete-account`,
+  ...RULES_PAGES.filter((path) => path.startsWith(`${id}/`)),
+];
 const productPageRoutes = new Set(
-  MOBILE_APP_REGISTRY.filter((app) => app.productPage).flatMap((app) => [`${app.id}/privacy`, `${app.id}/delete-account`]),
+  MOBILE_APP_REGISTRY.filter((app) => app.productPage).flatMap((app) => PRODUCT_PAGE_ROUTES(app.id)),
 );
 const pagePrefixes = [...WEB_APP_REGISTRY, ...phoneAppIds.map((id) => ({ id }))].flatMap((app) =>
   routePaths
@@ -224,7 +231,6 @@ problems.push(...readNothing.map((problem) => `Route check read nothing: ${probl
 // by their native/<id>/ folder too, so one the site registry doesn't list yet is checked. A product page
 // (`productPage`) is exactly these three routes, drawn from src/screens/<id>/, which the stores link to for the
 // privacy policy and account deletion.
-const PRODUCT_PAGE_ROUTES = (id: string) => [id, `${id}/privacy`, `${id}/delete-account`];
 const phoneOnlyIds = [
   ...new Set([
     ...MOBILE_APP_REGISTRY.filter((app) => !getAppPlatforms(app).includes('web')).map((app) => app.id),

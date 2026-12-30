@@ -38,6 +38,10 @@
         "destination": "/prerendered/waybi-privacy.html"
       },
       {
+        "source": "/waybi/rules",
+        "destination": "/prerendered/waybi-rules.html"
+      },
+      {
         "source": "/waybi/delete-account",
         "destination": "/prerendered/waybi-delete-account.html"
       },

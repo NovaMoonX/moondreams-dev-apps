@@ -1,5 +1,5 @@
 import { Code } from 'lucide-react-native';
-import { Button, Disclosure, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, Disclosure, Sheet, type ToastAction, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
@@ -17,7 +17,9 @@ import { DebugIcon } from './DebugIcon';
 // signed in can report it from there, with the failure's code (never its message) in the report.
 
 type Failure = { title: string; error: unknown; at: number };
-export type ShowError = (title: string, error?: unknown) => void;
+/** What the person can do about it themselves: a second line and a button, which then takes the place of the usual one. */
+export type WayOn = { description: string; action: ToastAction };
+export type ShowError = (title: string, error?: unknown, wayOn?: WayOn) => void;
 
 const ShowErrorContext = createContext<ShowError | null>(null);
 
@@ -74,10 +76,14 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showError = useCallback<ShowError>(
-    (title, error) => {
+    (title, error, wayOn) => {
       if (error !== undefined) console.error(title, error);
       const failure = { title, error, at: Date.now() };
       noteErrorCode(describe(error).code);
+      if (wayOn) {
+        addToast({ title, type: 'error', duration: 12000, ...wayOn });
+        return;
+      }
       const action = canSee
         ? { label: 'Details', onClick: () => setOpen(failure) }
         : reporting.current.canReport

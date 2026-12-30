@@ -79,10 +79,11 @@ onFlowComplete:
     timeout: 10000
 - takeScreenshot: level-break-not-sent
 - runFlow: ../net/restore.yaml
-# The database library can take up to about a minute to reconnect (#1990): wait 90 s, and log the real time.
+# Waybi has the database connect as soon as the network works again (#1990, ConnectionNudge), so the change goes
+# within 20 s; slower fails here, and the app's log (WaybiNet) shows the network's, the database's and the send's times.
 - extendedWaitUntil:
     notVisible: "Not sent yet. .*"
-    timeout: 90000
+    timeout: 20000
 - runScript:
     file: ../net/cleared.js
     env:

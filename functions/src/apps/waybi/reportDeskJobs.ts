@@ -4,7 +4,7 @@ import { onValueUpdated, onValueWritten } from 'firebase-functions/v2/database';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { GOOGLE_SECRETS } from '../../connections/tokens.js';
-import { isReportNumber } from './problemReports.js';
+import { isProblemNumber } from './problemReports.js';
 import { copyToDesk, matchDesk, sendAnswers } from './reportDesk.js';
 import { withDrive } from './reportDrive.js';
 import { reportStore } from './reportStore.js';
@@ -26,7 +26,7 @@ export const copyWaybiReportToDrive = onValueWritten(
   },
   async (event) => {
     const { number } = event.params;
-    if (!isReportNumber(number)) return;
+    if (!isProblemNumber(number)) return;
     await withDrive('waybi.reports.drive', async (desk, zone) => {
       const outcome = await copyToDesk(reportStore(), desk, number, zone);
       logger.info('waybi.reports.drive', { number, outcome });

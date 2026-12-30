@@ -1,4 +1,4 @@
-import { isReportNumber } from '../../functions/src/apps/waybi/problemReports.ts';
+import { isProblemNumber } from '../../functions/src/apps/waybi/problemReports.ts';
 
 /** A question or a no goes out with words the owner approved, from her sheet, so neither can be set from here. */
 const STATUSES = ['new', 'fixing', 'fixed'] as const;
@@ -19,7 +19,7 @@ export function readStatusRequest(
   ];
   if (numbers.length === 0 || numbers.length > MAX_AT_ONCE)
     throw new Error(`Give between 1 and ${MAX_AT_ONCE} report numbers.`);
-  if (!numbers.every(isReportNumber))
+  if (!numbers.every(isProblemNumber))
     throw new Error('A report number looks like WB-12.');
   const status = STATUSES.find((known) => known === env.STATUS);
   if (!status) throw new Error(`The state is one of ${STATUSES.join(', ')}.`);

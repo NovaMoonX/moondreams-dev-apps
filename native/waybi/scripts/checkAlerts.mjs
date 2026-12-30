@@ -12,6 +12,8 @@ import {
   hearsState,
   ownerLine,
   placesHeading,
+  addedByLine,
+  placeGroups,
   quietLine,
   quietSaidAtTop,
   readAlertChoices,
@@ -261,6 +263,53 @@ check("the places heading names the shared circles, since others' places are lis
     placesHeading(alertsFor('kai', [family, friends], {}, NOW).circles),
     'Places in Family and Friends',
   );
+});
+
+check('with two shared circles, the places sit under each circle, so two places called Home can be told apart', () => {
+  const work = {
+    cid: 'wk',
+    name: 'Work',
+    members: [member('me', 'Test Person', 'live'), member('kai', 'Kai', 'places')],
+    places: [place('w-home', 'Home', 'home'), place('p-park', 'Park')],
+  };
+  const groups = placeGroups(alertsFor('kai', [family, work, friends], {}, NOW));
+  // One circle's own places first, in the circles' order; a place two circles hold, once, under both names.
+  assert.deepEqual(
+    groups.map((g) => [g.heading, g.cid, g.places.map((p) => p.name)]),
+    [
+      ['Family', 'fam', ['School']],
+      ['Work', 'wk', ['Home']],
+      ['Family and Friends', 'fam', ['Home']],
+      ['Friends and Work', 'fr', ['Park']],
+    ],
+  );
+});
+
+check('two places with one name in a list say who added each; a name used once says nothing', () => {
+  const both = {
+    cid: 'fam',
+    name: 'Family',
+    members: [member('me', 'Test Person', 'live'), member('kai', 'Kai', 'stream')],
+    places: [
+      { pid: 'a', name: 'Home', kind: 'home', createdBy: 'me', addedByName: 'Test Person' },
+      { pid: 'b', name: 'Home', kind: 'home', createdBy: 'kai', addedByName: 'Kai' },
+      { pid: 'c', name: 'Park', kind: 'pin', createdBy: 'kai', addedByName: 'Kai' },
+    ],
+  };
+  const list = alertsFor('kai', [both], {}, NOW).places;
+  assert.deepEqual(
+    list.map((p) => [p.pid, addedByLine(p, list, 'me')]),
+    [
+      ['a', 'Added by you'],
+      ['b', 'Added by Kai'],
+      ['c', null],
+    ],
+  );
+});
+
+check('with one shared circle, one group and no heading, as before', () => {
+  const groups = placeGroups(alertsFor('kai', [family], {}, NOW));
+  assert.deepEqual(groups.map((g) => [g.heading, g.places.length]), [[null, 2]]);
 });
 
 console.log(`Alert checks: ${passed}/${passed + failed} passed`);

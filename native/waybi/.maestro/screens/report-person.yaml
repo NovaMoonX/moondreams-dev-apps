@@ -1,0 +1,127 @@
+# Reporting someone: from Kai's page, what's wrong and a few words, What's sent, the thanks once the server really has it
+# (sendWaybiReport on the Functions emulator), Block Kai too, and Your reports with no name in it.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+# The server takes no report about someone whose account is gone, so Kai needs one.
+- runScript:
+    file: lib/kai-account.js
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible: Directions to Kai
+    timeout: 15000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 20%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: person-block
+- extendedWaitUntil:
+    visible:
+      id: person-choice-report
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: person-choice-report
+- extendedWaitUntil:
+    visible: Report Kai
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-whats-wrong
+- tapOn:
+    id: reason-scared
+# Centred, so what's tapped is clear of Send, which is pinned at the bottom.
+- scrollUntilVisible:
+    element:
+      id: person-report-words
+    centerElement: true
+- tapOn:
+    id: person-report-words
+- inputText: They keep asking me to share all day.
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-picked
+- scrollUntilVisible:
+    element:
+      id: open-person-whats-sent
+    centerElement: true
+- tapOn:
+    id: open-person-whats-sent
+- extendedWaitUntil:
+    visible: As you typed them
+    timeout: 5000
+- assertVisible: They scare me or follow me
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-whats-sent
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible:
+      id: send-person-report
+    timeout: 5000
+
+# Leaving with words typed asks first.
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: Leave without sending\?
+    timeout: 5000
+- tapOn: Keep writing
+- extendedWaitUntil:
+    notVisible: Leave without sending\?
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Sent: the thanks shows only once the server has it.
+- tapOn:
+    id: send-person-report
+- extendedWaitUntil:
+    visible:
+      id: report-here
+    timeout: 45000
+- assertVisible: Thanks\. We got it\.
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-thanks
+- tapOn:
+    id: block-too
+- extendedWaitUntil:
+    visible: Block Kai\?
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: person-sheet-block
+- extendedWaitUntil:
+    visible:
+      id: blocked-row-seed-kai
+    timeout: 20000
+
+# Your reports says it is about a person, and never who.
+- openLink: waybi://reports
+- extendedWaitUntil:
+    visible: About a person
+    timeout: 15000
+- assertNotVisible: .*Kai.*
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-your-reports
+- tapOn: About a person
+- extendedWaitUntil:
+    visible: .*They keep asking me to share all day\..*
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 06-your-report

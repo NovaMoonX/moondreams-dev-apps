@@ -5,6 +5,7 @@ import {
   Screen,
   useActionModal,
 } from '@moondreams/native-ui';
+import { hasBlockedWord, NOT_ALLOWED_NAME } from '@shared/waybi/words';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -43,6 +44,7 @@ export default function StartCircle() {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef<CircleInTheMaking | null>(null);
   const trimmed = name.trim();
+  const isUnkind = hasBlockedWord(trimmed);
 
   // Once the circle is made, or the person says Discard, the guard is off before the screen leaves (useLeaveGuard).
   const leave = useLeaveGuard(trimmed.length > 0, (proceed) => {
@@ -70,7 +72,7 @@ export default function StartCircle() {
   });
 
   const make = async () => {
-    if (!user || trimmed.length === 0 || busy) return;
+    if (!user || trimmed.length === 0 || isUnkind || busy) return;
     if ((cids?.length ?? 0) >= MAX_CIRCLES_PER_PERSON) {
       showError(
         `You're in ${MAX_CIRCLES_PER_PERSON} circles, the most there can be. Leave one to start another.`,
@@ -112,7 +114,7 @@ export default function StartCircle() {
         <Button
           size='full'
           loading={busy}
-          disabled={trimmed.length === 0}
+          disabled={trimmed.length === 0 || isUnkind}
           onPress={make}
         >
           Make circle
@@ -134,6 +136,7 @@ export default function StartCircle() {
         autoCapitalize='words'
         returnKeyType='done'
         testID='circle-name'
+        errorMessage={isUnkind ? NOT_ALLOWED_NAME : undefined}
       />
       <View className='flex-row flex-wrap gap-2'>
         {CIRCLE_NAME_SUGGESTIONS.map((suggestion) => {

@@ -46,7 +46,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
 
   /// Back online: visits that waited for the network go at once, not with the next fix (owner, Dec 22, late alerts).
   private let network = NWPathMonitor()
-  private var online = true
+  /// False until the network monitor first answers (at once, on start), so nothing is handed over before it is known.
+  private var online = false
   /// Keeps the app running in the background while visit writes are under way, so iOS doesn't suspend it mid-write.
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
@@ -109,7 +110,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
         self.lastSendTry = Self.now()
         self.sendWaiting()
       }
-      guard self.placesKnown else { return }
+      // After Stop nothing more is watched: a late fix records no visit.
+      guard self.placesKnown, self.active else { return }
       let speed = (sample["speedMps"] as? Double).map { ",\"speedMps\":\($0)" } ?? ""
       self.process("{\"type\":\"fix\",\"nowMs\":\(Self.now()),\"atMs\":\(atMs),\"lat\":\(lat),\"lon\":\(lon),\"accuracyM\":\(accuracy)\(speed)}")
     }
@@ -119,7 +121,7 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   func moving(_ activity: String) {
     guard activity == "WALKING" || activity == "DRIVING" else { return }
     queue.async {
-      guard self.placesKnown else { return }
+      guard self.placesKnown, self.active else { return }
       let now = Self.now()
       self.process("{\"type\":\"moving\",\"nowMs\":\(now),\"activity\":\"\(activity)\",\"atMs\":\(now)}")
     }
@@ -182,6 +184,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
     let id = region.identifier
     let now = Self.now()
     queue.async {
+      // A crossing delivered after Stop is dropped, as the regions are removed then.
+      guard self.active else { return }
       if id == Self.ringId {
         if !entered { self.process("{\"type\":\"leftRing\",\"nowMs\":\(now)}") }
         return
@@ -191,9 +195,9 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
         "type": "fence", "nowMs": now, "placeId": id, "entered": entered, "atMs": now,
       ]), let json = String(data: data, encoding: .utf8) else { return }
       self.process(json)
+      // A place crossing is backed by a fix, never by the region alone: ask for one (not for the ring, as on Android).
+      DispatchQueue.main.async { TrackingController.shared.requestFix() }
     }
-    // A crossing is backed by a fix, never by the region alone: ask for one.
-    DispatchQueue.main.async { TrackingController.shared.requestFix() }
   }
 
   // MARK: Carrying out the core's commands (on the queue)
@@ -293,6 +297,13 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
   /// Dec 28, #1974). The read also finds a visit already there.
   private func sendWaiting() {
     guard Uploader.firebaseConfigured, FirebaseBridge.isConfigured, let uid = FirebaseBridge.currentUid else { return }
+    // Only with a network: offline, the read below can be answered from the phone's own copy and the write queued, which
+    // then goes once back online even if the person has gone Hidden, started a break or turned the place off meanwhile
+    // (visits-offline.yaml, Dec 28). The network coming back sends what waited (init), deciding who hears then.
+    guard online else {
+      TrackingController.shared.count("visits.waitingOnline")
+      return
+    }
     let all = UserDefaults.standard.stringArray(forKey: Self.visitsKey) ?? []
     for text in all {
       guard let data = text.data(using: .utf8),

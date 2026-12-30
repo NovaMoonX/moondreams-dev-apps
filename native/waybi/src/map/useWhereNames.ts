@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { useEffect, useRef, useState } from 'react';
@@ -8,6 +7,7 @@ import { watchCirclePlaces } from '@/data/places';
 import { type CirclePlace } from '@/places/placeModel';
 import { useShowError } from '@/debug/DebugDetails';
 import {
+  kindsAround,
   type LatLon,
   type MapFeature,
   NAME_ZOOM,
@@ -71,7 +71,15 @@ function readTile(buffer: ArrayBuffer, id: TileId): TileFeatures {
     for (let i = 0; i < layer.length; i += 1) out.push(layer.feature(i).toGeoJSON(id.x, id.y, id.z) as MapFeature);
     return out;
   };
-  return { roads: read(LAYERS.roads), spots: read(LAYERS.spots), parks: read(LAYERS.parks), places: read(LAYERS.places) };
+  const named = (name: string) =>
+    read(name).map((f) => ({ ...f, properties: { ...(f.properties ?? {}), layerName: name } }));
+  return {
+    roads: read(LAYERS.roads),
+    spots: read(LAYERS.spots),
+    parks: read(LAYERS.parks),
+    places: read(LAYERS.places),
+    areas: [...named('landuse'), ...named('aeroway')],
+  };
 }
 
 /** Fetches a tile unless it's here, on its way, or failed less than RETRY_MS ago. */
@@ -116,6 +124,16 @@ function namesNow(spot: LatLon): WhereNames | null {
   const townTile = tiles.get(tileKey(tileAt(spot, TOWN_ZOOM)));
   if (townTile === undefined) return null;
   return namesFromTiles(spot, nameTiles, townTile);
+}
+
+/**
+ * What the map says is at a spot, from tiles already on the phone (the viewer's own spot is always asked for names,
+ * so its tiles come with the map): null while any is missing. For place suggestions only; nothing is fetched here.
+ */
+export function kindsAtSpot(spot: LatLon) {
+  const near = tilesFor(spot).map((id) => tiles.get(tileKey(id)));
+  if (near.some((tile) => tile === undefined)) return null;
+  return kindsAround(spot, near as TileFeatures[]);
 }
 
 /** The tiles a spot still needs: its own at NAME_ZOOM, then the town tile only if those name no town. */
@@ -194,42 +212,22 @@ export function useCirclePlaces(cid: string | null, inFront: boolean): WherePlac
   return places !== null && places.cid === cid ? places.list : [];
 }
 
-const HINT_KEY = 'waybi:map-hint-seen';
-let hintSeen: boolean | null = null;
-
 /**
- * Whether to show the one-time "tap someone" hint: on this phone's first visit to a map with someone on it, then never
- * again. It stays up for the rest of that visit once shown.
+ * Development builds only (the map-zooms screens flow): whether the map service hands over the map's data under a
+ * spot at a zoom, with at least one feature in it. The map engine can't be asked what it drew (it once closed Waybi,
+ * scripts/checkMapNeverAsked.mjs), so "tiles drawn" asks the service the map reads from instead.
  */
-export function useFirstMapHint(hasSomeone: boolean): boolean {
-  const [showing, setShowing] = useState(false);
-  useEffect(() => {
-    if (!hasSomeone || showing || hintSeen === true) return;
-    let stopped = false;
-    const show = () => {
-      if (stopped) return;
-      hintSeen = true;
-      setShowing(true);
-      AsyncStorage.setItem(HINT_KEY, 'true').catch((error) => {
-        // The hint shows once more next time; nothing else depends on it.
-        console.warn('Waybi could not remember that the map hint was shown', error);
-      });
-    };
-    if (hintSeen === false) show();
-    else
-      AsyncStorage.getItem(HINT_KEY)
-        .then((value) => {
-          hintSeen = value === 'true';
-          if (!hintSeen) show();
-        })
-        .catch((error) => {
-          // Unreadable storage skips the hint: it is only a hint.
-          console.warn('Waybi could not read whether the map hint was shown', error);
-          hintSeen = true;
-        });
-    return () => {
-      stopped = true;
-    };
-  }, [hasSomeone, showing]);
-  return showing;
+export async function mapDataAt(spot: LatLon, zoom: number): Promise<boolean> {
+  const id = tileAt(spot, Math.max(0, Math.min(14, Math.floor(zoom))));
+  try {
+    const pattern = await tileTemplate();
+    const response = await fetch(
+      pattern.replace('{z}', String(id.z)).replace('{x}', String(id.x)).replace('{y}', String(id.y)),
+    );
+    if (!response.ok) return false;
+    const tile = new VectorTile(new PbfReader(new Uint8Array(await response.arrayBuffer())));
+    return Object.values(tile.layers).some((layer) => layer.length > 0);
+  } catch {
+    return false;
+  }
 }

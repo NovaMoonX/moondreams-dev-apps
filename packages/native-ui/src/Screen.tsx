@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
@@ -7,6 +7,7 @@ import {
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { buttonsRoom } from './barRoom';
 import { cn } from './cn';
 import { READABLE_WIDTH } from './readable';
 import { FOOTER_GAP, StickyFooter } from './StickyFooter';
@@ -85,8 +86,9 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   // With a footer, the content ends a clear gap above it, so the last row never runs into the buttons (owner, Dec 23);
   // without one, above the home indicator or the tab bar.
   // The last button rests a gap above the home bar or Android's buttons, not touching them (#1801, folded Fold 8).
-  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom + CONTENT_GAP;
-  const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
+  const barRoom = footer || inTabs ? 0 : buttonsRoom(Platform.OS, insets.bottom);
+  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom - barRoom + CONTENT_GAP;
+  const sides = { paddingTop: insets.top, paddingBottom: barRoom, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (
     <View
