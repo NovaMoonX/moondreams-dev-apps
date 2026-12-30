@@ -55,7 +55,8 @@ t=\$(cat "\$SIM/clock")
 stamp() { "$REAL_DATE" -u -d "@\$1" '+%m-%d %H:%M:%S.000'; }
 morning=\$(cat "\$SIM/morning" 2>/dev/null || echo "")
 # Once the new spot is due, it's on the server.
-if [ -n "\$morning" ] && [ "\$t" -ge \$(( morning + 40 )) ] && [ ! -e "\$SIM/spot-sent" ]; then
+# With the probes' short hold the last spot isn't stale, so in the still case no early spot comes (Dec 30).
+if [ "\$CASE" = moved ] && [ -n "\$morning" ] && [ "\$t" -ge \$(( morning + 40 )) ] && [ ! -e "\$SIM/spot-sent" ]; then
   lat=40.680000; [ "\$CASE" = moved ] && lat=40.682700
   echo "\$(( (morning + 40) * 1000 )) \$lat" > "\$SIM/newest"; touch "\$SIM/spot-sent"
 fi
