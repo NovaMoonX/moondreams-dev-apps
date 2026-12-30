@@ -1,0 +1,32 @@
+// The one place that writes a time of day (scripts/checkLevels.mjs fails another), in the phone's own format, with the
+// time and its AM or PM kept on one line. Pure, with no imports, so the checks run it.
+
+const DAY = 24 * 60 * 60 * 1000;
+const NBSP = '\u00a0';
+
+/** "8:20 AM", or "20:20" on a 24-hour clock. A line can never break before the AM or PM. */
+export const clockTime = (ms: number, locale: string | [] = []): string =>
+  new Date(ms).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }).replace(/\s+(?=[ap]\.?\s?m)/i, NBSP);
+
+/** "9:00 PM" today, "Tue 9:00 PM" on another day this week (a share runs at most 7 days). */
+export function clockAt(ms: number, nowMs: number): string {
+  const at = new Date(ms);
+  if (at.toDateString() === new Date(nowMs).toDateString()) return clockTime(ms);
+  return `${at.toLocaleDateString([], { weekday: 'short' })} ${clockTime(ms)}`;
+}
+
+/** Drops ":00" before AM or PM only, since "15" alone doesn't read as a time. */
+export const shortHour = (time: string) => time.replace(/:00(?=\s?[ap]\.?\s?m)/i, '');
+
+/** The short form of an end on the hour: "9 PM", "9:30 PM". A 24-hour clock keeps its minutes: "15:00". */
+export const shortClock = (ms: number, nowMs: number) => shortHour(clockAt(ms, nowMs));
+
+/** A moment in the phone's own time: "8:20 AM" today, "Mon 8:20 PM" this week, "Dec 3" before that. */
+export const formatClock = (ms: number, nowMs: number): string =>
+  Math.abs(nowMs - ms) < 6 * DAY
+    ? clockAt(ms, nowMs)
+    : new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+/** A moment with its date, for words kept outside Waybi (a pin in another map app), so in plain spaces: "Dec 22, 8:20 AM". */
+export const formatSeenAt = (ms: number): string =>
+  `${new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${clockTime(ms).replace(NBSP, ' ')}`;

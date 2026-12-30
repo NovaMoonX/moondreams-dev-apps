@@ -15,6 +15,11 @@ export type WaybiPush = {
   path?: string;
   /** Messages with the same key replace each other on the phone, such as one per person and place. ASCII, ≤ 64. */
   collapseKey?: string;
+  /**
+   * Android only: notifications with the same tag replace each other in the shade, even one the phone posted itself
+   * (the quiet-phone ones and the phone's own power-saving one, Dec 29). Same rules as collapseKey.
+   */
+  tag?: string;
   /** How long FCM keeps trying a phone that's off before dropping the message. Default an hour, at most 4 weeks. */
   ttlSeconds?: number;
 };
@@ -88,6 +93,7 @@ export function cleanPush(push: WaybiPush): CleanPush {
     body: clip(push.body.trim(), MAX_BODY),
     ...(path ? { path } : {}),
     ...(key ? { collapseKey: key } : {}),
+    ...(cleanKey(push.tag) ? { tag: push.tag } : {}),
     ttlSeconds: Number.isFinite(ttl)
       ? Math.min(Math.max(0, Math.floor(ttl)), MAX_TTL_SECONDS)
       : DEFAULT_TTL_SECONDS,

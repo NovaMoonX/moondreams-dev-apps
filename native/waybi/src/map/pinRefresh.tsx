@@ -36,10 +36,19 @@ export function PinRefreshProvider({
   onLoaded?: () => void;
   children: ReactNode;
 }) {
+  // Pins are made again often (usePinRemake), so a refresh still waiting when this one goes is cancelled with it.
+  const waiting = useRef<{ frames: number[]; timers: ReturnType<typeof setTimeout>[] }>({ frames: [], timers: [] });
+  useEffect(
+    () => () => {
+      waiting.current.frames.forEach(cancelAnimationFrame);
+      waiting.current.timers.forEach(clearTimeout);
+    },
+    [],
+  );
   const refresh = useCallback(() => {
     // Once now, and again a moment later, since an image can draw a frame after it reports loaded.
-    requestAnimationFrame(() => annotation.current?.refresh());
-    setTimeout(() => annotation.current?.refresh(), 300);
+    waiting.current.frames = [...waiting.current.frames.slice(-4), requestAnimationFrame(() => annotation.current?.refresh())];
+    waiting.current.timers = [...waiting.current.timers.slice(-4), setTimeout(() => annotation.current?.refresh(), 300)];
     onLoaded?.();
   }, [annotation, onLoaded]);
   // The first picture can also be taken before the pin's own views have drawn (in 0.1.4 your own pin showed as a plain

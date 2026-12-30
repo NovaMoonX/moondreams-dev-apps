@@ -1,11 +1,11 @@
 import { breakIsOpenEnded, memberShows, type Shows } from '@/data/breakTimes';
+import { clockTime, shortHour } from '@/data/clock';
 import type { CircleMember } from '@/data/sharing';
 
 // The words on **What a circle sees** about a break (canvas ScreenCircleLevel): until when it runs, and what the
 // person's other circles still get meanwhile. Pure, so the screen and its checks say the same thing.
 
-const time = (ms: number) =>
-  new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(':00', '');
+const time = (ms: number) => shortHour(clockTime(ms, 'en-US'));
 
 /** "until 7 AM", "until 3:45 PM", "until Sat 7 AM" past a day out, or "until you're back" for **Till I'm back**. */
 export function breakUntilLine(breakUntil: number, nowMs: number): string {

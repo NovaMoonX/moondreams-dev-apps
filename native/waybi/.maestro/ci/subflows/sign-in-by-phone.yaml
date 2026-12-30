@@ -15,3 +15,4 @@ appId: dev.moondreams.waybi
 - tapOn: Code
 - inputText: ${output.code}
 - tapOn: Confirm
+- runFlow: agree-to-rules.yaml

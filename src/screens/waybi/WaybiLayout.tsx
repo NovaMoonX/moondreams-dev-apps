@@ -52,6 +52,7 @@ export default function WaybiLayout({ children }: { children: ReactNode }) {
           className='flex flex-wrap gap-x-5 gap-y-2'
         >
           <Link to={WAYBI_PATHS.privacy}>Privacy policy</Link>
+          <Link to={WAYBI_PATHS.rules}>Rules</Link>
           <Link to={WAYBI_PATHS.deleteAccount}>Delete your account</Link>
           <a href={`mailto:${WAYBI_SUPPORT_EMAIL}`}>{WAYBI_SUPPORT_EMAIL}</a>
           <Link to='/'>More Moondreams Dev apps</Link>

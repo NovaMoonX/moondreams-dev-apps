@@ -76,6 +76,14 @@ class WaybiTrackingModule : Module() {
             )
         }
 
+        // The last fix alone, for your own dot each second: no count of stored points, which getStatus reads.
+        Function("getLastPoint") {
+            TrackingController.init(context)
+            TrackingController.state.lastAccepted?.let {
+                mapOf("atMs" to it.atMs.toDouble(), "lat" to it.lat, "lon" to it.lon, "accuracyM" to it.accuracyM, "source" to it.source.name)
+            }
+        }
+
         Function("getStatus") {
             TrackingController.init(context)
             val s = TrackingController.state
@@ -144,6 +152,24 @@ class WaybiTrackingModule : Module() {
             TrackingController.resumeIfTracking(context, opened = true)
         }
 
+        // The server's silent push woke Waybi (src/tracking/quietCheck.ts): the same check as opening it, counted apart
+        // so the tracking log tells what brought tracking back.
+        AsyncFunction("resumeFromPush") {
+            TrackingController.init(context)
+            TrackingController.counters.add("wakes.push")
+            TrackingController.resumeIfTracking(context, opened = true)
+        }
+
+        // The quiet notification when power saving pauses sharing (PowerSaveNotice): the person's setting, and when
+        // they share with someone (src/tracking/powerSaveNotice.ts works it out from their circles and shares).
+        Function("getPowerSaveNotice") { PowerSaveNotice.isOn(context) }
+        Function("setPowerSaveNotice") { on: Boolean -> PowerSaveNotice.setOn(context, on) }
+        Function("setDevicePath") { path: String? -> PowerSaveNotice.setDevicePath(context, path) }
+        Function("setSharingWindow") { fromMs: Double, untilMs: Double ->
+            fun asMs(v: Double) = if (v.isFinite()) v.toLong() else if (v > 0) Long.MAX_VALUE else 0L
+            PowerSaveNotice.setWindow(context, asMs(fromMs), asMs(untilMs))
+        }
+
         AsyncFunction("setDemand") { untilMs: Double ->
             TrackingController.init(context)
             TrackingController.send(Event.Demand(TrackingController.now(), untilMs.toLong()))
@@ -153,6 +179,8 @@ class WaybiTrackingModule : Module() {
         Function("configureUploads") { emulatorHost: String?, emulatorPort: Int?, debugAppCheck: Boolean ->
             TrackingController.init(context)
             TrackingController.saveFirebaseSettings(emulatorHost, emulatorPort, debugAppCheck)
+            // The app's Firebase is set up in this process now, so the network nudge may use the database (#1990).
+            ConnectionNudge.appConfigured = true
             // Visits recorded while Waybi was closed or offline go now that it's open.
             GeofenceController.sendLaterIfWaiting(context)
         }

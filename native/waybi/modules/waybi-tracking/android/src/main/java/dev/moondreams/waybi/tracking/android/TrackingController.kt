@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -36,6 +38,8 @@ import java.util.concurrent.Executors
  */
 @SuppressLint("StaticFieldLeak") // Holds the application context only.
 internal object TrackingController {
+    /** Wakes this soon also go on the in-process timer (Live's still-here pace is a minute). */
+    private const val TIMER_WAKE_MAX_MS = 15 * 60_000L
     private const val TAG = "WaybiTracking"
     private const val PREFS = "waybi_tracking"
     private const val STATE = "state"
@@ -85,6 +89,8 @@ internal object TrackingController {
         state = StateCodec.decode(prefs.getString(STATE, null))
         lastBatteryLogMs = runCatching { store.newestBatteryAt() }.getOrNull() ?: 0L
         watchAccount(prefs)
+        // The database connects as soon as a working network is back, not after its own growing wait (#1990).
+        ConnectionNudge.start(context)
     }
 
     /** The account signed in now, whose points these are. */
@@ -171,6 +177,8 @@ internal object TrackingController {
         val running = service
         if (running == null) startService(needBackground = true) else running.ensureForeground()
         restoreState(opened)
+        // Opened (a tap on the notification is one), woken by the server, or power saving is over: sharing is back.
+        if (opened || !powerSave()) PowerSaveNotice.clear(context)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
@@ -192,7 +200,18 @@ internal object TrackingController {
     fun powerSaveChanged(on: Boolean) {
         counters.add(if (on) "powerSave.on" else "powerSave.off")
         thread.execute { logBattery(if (on) "saverOn" else "saverOff") }
-        if (!on) resumeIfTracking(context)
+        if (!on) {
+            PowerSaveNotice.clear(context)
+            resumeIfTracking(context)
+            return
+        }
+        // Power saving may close Waybi next (Samsung's Maximum power saving does, Dec 29): one last spot if the phone
+        // gives one, and a quiet notification so the person can start sharing again with a tap.
+        if (state.mode == Mode.STOPPED) return
+        service?.lastSpot()
+        val skipped = PowerSaveNotice.post(context)
+        counters.add(if (skipped == null) "powerSave.notified" else "powerSave.skipped.$skipped")
+        counters.flush()
     }
 
     fun send(event: Event) {
@@ -285,7 +304,8 @@ internal object TrackingController {
 
     fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
 
-    fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid)
+    /** See PointStore.newestUploadedAt: a minute of slack, the core's clockBackSlackMs. */
+    fun newestUploadedAt(uid: String) = store.newestUploadedAt(uid, now() + 60_000)
 
     /** The database accepted these points: mark them and tell the core how many went up. */
     fun uploaded(sent: List<Pair<Long, String>>) {
@@ -538,7 +558,24 @@ internal object TrackingController {
         profileSinceElapsed = nowElapsed
     }
 
+    /**
+     * The same wake on a timer in the app's own process, as long as it runs (the foreground service keeps it running).
+     * Android may hold back an inexact alarm for many minutes: on CI's emulator (Dec 25) no alarm wake came in 12 minutes
+     * with Waybi closed, so with no new fix nothing woke the core, and Live's "still here" stopped once its 10-minute
+     * demand window ended. The timer covers the near wakes; the alarm stays for when the process is gone.
+     */
+    private val timer = Handler(Looper.getMainLooper())
+    private val timerTick = Runnable {
+        counters.add("wakes.timer")
+        send(Event.Tick(now()))
+    }
+
     private fun scheduleWake(atMs: Long?) {
+        timer.removeCallbacks(timerTick)
+        if (atMs != null) {
+            val inMs = atMs - now()
+            if (inMs <= TIMER_WAKE_MAX_MS) timer.postDelayed(timerTick, inMs.coerceAtLeast(0))
+        }
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val intent = PendingIntent.getBroadcast(
             context, 0, Intent(context, WakeReceiver::class.java),

@@ -5,6 +5,7 @@ import { logger } from 'firebase-functions';
 import { onValueCreated } from 'firebase-functions/v2/database';
 
 import { mayHearAbout } from './blocks.js';
+import { nameForOthers } from './invites.js';
 import {
   byWording,
   planVisitAlert,
@@ -81,7 +82,9 @@ const visitStore = (root: Reference): VisitAlertStore => ({
 async function personName(uid: string): Promise<string> {
   try {
     const name =
-      (await getAuth().getUser(uid)).displayName?.split(' ')[0] ?? '';
+      nameForOthers((await getAuth().getUser(uid)).displayName)?.split(
+        ' ',
+      )[0] ?? '';
     if (!name) logger.info('waybi.visitAlert.noName');
     return name;
   } catch (error) {

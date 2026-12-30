@@ -12,6 +12,9 @@ public final class WaybiTrackingModule: Module {
 
     Function("getStatus") { () -> [String: Any] in TrackingController.shared.status() }
 
+    // The last fix alone, for your own dot each second: no count of stored points, which getStatus reads.
+    Function("getLastPoint") { () -> [String: Any]? in TrackingController.shared.lastPoint() }
+
     Function("getRecentPoints") { (limit: Int) -> [[String: Any]] in
       TrackingController.shared.recentPoints(limit: max(1, min(limit, 500)))
     }

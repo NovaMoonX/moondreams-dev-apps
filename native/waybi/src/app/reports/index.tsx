@@ -19,7 +19,7 @@ import {
   type Waiting,
 } from '@/reports/outbox';
 import { Banner, Chip, ReportPage, StatusChip, useColor } from '@/reports/parts';
-import { type MyReport, thanksLine, whenLine } from '@/reports/reportModel';
+import { type MyReport, reportLine, thanksLine, whenLine } from '@/reports/reportModel';
 import { useMyReports } from '@/reports/useMyReports';
 import { useOpenReport } from '@/reports/useOpenReport';
 
@@ -55,9 +55,9 @@ function ReportCard({ report, nowMs }: { report: MyReport; nowMs: number }) {
       className={`${CARD} active:opacity-80`}
     >
       <Card
-        words={report.words}
+        words={reportLine(report)}
         when={whenLine(report.sentAtMs, nowMs)}
-        chip={<StatusChip status={report.status} />}
+        chip={<StatusChip report={report} />}
         right={<ChevronRight size={16} color={muted} strokeWidth={2.5} />}
       />
     </Pressable>
@@ -73,7 +73,7 @@ function WaitingCard({ uid, waiting, nowMs }: { uid: string; waiting: Waiting; n
   return (
     <View className={CARD}>
       <Card
-        words={waiting.report.words}
+        words={reportLine({ words: waiting.report.words, reason: waiting.report.about?.reason ?? null })}
         when={whenLine(waiting.madeAtMs, nowMs)}
         chip={<Chip label={stuck ? 'Not sent' : canSend && waiting.tries === 0 ? 'Sending' : 'Waiting'} />}
       />

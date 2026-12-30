@@ -8,7 +8,13 @@ import {
   getGoogleAccessToken,
   ReconnectNeeded,
 } from '../../connections/tokens.js';
-import { type Desk, HEADINGS, lastColumn, ANSWER_WORDS } from './reportDesk.js';
+import {
+  type Book,
+  type Desk,
+  lastColumn,
+  PROBLEMS,
+  type Tab,
+} from './reportDesk.js';
 
 // Problem reports in the owner's own Drive, with Google's narrowest Drive permission: it reaches only the files this
 // server made. Nothing here reads or lists anything else of hers.
@@ -27,12 +33,16 @@ const PAUSE_MS = 2_000;
 const ANSWERS_TAB_ID = 1;
 const ANSWER_ROWS = 1000;
 
-/** Where the reports go, kept at `waybi/meta/reportDrive` once the owner connects her Drive. */
-export type ReportDrive = {
-  uid: string;
+/** One private folder with its sheet. */
+export type DrivePlace = {
   folderId: string;
   sheetId: string;
   reportsTabId: number;
+};
+
+/** Where the reports go, kept at `waybi/meta/reportDrive` once the owner connects her Drive. */
+export type ReportDrive = DrivePlace & {
+  uid: string;
   zone: string;
   needsReconnect: boolean;
   /** A folder made before that Google no longer lets this server reach: only the owner can delete it. */
@@ -113,18 +123,20 @@ const columnName = (column: number) => String.fromCharCode(64 + column);
 
 /** The owner's folder and sheet, behind the ports the pure code uses. */
 export function driveDesk(
-  { folderId, sheetId, reportsTabId }: ReportDrive,
+  { folderId, sheetId, reportsTabId }: DrivePlace,
   token: string,
+  book: Book = PROBLEMS,
 ): Desk {
   const cells = (tab: string, area: string) =>
     `${SHEETS}/${sheetId}/values/${encodeURIComponent(`'${tab}'!${area}`)}`;
   return {
+    book,
     rows: async (tab) =>
       (
         await ask<{ values?: unknown[][] }>(
           token,
           'GET',
-          `${cells(tab, `A1:${lastColumn(tab)}`)}?valueRenderOption=UNFORMATTED_VALUE`,
+          `${cells(tab, `A1:${lastColumn(tab, book.headings)}`)}?valueRenderOption=UNFORMATTED_VALUE`,
         )
       )?.values ?? [],
     write: async (tab, row, column, values) => {
@@ -140,7 +152,7 @@ export function driveDesk(
       await ask(
         token,
         'POST',
-        `${cells('Reports', `A1:${lastColumn('Reports')}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        `${cells('Reports', `A1:${lastColumn('Reports', book.headings)}1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
         asJson({ values: [values] }),
       );
     },
@@ -222,6 +234,22 @@ export async function removeFile(token: string, id: string) {
   }
 }
 
+/** Starts a sheet's files over, deleting the ones this server can still reach. The daily match makes them again. */
+export async function forgetFiles(token: string, book: Book = PROBLEMS) {
+  const files = getDatabase().ref(book.files);
+  const kept = ((await files.get()).val() ?? {}) as Record<
+    string,
+    { words?: string; picture?: string }
+  >;
+  await Promise.all(
+    Object.values(kept)
+      .flatMap(({ words, picture }) => [words, picture])
+      .filter((id) => id !== undefined)
+      .map((id) => removeFile(token, id)),
+  );
+  await files.remove();
+}
+
 const makeFile = async (token: string, file: Record<string, unknown>) => {
   const made = await ask<{ id?: string }>(
     token,
@@ -254,7 +282,7 @@ const placeOf = async (
 /** What became of the folder and the sheet made before: both `there`, or the folder `gone`, or one of them missing. */
 export const lookForDrive = async (
   token: string,
-  { folderId, sheetId }: ReportDrive,
+  { folderId, sheetId }: DrivePlace,
 ): Promise<'there' | 'missing' | 'gone'> => {
   const [folder, sheet] = await Promise.all([
     placeOf(token, folderId),
@@ -265,13 +293,16 @@ export const lookForDrive = async (
 };
 
 /** Makes the private folder and the sheet in it, with both tabs ready: headings that stay put, a tick and a list. */
-export async function makeReportDrive(token: string) {
+export async function makeReportDrive(
+  token: string,
+  book: Book = PROBLEMS,
+): Promise<DrivePlace> {
   const folderId = await makeFile(token, {
-    name: 'Waybi reports',
+    name: book.title,
     mimeType: 'application/vnd.google-apps.folder',
   });
   try {
-    return { folderId, ...(await makeSheet(token, folderId)) };
+    return { folderId, ...(await makeSheet(token, folderId, book)) };
   } catch (error) {
     // Nothing is left behind, so trying again doesn't pile up folders.
     await removeFile(token, folderId).catch(() => undefined);
@@ -282,9 +313,10 @@ export async function makeReportDrive(token: string) {
 async function makeSheet(
   token: string,
   folderId: string,
-): Promise<Pick<ReportDrive, 'sheetId' | 'reportsTabId'>> {
+  { title, headings, answers: choices }: Book,
+): Promise<Omit<DrivePlace, 'folderId'>> {
   const sheetId = await makeFile(token, {
-    name: 'Waybi reports',
+    name: title,
     mimeType: 'application/vnd.google-apps.spreadsheet',
     parents: [folderId],
   });
@@ -297,7 +329,7 @@ async function makeSheet(
   if (typeof reportsTabId !== 'number')
     throw new Error('Google made a sheet with no tab.');
   const answers = (column: string) => {
-    const at = HEADINGS.Answers.findIndex((heading) => heading === column);
+    const at = headings.Answers.findIndex((heading) => heading === column);
     return {
       sheetId: ANSWERS_TAB_ID,
       startRowIndex: 1,
@@ -306,10 +338,10 @@ async function makeSheet(
       endColumnIndex: at + 1,
     };
   };
-  const words = (tab: keyof typeof HEADINGS) => ({
+  const words = (tab: Tab) => ({
     rows: [
       {
-        values: HEADINGS[tab].map((stringValue) => ({
+        values: headings[tab].map((stringValue) => ({
           userEnteredValue: { stringValue },
           userEnteredFormat: { textFormat: { bold: true } },
         })),
@@ -361,7 +393,7 @@ async function makeSheet(
             rule: {
               condition: {
                 type: 'ONE_OF_LIST',
-                values: ANSWER_WORDS.map((userEnteredValue) => ({
+                values: Object.keys(choices).map((userEnteredValue) => ({
                   userEnteredValue,
                 })),
               },
@@ -377,18 +409,24 @@ async function makeSheet(
 
 /**
  * Runs `job` on the owner's Drive, or does nothing until she connects one. Answers `reconnect` when Google no longer
- * takes the sign-in: reports wait on the server, and the daily match catches up once she connects again.
+ * takes the sign-in: reports wait on the server, and the daily match catches up once she connects again. `open` finds
+ * the folder and sheet to work on, or answers null when there is nothing to do yet.
  */
 export async function withDrive(
   event: string,
   job: (desk: Desk, zone: string) => Promise<void>,
+  open: (
+    drive: ReportDrive,
+    token: string,
+  ) => Desk | null | Promise<Desk | null> = driveDesk,
 ): Promise<'done' | 'not-connected' | 'reconnect' | 'failed'> {
   const drive = await readReportDrive();
   if (drive === null) return 'not-connected';
   try {
-    await withToken(drive.uid, (token) =>
-      job(driveDesk(drive, token), drive.zone),
-    );
+    await withToken(drive.uid, async (token) => {
+      const desk = await open(drive, token);
+      if (desk !== null) await job(desk, drive.zone);
+    });
     return 'done';
   } catch (error) {
     if (error instanceof ReconnectNeeded) {

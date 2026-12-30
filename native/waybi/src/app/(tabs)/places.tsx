@@ -202,7 +202,7 @@ export default function Places() {
 
   return (
     <Screen inTabs className='gap-4 pt-6' link={searchSpot.link}>
-      <TabTop title='Places' line='Spots your circles care about' inColumn>
+      <TabTop title='Places' inColumn>
         <Pressable
           testID='add-place'
           accessibilityRole='button'
