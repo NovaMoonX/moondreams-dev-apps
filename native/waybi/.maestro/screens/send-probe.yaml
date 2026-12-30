@@ -1,0 +1,29 @@
+# Throwaway probe (#2022, Dec 30): a level picked with no signal, then the signal back, 20 times (Hidden, then On the
+# map, ten times each). The phone's log has each round's times: network back and database connected (WaybiNet), the
+# pick handed to and confirmed by the database ([Pending]), and the "Not sent yet" line shown and gone ([Probe]).
+appId: dev.moondreams.waybi
+onFlowComplete:
+  - runFlow: ../net/restore.yaml
+---
+- runFlow: lib/start.yaml
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: circle-sees-link
+    timeout: 20000
+- tapOn:
+    id: circle-sees-link
+- extendedWaitUntil:
+    visible: WHAT FAMILY CAN SEE
+    timeout: 10000
+- repeat:
+    times: 10
+    commands:
+      - runFlow:
+          file: lib/send-probe-round.yaml
+          env:
+            PICK: "You see them, they don't see you"
+      - runFlow:
+          file: lib/send-probe-round.yaml
+          env:
+            PICK: They see you on the map

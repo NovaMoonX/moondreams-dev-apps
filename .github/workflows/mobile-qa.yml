@@ -458,6 +458,7 @@ jobs:
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
           # Tracking after power saving, in the power-save part: on tracking PRs and releases (scripts/ciParts.sh).
           POWER_SAVE: ${{ needs.changes.outputs.tracking == 'true' || needs.changes.outputs.release == 'true' }}
+          PROBE_SEND: "1"
           OPEN_TIME: ${{ needs.changes.outputs.opening }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
