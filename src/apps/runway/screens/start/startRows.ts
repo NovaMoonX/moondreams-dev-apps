@@ -68,39 +68,6 @@ export function describeSchedule(schedule: Schedule) {
   return known ?? schedule.kind;
 }
 
-interface IncomeEntry {
-  id: string;
-  sourceName: string;
-  payLineName: string;
-  amount: MoneyRange;
-  schedule: Schedule;
-}
-
-/** One row per pay line, named for its source when that has one pay line and listed under the source's name when it has several. */
-export const toIncomeRows = (entries: IncomeEntry[]): StartRow[] => {
-  const keyOf = (entry: IncomeEntry) => entry.sourceName.trim().toLowerCase();
-  const sizes = entries.reduce<Record<string, number>>(
-    (acc, entry) => ({ ...acc, [keyOf(entry)]: (acc[keyOf(entry)] ?? 0) + 1 }),
-    {},
-  );
-  const ordered = [...entries].sort(
-    (a, b) =>
-      Object.keys(sizes).indexOf(keyOf(a)) -
-      Object.keys(sizes).indexOf(keyOf(b)),
-  );
-  return ordered.map((entry) => {
-    const row = toIncomeRow(
-      entry.id,
-      entry.sourceName,
-      entry.amount,
-      entry.schedule,
-    );
-    return sizes[keyOf(entry)] > 1
-      ? { ...row, name: entry.payLineName, group: entry.sourceName }
-      : row;
-  });
-};
-
 export const toIncomeRow = (
   id: string,
   sourceName: string,
@@ -153,22 +120,3 @@ export const toGoalRow = (id: string, goal: GoalSealed): StartRow => ({
       : `By ${formatDateOrdinalUTC(goal.targetDate)}`,
   amount: formatCentsShort(goal.targetCents),
 });
-
-const NOUNS = {
-  income: ['income source', 'income sources'],
-  bill: ['bill', 'bills'],
-  envelope: ['envelope', 'envelopes'],
-  goal: ['goal', 'goals'],
-} as const;
-
-/** "1 income source, 3 bills and 2 goals". */
-export const describeCounts = (counts: Record<keyof typeof NOUNS, number>) => {
-  const parts = (Object.keys(NOUNS) as (keyof typeof NOUNS)[])
-    .filter((kind) => counts[kind] > 0)
-    .map(
-      (kind) => `${counts[kind]} ${NOUNS[kind][counts[kind] === 1 ? 0 : 1]}`,
-    );
-  return parts.length < 2
-    ? (parts[0] ?? '')
-    : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-};

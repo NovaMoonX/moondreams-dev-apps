@@ -12,12 +12,19 @@ import {
 import { recordHolding } from '@apps/runway/store/actions/moveActions';
 import { resolveGroupChoice } from '@apps/runway/utils/groupChoice';
 import { isCardFeeGroup } from '@apps/runway/engine/cardFees';
+import {
+  mapDraftSource,
+  toNewEntries,
+  toStartHoldingCents,
+} from '@apps/runway/utils/setupPlan';
 import type { StartDraft } from '@apps/runway/utils/startDraft';
 import type { Priority, RunwayEncryption } from '@apps/runway/types';
 
 /** What the plan already holds, by name, so a draft never adds a second one. */
 export interface ExistingNames {
   sources: string[];
+  /** The plan's own income sources by name, for a rule that draws on one the draft doesn't make again. */
+  sourceIds: ReadonlyMap<string, string>;
   bills: string[];
   envelopes: string[];
   goals: string[];
@@ -66,9 +73,12 @@ export async function commitStartDraft(
     collection(db, 'apps', 'runway', 'plans', uid, 'items'),
   );
   if (confirmed.size !== existing.itemCount) throw new DraftPlanNotReady();
+  const fresh = toNewEntries(draft, existing);
+  const toCount = ({ incomes, bills, envelopes, goals }: typeof fresh) =>
+    incomes.length + bills.length + envelopes.length + goals.length;
   const result: DraftCommitResult = {
     added: 0,
-    skipped: 0,
+    skipped: toCount(draft) - toCount(fresh),
     addedIds: [],
     unrecordedHoldings: [],
   };
@@ -77,12 +87,7 @@ export async function commitStartDraft(
     ranks[priority] += ENVELOPE_ORDER_STEP;
     return ranks[priority];
   };
-  const taken = {
-    bills: new Set(existing.bills.map(norm)),
-    envelopes: new Set(existing.envelopes.map(norm)),
-    goals: new Set(existing.goals.map(norm)),
-  };
-  const sourceIds = new Map<string, string>();
+  const sourceIds = new Map(existing.sourceIds);
   const madeGroups: { id: string; name: string }[] = [];
   const toGroup = (
     forName: string | null | undefined,
@@ -108,12 +113,8 @@ export async function commitStartDraft(
   };
 
   try {
-    for (const { id, value } of draft.incomes) {
+    for (const { id, value } of fresh.incomes) {
       const key = norm(value.sourceName);
-      if (existing.sources.map(norm).includes(key) && !sourceIds.has(key)) {
-        result.skipped += 1;
-        continue;
-      }
       const { sourceId } = await createIncome(uid, encryption, {
         ...value,
         sourceId: sourceIds.get(key) ?? null,
@@ -122,11 +123,7 @@ export async function commitStartDraft(
       result.added += 1;
       result.addedIds.push(id);
     }
-    for (const { id, value, forName, forEmoji } of draft.bills) {
-      if (taken.bills.has(norm(value.name))) {
-        result.skipped += 1;
-        continue;
-      }
+    for (const { id, value, forName, forEmoji } of fresh.bills) {
       const { groupId, newGroup } = toGroup(forName, forEmoji);
       const created = await createBill(uid, encryption, {
         startDate: today,
@@ -134,38 +131,25 @@ export async function commitStartDraft(
         newGroup,
       });
       rememberGroup(newGroup, created.groupId);
-      taken.bills.add(norm(value.name));
       result.added += 1;
       result.addedIds.push(id);
     }
-    const mapFunding = <F extends { sourceId?: string | null }>(
-      funding: F,
-    ): F => {
-      const id = funding.sourceId ?? null;
-      if (id === null || !id.startsWith('draft:')) return funding;
-      const real = sourceIds.get(id.slice('draft:'.length)) ?? null;
-      return { ...funding, sourceId: real };
-    };
-    for (const { id, value, forName, forEmoji } of draft.envelopes) {
-      if (taken.envelopes.has(norm(value.name))) {
-        result.skipped += 1;
-        continue;
-      }
+    for (const { id, value, forName, forEmoji } of fresh.envelopes) {
       const { groupId, newGroup } = toGroup(forName, forEmoji);
-      const startingCents = value.startingCents ?? 0;
+      const heldCents = toStartHoldingCents(value, existing.startDate);
       const created = await createEnvelope(uid, encryption, {
         startDate: today,
         envelope: {
           ...value,
           groupId,
-          funding: mapFunding(value.funding),
+          funding: mapDraftSource(value.funding, sourceIds),
           orderIndex: nextRank(value.priority),
           ...(existing.startDate !== null ? { startingCents: undefined } : {}),
         },
         newGroup,
       });
       rememberGroup(newGroup, created.groupId);
-      if (existing.startDate !== null && startingCents > 0) {
+      if (existing.startDate !== null && heldCents > 0) {
         const isRecorded = await recordHolding(
           uid,
           encryption,
@@ -173,7 +157,7 @@ export async function commitStartDraft(
           {
             holding: 'envelope',
             refId: created.envelopeId,
-            amountCents: startingCents,
+            amountCents: heldCents,
           },
         ).catch((error) => {
           console.error(error);
@@ -181,27 +165,22 @@ export async function commitStartDraft(
         });
         if (!isRecorded) result.unrecordedHoldings.push(value.name);
       }
-      taken.envelopes.add(norm(value.name));
       result.added += 1;
       result.addedIds.push(id);
     }
-    for (const { id, value } of draft.goals) {
-      if (taken.goals.has(norm(value.name))) {
-        result.skipped += 1;
-        continue;
-      }
-      const startingCents = value.startingCents ?? 0;
+    for (const { id, value } of fresh.goals) {
+      const heldCents = toStartHoldingCents(value, existing.startDate);
       const hasStartDay = existing.startDate !== null;
       const { goalId } = await createGoal(uid, encryption, {
         startDate: today,
         goal: {
           ...value,
-          funding: mapFunding(value.funding),
+          funding: mapDraftSource(value.funding, sourceIds),
           orderIndex: nextRank(value.priority),
           ...(hasStartDay ? { startingCents: undefined } : {}),
         },
       });
-      if (existing.startDate !== null && startingCents > 0) {
+      if (existing.startDate !== null && heldCents > 0) {
         const isRecorded = await recordHolding(
           uid,
           encryption,
@@ -209,7 +188,7 @@ export async function commitStartDraft(
           {
             holding: 'goal',
             refId: goalId,
-            amountCents: startingCents,
+            amountCents: heldCents,
           },
         ).catch((error) => {
           console.error(error);
@@ -217,7 +196,6 @@ export async function commitStartDraft(
         });
         if (!isRecorded) result.unrecordedHoldings.push(value.name);
       }
-      taken.goals.add(norm(value.name));
       result.added += 1;
       result.addedIds.push(id);
     }

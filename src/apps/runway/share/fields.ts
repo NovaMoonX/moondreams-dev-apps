@@ -127,6 +127,7 @@ const PLAN_SEALED_FIELDS_FIELDS = {
   moneyRoutes: 'notUseful',
   cardMoves: 'notUseful',
   refillMarks: 'notUseful',
+  setup: 'notUseful',
 } satisfies Record<keyof PlanSealedFields, ShareDecision>;
 
 const MONEY_ROUTE_FIELDS = {

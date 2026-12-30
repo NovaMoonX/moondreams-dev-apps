@@ -23,11 +23,11 @@ const READ_RETRY_DELAYS_MS = [500, 2_000];
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** One read of an app's switches, retried a few times before it settles on the declared defaults. */
+/** One read of an app's switches, retried a few times; `undefined` when it never got through. */
 export async function readFeatureGates(
   appId: string,
   attempt = 0,
-): Promise<FeatureGatesDoc | null> {
+): Promise<FeatureGatesDoc | null | undefined> {
   try {
     const snapshot = await getDoc(doc(db, 'featureGates', appId));
     return snapshot.exists() ? (snapshot.data() as FeatureGatesDoc) : null;
@@ -35,7 +35,7 @@ export async function readFeatureGates(
     const delay = READ_RETRY_DELAYS_MS[attempt];
     if (delay === undefined) {
       console.error('Failed to load feature switches:', error);
-      return null;
+      return undefined;
     }
     await wait(delay);
     return readFeatureGates(appId, attempt + 1);

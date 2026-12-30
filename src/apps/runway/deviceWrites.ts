@@ -54,4 +54,16 @@ export const DEVICE_WRITES: {
     write: 'setPlanTimeZone',
     reason: "device fact: the time zone of the person's device",
   },
+  {
+    file: 'utils/setupStore.ts',
+    hook: 'useSetupAnswers',
+    write: 'flush',
+    reason: 'tap: answers the person typed offline, sent once back online',
+  },
+  {
+    file: 'utils/setupStore.ts',
+    hook: 'useSetupAnswers',
+    write: 'saveSignedInSetup',
+    reason: 'tap: the person signed in from setup to keep what they had typed',
+  },
 ];

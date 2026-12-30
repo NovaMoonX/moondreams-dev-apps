@@ -1,6 +1,7 @@
 import {
   DEFAULT_PAY_LINE_NAME,
   LOOKAHEAD_MONTHS,
+  PRIORITIES,
 } from '@apps/runway/constants';
 import {
   addUtcMonths,
@@ -19,6 +20,7 @@ import type {
   IncomeValues,
 } from '@apps/runway/lib/normalizeBudgetReading';
 import type { CreateIncomeInput } from '@apps/runway/store/actions/itemActions';
+import { SETUP_SUGGESTIONS } from '@apps/runway/utils/setupAnswers';
 import type {
   BillSealed,
   CalendarPeriod,
@@ -26,8 +28,10 @@ import type {
   FundingRule,
   GoalSealed,
   MoneyRange,
+  Priority,
   Schedule,
 } from '@apps/runway/types';
+import { createOptionMatcher } from '@/utils/optionMatchUtils';
 
 export type BudgetKind = 'income' | 'bill' | 'envelope' | 'goal';
 
@@ -47,7 +51,7 @@ const sameDayAfter = (date: number, count: number) => {
 };
 
 /** The first day on or after today that the same schedule lands on, or null when a one-time date has passed. A monthly one keeps its written day, skipping months too short to hold it. */
-const rollForward = (anchor: number, kind: string, today: number) => {
+export const rollForward = (anchor: number, kind: string, today: number) => {
   if (anchor >= today) return anchor;
   if (kind === 'weekly' || kind === 'everyOtherWeek') {
     const step = (kind === 'weekly' ? 7 : 14) * DAY_MS;
@@ -131,6 +135,18 @@ export function toIncomeValue(
   };
 }
 
+const toPriority = (name: string, unknown: Priority): Priority => {
+  const suggested = PRIORITIES.flatMap((priority) =>
+    SETUP_SUGGESTIONS[priority].map((entry) => ({ ...entry, priority })),
+  );
+  const found = createOptionMatcher<(typeof suggested)[number]>({
+    names: (entry) => [entry.name],
+    ignoreTypedWords: new Set(['bill', 'payment']),
+    foldPlurals: true,
+  }).match(name, suggested);
+  return found?.priority ?? unknown;
+};
+
 export function toBillValue(item: BudgetBill, today: number): BillSealed {
   const kind =
     item.repeats ?? (item.dayOfMonth === null ? 'irregular' : 'monthly');
@@ -143,7 +159,7 @@ export function toBillValue(item: BudgetBill, today: number): BillSealed {
   return {
     name: item.name,
     emoji: null,
-    priority: 'should',
+    priority: toPriority(item.name, 'must'),
     orderIndex: 0,
     groupId: null,
     amount: toRange(item.amountCents, item.highCents),
@@ -165,7 +181,7 @@ export function toEnvelopeValue(
   return {
     name: item.name,
     emoji: null,
-    priority: 'should',
+    priority: toPriority(item.name, 'should'),
     orderIndex: 0,
     groupId: null,
     maxCents: null,
@@ -204,14 +220,17 @@ export function toGoalValue(item: BudgetGoal, today: number): GoalSealed {
   return {
     name: item.name,
     emoji: null,
-    priority: 'should',
+    priority: toPriority(item.name, 'want'),
     orderIndex: 0,
     targetCents: item.targetCents ?? 0,
     targetDate: isUsable ? item.targetDate : null,
-    funding: {
-      amount: { kind: 'exact', cents: 0 },
-      cadence: { kind: 'none' },
-    },
+    funding:
+      item.monthlyCents !== null && item.monthlyCents > 0
+        ? {
+            amount: { kind: 'exact', cents: item.monthlyCents },
+            cadence: { kind: 'calendar', period: 'monthly', startsOn: today },
+          }
+        : { amount: { kind: 'exact', cents: 0 }, cadence: { kind: 'none' } },
     startingCents: item.currentCents,
     state: 'active',
     groupId: null,

@@ -38,6 +38,7 @@ import {
   stopTrackingPeriod,
   unlinkTrackingPeriod,
 } from '@apps/runway/engine/level';
+import type { SetupAnswers } from '@apps/runway/utils/setupAnswers';
 import { openJson, sealJson } from '@apps/runway/security';
 import { getLedgerMark } from '@apps/runway/store/actions/closingActions';
 import {
@@ -92,6 +93,7 @@ export async function ensurePlan(uid: string, encryption: RunwayEncryption) {
       moneyRoutes: null,
       cardMoves: null,
       refillMarks: null,
+      setup: null,
     } satisfies PlanSealedFields,
     encryption,
   );
@@ -178,6 +180,7 @@ export async function setNotify(
         moneyRoutes: current.moneyRoutes ?? null,
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
+        setup: current.setup ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );
@@ -203,6 +206,7 @@ export type SealedPatch = Partial<
     | 'moneyRoutes'
     | 'cardMoves'
     | 'refillMarks'
+    | 'setup'
   >
 >;
 
@@ -238,6 +242,7 @@ export async function sealPlanFields(
       moneyRoutes: current.moneyRoutes ?? null,
       cardMoves: current.cardMoves ?? null,
       refillMarks: current.refillMarks ?? null,
+      setup: current.setup ?? null,
       ...patch,
     } satisfies PlanSealedFields,
     encryption,
@@ -323,6 +328,21 @@ export async function setPlanTimeZone(
   await patchSealedFields(uid, encryption, { timeZone }, false);
 }
 
+/** Saves the first-run setup's answers, built over what the plan holds at the moment of writing. */
+export async function setSetupAnswers(
+  uid: string,
+  encryption: RunwayEncryption,
+  toSetup: (saved: unknown) => SetupAnswers,
+) {
+  // Unstamped: no figure is worked out from them, so a save never voids the server's.
+  await patchSealedFields(
+    uid,
+    encryption,
+    (current) => ({ setup: toSetup(current.setup) }),
+    false,
+  );
+}
+
 /** Stops asking about Horizon for one goal at its current target date; a changed date asks again. Reads the plan fresh so another goal's answer is kept. */
 export async function dismissHorizonNudge(
   uid: string,
@@ -357,6 +377,7 @@ export async function dismissHorizonNudge(
         moneyRoutes: current.moneyRoutes ?? null,
         cardMoves: current.cardMoves ?? null,
         refillMarks: current.refillMarks ?? null,
+        setup: current.setup ?? null,
       } satisfies PlanSealedFields,
       encryption,
     );

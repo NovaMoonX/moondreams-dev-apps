@@ -11,10 +11,13 @@ import {
 export interface FeatureGatesState {
   /** `null` once read and empty; a missing key means not read yet. Both fall back to the declared defaults. */
   byApp: Record<string, FeatureGatesDoc | null>;
+  /** Apps whose `null` above is a read that failed, not a missing document. */
+  hasFailedByApp: Record<string, boolean>;
 }
 
 const initialState: FeatureGatesState = {
   byApp: {},
+  hasFailedByApp: {},
 };
 
 export const featureGatesSlice = createSlice({
@@ -26,9 +29,12 @@ export const featureGatesSlice = createSlice({
       action: PayloadAction<{
         appId: string;
         gatesDoc: FeatureGatesDoc | null;
+        hasFailed?: boolean;
       }>,
     ) {
-      state.byApp[action.payload.appId] = action.payload.gatesDoc;
+      const { appId, gatesDoc, hasFailed = false } = action.payload;
+      state.byApp[appId] = gatesDoc;
+      state.hasFailedByApp[appId] = hasFailed;
     },
   },
   extraReducers: (builder) => {

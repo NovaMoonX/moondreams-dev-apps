@@ -46,6 +46,7 @@ import {
   BUDGET_ACCEPT,
   BUDGET_LIMITS,
   BUDGET_WORDS,
+  SETUP_FLOW_WORDS,
   CALENDAR_PERIOD_UNITS,
   FORM_FLOW_WORDS,
   GROUP_WORDS,
@@ -564,7 +565,7 @@ interface BudgetStartProps {
   onAdd: (draft: Pick<StartDraft, DraftKind>) => Promise<void>;
   /** Leaves for the choice of how to start. */
   onBack: () => void;
-  /** Leaves Starting out altogether. */
+  /** Leaves the setup altogether. */
   onExit: () => void;
   /** Goes on to the steps without a budget. */
   onStartFresh: () => void;
@@ -577,7 +578,7 @@ export interface BudgetGuards {
   close: () => void;
 }
 
-/** "Start from your budget": pick files or paste text, have an AI read them in one go, then review what it found in the same forms Starting out uses. Nothing is saved until the person adds it. */
+/** "Start from your budget": pick files or paste text, have an AI read them in one go, then review what it found in the same forms Plan uses. Nothing is saved until the person adds it. */
 function BudgetStart({
   onAdd,
   onBack,
@@ -1256,11 +1257,6 @@ function BudgetStart({
               BUDGET_WORDS.needInput
             )
           }
-          cancelAction={
-            <Button type='button' variant='secondary' onClick={stepBack}>
-              Back
-            </Button>
-          }
           rightActions={
             <Button
               type='button'
@@ -1415,26 +1411,21 @@ function BudgetStart({
             ? BUDGET_WORDS.dueLaterNote(undated)
             : null
         }
-        cancelAction={
-          <Button
-            type='button'
-            variant='secondary'
-            disabled={isAdding}
-            onClick={stepBack}
-          >
-            Back
-          </Button>
-        }
         rightActions={
           <Button
             type='button'
-            loading={isAdding}
+            className='gap-2'
             disabled={isAdding || proposals.length === 0 || needing > 0}
             onClick={() => void add()}
           >
-            {isFolded
-              ? BUDGET_WORDS.needDetailsShort(needing)
-              : BUDGET_WORDS.planAdd}
+            {isAdding && (
+              <Loader className='size-4 animate-spin' aria-hidden='true' />
+            )}
+            {isAdding
+              ? SETUP_FLOW_WORDS.saving
+              : isFolded
+                ? BUDGET_WORDS.needDetailsShort(needing)
+                : BUDGET_WORDS.planAdd}
           </Button>
         }
       />

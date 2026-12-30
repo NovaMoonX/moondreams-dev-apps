@@ -18,6 +18,7 @@ import {
   isPhraseTyped,
 } from '@apps/runway/store/actions/deletePlanActions';
 import { clearRunway, setKeyStatus } from '@apps/runway/store/runwaySlice';
+import { forgetSetup } from '@apps/runway/utils/setupStore';
 
 interface DeletePlanScreenProps {
   onClose: () => void;
@@ -50,6 +51,7 @@ function DeletePlanScreen({ onClose, onDeleted }: DeletePlanScreenProps) {
     setError(null);
     try {
       await deleteRunwayPlan(user.uid, phrase);
+      forgetSetup(user.uid);
       // The listeners stay on through the delete so the device's copy drops what the server removed.
       await waitUntil(
         () => {

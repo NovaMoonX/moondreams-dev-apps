@@ -173,7 +173,12 @@ function HomeScreen() {
       <EmptyCard
         icon={<Home className='h-5 w-5' />}
         action={
-          <Button onClick={() => openView('start')}>
+          <Button
+            onClick={() => {
+              showPlanSection('income');
+              showTab('plan');
+            }}
+          >
             {HOME_WORDS.getStarted}
           </Button>
         }
