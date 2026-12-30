@@ -307,13 +307,6 @@ export default function Account() {
         <PlaceIdeasRow uid={user.uid} />
       </View>
 
-      <View className='gap-2'>
-        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
-          PLACES
-        </Text>
-        <PlaceIdeasRow uid={user.uid} />
-      </View>
-
       <View accessibilityRole='radiogroup' className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
           DISTANCES
