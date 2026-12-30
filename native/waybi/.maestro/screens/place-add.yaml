@@ -40,7 +40,13 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 2000
 - tapOn: School
-# The smallest size, Block: 500 ft (owner, Dec 29; 200 ft from Dec 27 to 29).
+# The smallest size, Block: 500 ft (owner, Dec 29; 200 ft from Dec 27 to 29). At large text the Icon row puts the
+# slider below the fold of the part under the map, so it is scrolled to first.
+- scrollUntilVisible:
+    element:
+      id: place-size-0
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: place-size-0
 - takeScreenshot: 03b-smallest-size
@@ -68,26 +74,39 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - assertVisible:
     id: place-map-icon
+# Renamed in the name field, the picked icon stays.
 - scrollUntilVisible:
     element:
-      text: Home
+      id: place-name
     direction: UP
     timeout: 10000
-- tapOn: Home
+- tapOn:
+    id: place-name
+- eraseText: 20
+- inputText: Grandma
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
 - scrollUntilVisible:
     element:
       id: place-icon-change
     direction: DOWN
     timeout: 10000
-    centerElement: true
 - assertVisible: Icon. Park.*
 - takeScreenshot: 03d-icon-picked
+# Back to School for the circles step.
 - scrollUntilVisible:
     element:
-      text: School
+      id: place-name
     direction: UP
     timeout: 10000
-- tapOn: School
+- tapOn:
+    id: place-name
+- eraseText: 20
+- inputText: School
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 2000
 - tapOn:
     id: place-next
 - extendedWaitUntil:
