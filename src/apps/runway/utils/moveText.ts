@@ -62,10 +62,12 @@ export const toHopView = (
   };
 };
 
-const readPartId = (part: object) =>
-  'itemId' in part && typeof part.itemId === 'string' ? part.itemId : null;
-
-export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
+/** A ticked transfer as its note recorded it; the transfer as it is now, when it still exists, only says which item each part is for. */
+export const toNoteView = (
+  lineId: string,
+  note: MoveNote,
+  live?: PayTransfer,
+): HopView => ({
   lineId,
   code: note.code,
   fromAccountId: note.fromAccountId,
@@ -77,7 +79,7 @@ export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   isUnrouted: false,
   parts: note.parts.map((part) => ({
     ...part,
-    itemId: readPartId(part),
+    itemId: live?.parts.find(({ name }) => name === part.name)?.itemId ?? null,
     dueOn: null,
   })),
 });

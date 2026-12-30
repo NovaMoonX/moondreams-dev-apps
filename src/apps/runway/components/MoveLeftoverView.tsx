@@ -28,6 +28,7 @@ import {
 } from '@apps/runway/components/ActionSection';
 import AvailableChip from '@apps/runway/components/AvailableChip';
 import ItemMark from '@apps/runway/components/ItemMark';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   LIFECYCLE_WORDS,
@@ -241,6 +242,7 @@ function MoveLeftoverView({
   const freeRow = {
     name: MOVE_WORDS.freeToSpendNow,
     text: change(before.freeToSpendCents, after.freeToSpendCents),
+    mark: <PriorityMark kind='free' />,
   };
   const isFreeChanging =
     before.hasMoney && after.freeToSpendCents !== before.freeToSpendCents;
