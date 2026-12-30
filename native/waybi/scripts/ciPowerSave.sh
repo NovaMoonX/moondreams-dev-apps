@@ -26,6 +26,8 @@ cd "$(dirname "$0")/.."
 OUT=.qa/ci/power-save
 mkdir -p "$OUT"
 PKG=dev.moondreams.waybi
+# The morning case (#2051): still, or moved while the mode was on. The probe sets it through PROBE_MORNING.
+MORNING_CASE=${MORNING_CASE:-${PROBE_MORNING:-still}}
 PROJECT=moondreams-dev-apps
 DB="http://127.0.0.1:9000"
 NS="$PROJECT-default-rtdb"
@@ -319,7 +321,6 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # and puts the spot fence up (SpotFence), whose event may start the service. A new spot must then reach the server
   # within 20 minutes of the mode ending: up to 15 for the check, 5 for the event, a fix and the upload. MORNING_CASE
   # is still (the phone stays where its last spot was) or moved (it moved 300 m while the mode was on).
-  MORNING_CASE=${MORNING_CASE:-${PROBE_MORNING:-still}}
   note "Silent push: the server's first push, sent while Waybi is held down by the mode (spent): $(push --es kind waybi-quiet-check)"
   sleep 10
   for _ in 1 2 3; do
