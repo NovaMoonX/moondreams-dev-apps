@@ -92,11 +92,11 @@ feed_mode=console
 feed() {
   local lat lon
   if [ "$PLACE" = A ]; then lat=40.680000; lon=-73.950000; else lat=40.880000; lon=-73.950000; fi
-  if [ "$feed_mode" = console ]; then
-    adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
-  else
-    timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
-  fi
+  [ "$feed_mode" = console ] && { adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true; }
+  # The GPS test provider always, not only without the console: a test provider left at another place is something the
+  # console's fix can't reach, so the fused fix stayed there (Dec 30, #2051's step proof). The same feed as
+  # ciLiveClosed.sh and ciLocationFollows.sh.
+  timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
   # Network location too, as ciPlaceArrival.sh does: Android's geofences and Waybi's low-power and fallback requests go
   # by it, and the flow's start leaves it at the screens' Home (Dec 30, #2051's probes: a GPS-only feed left the phone
   # there, with no event and no fix that moved).
@@ -109,8 +109,10 @@ at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
 timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null > /dev/null 2>&1 || true
-timeout 15 adb shell cmd location providers add-test-provider network < /dev/null > /dev/null 2>&1 || true
-timeout 15 adb shell cmd location providers set-test-provider-enabled network true < /dev/null > /dev/null 2>&1 || true
+for prov in gps network; do
+  timeout 15 adb shell cmd location providers add-test-provider "$prov" < /dev/null > /dev/null 2>&1 || true
+  timeout 15 adb shell cmd location providers set-test-provider-enabled "$prov" true < /dev/null > /dev/null 2>&1 || true
+done
 feed_for 30
 if ! phone_has_location; then
   feed_mode=test

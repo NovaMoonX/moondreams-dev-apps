@@ -610,8 +610,11 @@ fi
 # POWER_SAVE), in its own part, power-save (with Live with Waybi closed it took the live part past 87 minutes, #2053).
 if runs power-save && [ "${POWER_SAVE:-false}" = true ]; then
   mkdir -p "$OUT/power-save"
+  # Maestro's setLocation would leave a test provider at its own place that the feed can't move (Dec 30, #2051's
+  # step proof), so the flow skips it (PHONE_SET) and the phone is checked to follow the feed first.
+  bash scripts/ciLocationFollows.sh "before power saving's flow" || { echo "::error::Tracking after power saving: the phone's location doesn't follow the test feed, so this part can't judge Waybi."; status=1; }
   echo "::group::Tracking after power saving: with Waybi open"
-  (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+  (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml -e PHONE_SET=yes --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
   rc=$?
   cat "$OUT/power-save/maestro.log"
   echo "::endgroup::"
@@ -784,8 +787,11 @@ fi
 if { runs live || runs live-doze; } && [ "${LIVE_CLOSED:-false}" = true ]; then
   case "$PART" in live) export LIVE_STAGES=closed ;; live-doze) export LIVE_STAGES=doze ;; *) export LIVE_STAGES=all ;; esac
   mkdir -p "$OUT/live-closed"
+  # As for power saving: no Maestro setLocation (PHONE_SET), and the phone checked to follow the feed first (Dec 30:
+  # Live never started on a fresh phone at c74f6a171 with the fused fix stuck at setLocation's place).
+  bash scripts/ciLocationFollows.sh "before Live's flow" || { echo "::error::Live with Waybi closed: the phone's location doesn't follow the test feed, so this part can't judge Waybi."; status=1; }
   echo "::group::Live with Waybi closed: with Waybi open"
-  (cd .maestro/ci && mtest "Live with Waybi closed" live-closed.yaml --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
+  (cd .maestro/ci && mtest "Live with Waybi closed" live-closed.yaml -e PHONE_SET=yes --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
   rc=$?
   cat "$OUT/live-closed/maestro.log"
   echo "::endgroup::"

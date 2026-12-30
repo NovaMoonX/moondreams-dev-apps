@@ -109,11 +109,11 @@ feed() {
   local lat lon out
   lat=$(awk -v s="$step" 'BEGIN { printf "%.6f", 40.6800 + s * 0.00008 }')
   lon=$(awk -v s="$step" 'BEGIN { printf "%.6f", -73.9500 + s * 0.00010 }')
-  if [ "$feed_mode" = console ]; then
-    out=$(adb emu geo fix "$lon" "$lat" 2>&1) || true
-  else
-    out=$(timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null 2>&1) || true
-  fi
+  # Console (when used), GPS and network test providers, the feed ciPowerSave.sh and ciLocationFollows.sh use: the
+  # fused fix follows only when every provider it reads is moved (Dec 30, #2051's step proof).
+  [ "$feed_mode" = console ] && { adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true; }
+  out=$(timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null 2>&1) || true
+  timeout 15 adb shell cmd location providers set-test-provider-location network --location "$lat,$lon" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
   if [ -n "$out" ] && [ "$out" != OK ] && [ "$feed_said" = 0 ]; then note "Feeding a spot ($feed_mode) answered: $out"; feed_said=1; fi
   [ "$holding" = 1 ] || step=$((step + 1))
 }
@@ -138,8 +138,10 @@ fix_moved() {
 use_test_provider() {
   feed_mode=test
   timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true
-  timeout 15 adb shell cmd location providers add-test-provider gps < /dev/null || true
-  timeout 15 adb shell cmd location providers set-test-provider-enabled gps true < /dev/null || true
+  for prov in gps network; do
+    timeout 15 adb shell cmd location providers add-test-provider "$prov" < /dev/null || true
+    timeout 15 adb shell cmd location providers set-test-provider-enabled "$prov" true < /dev/null || true
+  done
   note "Feeding spots through Android's test provider for GPS from now on."
 }
 # Feeds spots for $1 seconds and checks every minute that a Live spot arrived in the last 150 seconds (Live sends at
