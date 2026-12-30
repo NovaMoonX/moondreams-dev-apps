@@ -10,6 +10,7 @@ import type { DayOverrideSealed, Pairing } from '@apps/runway/types';
 
 export interface DayChange {
   key: string;
+  itemId: string | null;
   name: string;
   emoji: string | null;
   /** What it asks of this pay now and once the change is undone (not what the pay could give it); null for a change that is not an amount. */
@@ -49,6 +50,7 @@ export function listDayChanges(
         ? items[itemId]
         : null;
     return {
+      itemId,
       name: found?.name || DRAFT_WORDS.billFallback,
       emoji: found?.emoji ?? null,
     };
@@ -120,6 +122,7 @@ export function listDayChanges(
       : [
           {
             key: 'pairings',
+            itemId: null,
             name: DAY_CHANGES_WORDS.pairingsName,
             emoji: null,
             cents: null,

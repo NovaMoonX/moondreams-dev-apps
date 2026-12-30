@@ -1,0 +1,47 @@
+# What Waybi shows when something it needs is off (owner, Dec 23: flagged where it matters, more strongly for what
+# matters more), on the real map and Sharing tab: Android's Restricted battery setting (a banner that can't be closed)
+# and Physical activity turned off (a line that can be closed for a week). The CI phone starts with every permission
+# granted, so ciFlows.sh sets Restricted before this flow and puts it back after (the ci-phone lines), and the flow
+# opens Waybi again with Physical activity denied. A permission taken away from a running app ends it, so the denial
+# comes with that second launch, after sign-in, the location ask and the seed have run.
+# ci-phone-before: cmd appops set dev.moondreams.waybi RUN_ANY_IN_BACKGROUND ignore
+# ci-phone-after: cmd appops set dev.moondreams.waybi RUN_ANY_IN_BACKGROUND allow
+# ci-phone-after: pm grant dev.moondreams.waybi android.permission.ACTIVITY_RECOGNITION
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- launchApp:
+    stopApp: true
+    permissions:
+      android.permission.ACTIVITY_RECOGNITION: deny
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- extendedWaitUntil:
+    visible:
+      id: restricted-banner
+    timeout: 120000
+- assertVisible: Your circles can lose you when your phone is put away.
+# One at a time on the map: the banner wins, and the Physical activity line waits for the Sharing tab.
+- assertNotVisible: .*Turn on Physical activity.*
+# The short banner leaves room for at least one person under it, at larger text too: any person's row, since which one
+# is first and how tall it is depend on the seed (on #2019's 0.1.7 run, Dec 28, Kai's longer street line left only his
+# row under the banner on the OnePlus 12, so a check for Mom by name failed though the room was there).
+- assertVisible:
+    id: person-row-.*
+- waitForAnimationToEnd
+- takeScreenshot: 01-map-restricted
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
+- extendedWaitUntil:
+    visible:
+      id: restricted-banner
+    timeout: 15000
+# Sharing scrolls; at larger text the line can sit under the banner, below the screen's edge.
+- scrollUntilVisible:
+    element: .*Turn on Physical activity.*
+    direction: DOWN
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 02-sharing-restricted-and-activity

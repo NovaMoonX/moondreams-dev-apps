@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { PhotoCircle, usePhotoActions } from '@/photos/YourPhoto';
+import { YourPicture, usePhotoActions } from '@/photos/YourPhoto';
 
 // After your first circle (owner, Dec 22): a skippable step to add your photo, so the people in your circles know your
 // pin is you. Your account has the same choice later. Then the phone number step, if there's no number yet.
@@ -42,7 +42,7 @@ export default function AddPhoto() {
         </View>
       }
     >
-      <PhotoCircle photo={photo} size={132} />
+      <YourPicture photo={photo} size={132} />
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -51,8 +51,8 @@ export default function AddPhoto() {
           Add your photo
         </Text>
         <Text className='text-muted-foreground text-center font-sans text-base leading-6'>
-          Your people see it on your pin instead of Pip, so they know it&apos;s you. Only your circles see it, and you can
-          change it in <Text className='font-sans-bold'>Your account</Text>.
+          Your people see it instead of your initial, so they know it&apos;s you. Only your circles see it. To change it
+          later, tap your picture at the top right.
         </Text>
       </View>
     </Screen>

@@ -84,6 +84,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   func start() {
     stoppedReason = nil
     send(["type": "start"])
+    GeofenceController.shared.resume() // #1605: places are watched while tracking runs
   }
 
   /// `reason` is why the app stopped tracking (a permission turned off), kept until the next start and sent with
@@ -92,6 +93,16 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     // Saved before the stop is queued: the upload the stop asks for reads it.
     stoppedReason = reason.flatMap { Self.stoppedReasons.contains($0) ? $0 : nil }
     send(["type": "stop"])
+    GeofenceController.shared.pause()
+  }
+
+  /// For the place watch (#1605): a counter on tracking's own queue, and one fresh fix to back a region crossing.
+  func count(_ name: String, by: Int = 1) {
+    queue.async { self.store.count(name, by: Double(by)) }
+  }
+
+  func requestFix() {
+    DispatchQueue.main.async { self.location.requestLocation() }
   }
 
   /// The reasons the database rules accept on `waybi/live/{uid}/stopped`; any other would refuse the whole batch.
@@ -103,12 +114,18 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   }
 
   /// At launch (also when iOS relaunched the app for a significant change or a visit): carry on if tracking was on.
-  func resumeIfTracking() {
+  /// `opened`: the person opened Waybi, so a fresh spot after a gap is asked for whatever came before.
+  func resumeIfTracking(opened: Bool = false) {
     queue.async {
       self.watchAccountIfReady()
       guard (self.reply["mode"] as? String) != "STOPPED" else { return }
-      self.store.count("resumes.launch")
-      self.commit(self.call { try self.engine.restore(savedState: self.store.state, nowMs: Self.now()) })
+      self.store.count(opened ? "resumes.open" : "resumes.launch")
+      self.commit(self.call {
+        opened
+          ? try self.engine.restoreOpened(savedState: self.store.state, nowMs: Self.now())
+          : try self.engine.restore(savedState: self.store.state, nowMs: Self.now())
+      })
+      GeofenceController.shared.resume()
     }
   }
 
@@ -122,11 +139,16 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
     }
   }
 
+  func lastPoint() -> [String: Any]? {
+    queue.sync { reply["lastPoint"] as? [String: Any] }
+  }
+
   func status() -> [String: Any] {
     queue.sync {
       let (kept, waiting) = store.counts()
       return [
         "mode": reply["mode"] ?? "STOPPED",
+        "powerSave": ProcessInfo.processInfo.isLowPowerModeEnabled,
         "profile": reply["profile"] ?? "OFF",
         "intervalMs": reply["intervalMs"] ?? 0,
         "freshness": reply["freshness"] ?? "NO_FIX",
@@ -142,6 +164,15 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
 
   func recentPoints(limit: Int) -> [[String: Any]] {
     queue.sync { store.recent(limit: limit) }
+  }
+
+  /// Holds or lifts uploads while a change that shows a circle less waits (index.ts `holdTrackingUploads`).
+  func holdUploads(_ held: Bool) {
+    queue.async {
+      let was = Uploader.held
+      Uploader.held = held
+      if was && !held { self.uploader.request(.now) }
+    }
   }
 
   /// Waits until the points and counters are gone, so the test screen's next read shows the fresh start.
@@ -215,6 +246,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       commit(call { try engine.process(savedState: store.state, eventJson: "{\"type\":\"stop\",\"nowMs\":\(Self.now())}") })
     }
     store.keepOnly(uid: signedIn)
+    GeofenceController.shared.reset()
     store.count(signedIn == nil ? "account.signedOut" : "account.signedIn")
     // A backoff for the last account says nothing about this one.
     uploader.reset()
@@ -327,6 +359,7 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
       self.queue.async { self.store.count("activity.updates") }
       // The travel sign on the pin takes medium or high as sure (owner, Dec 23); the trip rules keep the number.
       self.send(["type": "activity", "activity": activity, "confidence": confidence, "sure": a.confidence != .low])
+      if confidence >= 90 { GeofenceController.shared.moving(activity) }
     }
   }
 
@@ -335,7 +368,9 @@ final class TrackingController: NSObject, CLLocationManagerDelegate {
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     for l in locations where l.horizontalAccuracy >= 0 {
       queue.async { self.store.count("samples.requested") }
-      send(Self.sample(l, source: "FUSED"))
+      let sample = Self.sample(l, source: "FUSED")
+      send(sample)
+      GeofenceController.shared.fix(sample)
     }
   }
 

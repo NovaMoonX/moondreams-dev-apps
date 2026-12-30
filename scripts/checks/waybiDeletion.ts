@@ -8,6 +8,7 @@ import {
   type DeletionStore,
   DELETION_DELAY_MS,
   deleteDueAccounts,
+  FORMER_MEMBER,
   NODES_NOT_KEYED_BY_PERSON,
   PERSON_DOCUMENT_COLLECTIONS,
   PERSON_KEYS_UNDER_OTHERS,
@@ -108,6 +109,7 @@ function memoryAccount(siteUsers: string[] = []) {
   const deleted: string[] = [];
   const phonesRemoved: string[] = [];
   const documentsDeleted: string[] = [];
+  const reportsDeleted: string[] = [];
   const state = { fail: 0 };
   const account: AccountPort = {
     usesOtherApps: async (uid) => siteUsers.includes(uid),
@@ -126,8 +128,18 @@ function memoryAccount(siteUsers: string[] = []) {
     deleteDocument: async (path) => {
       documentsDeleted.push(path);
     },
+    deleteReports: async (uid) => {
+      reportsDeleted.push(uid);
+    },
   };
-  return { account, deleted, phonesRemoved, documentsDeleted, state };
+  return {
+    account,
+    deleted,
+    phonesRemoved,
+    documentsDeleted,
+    reportsDeleted,
+    state,
+  };
 }
 
 function memoryLog() {
@@ -149,6 +161,18 @@ const member = (level: 'live' | 'places' | 'nothing') => ({
   level,
 });
 const spot = { lat: 40.7, lon: -74, accuracyM: 12, atMs: 1, updatedAt: 1 };
+const placeBy = (createdBy: string, updatedBy: string) => ({
+  name: 'School',
+  kind: 'school',
+  lat: 40.7,
+  lng: -74,
+  radiusM: 150,
+  createdBy,
+  addedByName: createdBy === 'gone' ? 'Gone' : 'A',
+  createdAt: 1,
+  updatedAt: 1,
+  updatedBy,
+});
 
 /**
  * `gone` asks to delete their account. They are alone in `solo`, with `a` and `b` in `family`, share directly with
@@ -190,12 +214,23 @@ async function seedWorld() {
         gone: { b: { until: 50 * DAY } },
       },
       inviteMisses: { gone: { count: 2 } },
+      // A place they added to family (they changed it last), and one a added that they changed last.
+      circlePlaces: {
+        family: {
+          gonePlace1: placeBy('gone', 'gone'),
+          aPlace1234: placeBy('a', 'gone'),
+        },
+      },
       // Each member's photo copy in family; theirs goes when they leave, a's stays.
       circlePhotos: {
         family: {
           gone: { jpeg: '/9j/gone', updatedAt: 1 },
           a: { jpeg: '/9j/a', updatedAt: 1 },
         },
+      },
+      // The photo family shows is one they gave it, so it goes with them.
+      circlePicture: {
+        family: { jpeg: '/9j/gonesPhoto', by: 'gone', updatedAt: 1 },
       },
       // Family's current code is one they made, so it holds their id and name; a's code for another circle stays.
       circleInvites: {
@@ -228,14 +263,24 @@ async function seedWorld() {
           gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } },
           b: { place1234: { arrive: true, leave: false, updatedAt: 1 } },
         },
+        // Someone they no longer share anything with (left the circle first): still cleared.
+        left: { gone: { place1234: { arrive: true, leave: true, updatedAt: 1 } } },
       },
       checkIns: {
         gone: { a: { kept: true } },
         a: { gone: { askedAt: 1 }, b: { askedAt: 1 } },
+        left: { gone: { askedAt: 1 } },
       },
       historyOff: {
         gone: { people: { a: true } },
         a: { people: { gone: true, b: true } },
+        left: { people: { gone: true } },
+      },
+      // They blocked a; a blocked them and sam; and someone they share no circle with any more blocked them.
+      blocks: {
+        gone: { a: { at: 1, name: 'A' } },
+        a: { gone: { at: 1, name: 'Them' }, sam: { at: 1 } },
+        old: { gone: { at: 1, name: 'Them' } },
       },
       // One record in every other per-person node, so a node dropped from the list is caught here too.
       ...Object.fromEntries(
@@ -249,6 +294,7 @@ async function seedWorld() {
               'alertsFor',
               'checkIns',
               'historyOff',
+              'blocks',
             ].includes(node),
         ).map((node) => [node, { gone: { kept: true }, a: { kept: true } }]),
       ),
@@ -269,6 +315,7 @@ await check(
       requestedAt: 1_000,
       deleteAt: 1_000 + DELETION_DELAY_MS,
       startedAt: null,
+      places: 'take',
     });
     assert.ok(DELETION_DELAY_MS < 14 * DAY);
     assert.ok(DELETION_DELAY_MS > 13 * DAY);
@@ -286,6 +333,61 @@ await check('Asking again keeps the first date', async () => {
   const again = await requestDeletion(db.store, 'gone', 5 * DAY);
   assert.equal(again.requestedAt, 1_000);
   assert.equal(again.deleteAt, 1_000 + DELETION_DELAY_MS);
+});
+
+await check(
+  'Their places in their circles go by their answer: taken, or kept without their id or name',
+  async () => {
+    // Taken (also what an app that didn't ask sends): their place leaves family; a's place stays, marked as a's.
+    const taken = await seedWorld();
+    await requestDeletion(taken.store, 'gone', 1_000);
+    await deleteDueAccounts(
+      taken.store,
+      memoryAccount().account,
+      1_000 + DELETION_DELAY_MS,
+      memoryLog().log,
+    );
+    assert.equal(taken.get('waybi/circlePlaces/family/gonePlace1'), null);
+    assert.equal(
+      taken.get('waybi/circlePlaces/family/aPlace1234/updatedBy'),
+      'a',
+    );
+    // Kept: it stays for a and b, shown as added by someone who left, so anyone still there can change it.
+    const kept = await seedWorld();
+    await requestDeletion(kept.store, 'gone', 1_000, 'take');
+    await requestDeletion(kept.store, 'gone', 2_000, 'leave');
+    assert.equal(
+      (kept.get('waybi/deletions/gone') as { places: string }).places,
+      'leave',
+    );
+    await deleteDueAccounts(
+      kept.store,
+      memoryAccount().account,
+      1_000 + DELETION_DELAY_MS,
+      memoryLog().log,
+    );
+    const place = kept.get('waybi/circlePlaces/family/gonePlace1') as Record<
+      string,
+      unknown
+    >;
+    assert.equal(place.name, 'School');
+    assert.equal(place.createdBy, FORMER_MEMBER);
+    assert.equal(place.updatedBy, FORMER_MEMBER);
+    assert.equal(place.addedByName, 'someone who left');
+    assert.equal(
+      kept.get('waybi/circlePlaces/family/aPlace1234/updatedBy'),
+      'a',
+    );
+    assert.ok(!JSON.stringify(kept.get('waybi')).includes('"Gone"'));
+  },
+);
+
+await check('An answer after the sweep started changes nothing', async () => {
+  const db = await seedWorld();
+  await requestDeletion(db.store, 'gone', 1_000, 'take');
+  await db.store.write('waybi/deletions/gone/startedAt', 2_000);
+  const record = await requestDeletion(db.store, 'gone', 3_000, 'leave');
+  assert.equal(record.places, 'take');
 });
 
 await check(
@@ -319,8 +421,13 @@ await check(
   'A due account loses everything, and the people it shared with keep each other',
   async () => {
     const db = await seedWorld();
-    const { account, deleted, phonesRemoved, documentsDeleted } =
-      memoryAccount();
+    const {
+      account,
+      deleted,
+      phonesRemoved,
+      documentsDeleted,
+      reportsDeleted,
+    } = memoryAccount();
     const { log, lines } = memoryLog();
     await requestDeletion(db.store, 'gone', 1_000);
     const counts = await deleteDueAccounts(
@@ -340,6 +447,7 @@ await check(
       (node) => !['points', 'inviteMisses'].includes(node),
     ).forEach((root) => assert.notEqual(db.get(`waybi/${root}/a`), null, root));
     // Their Waybi documents in Firestore go too; the site's users/{uid} is never touched.
+    assert.deepEqual(reportsDeleted, ['gone'], 'their problem reports go too');
     assert.deepEqual(documentsDeleted.sort(), [
       'apps/waybi/accessRequests/gone',
       'apps/waybi/usage/gone',
@@ -368,13 +476,17 @@ await check(
     // Their photo copy in the shared circle goes with them; a's stays.
     assert.equal(db.get('waybi/circlePhotos/family/gone'), null);
     assert.notEqual(db.get('waybi/circlePhotos/family/a'), null);
+    assert.equal(db.get('waybi/circlePicture/family'), null);
     // Their id under the others' alerts, check-in asks and day history switches is gone; the rest stays.
     PERSON_KEYS_UNDER_OTHERS.forEach((path) => {
       assert.equal(db.get(path('a', 'gone')), null, path('a', 'gone'));
+      // Also under someone they no longer shared anything with.
+      assert.equal(db.get(path('left', 'gone')), null, path('left', 'gone'));
     });
     assert.notEqual(db.get('waybi/alertsFor/a/b'), null);
     assert.notEqual(db.get('waybi/checkIns/a/b'), null);
     assert.equal(db.get('waybi/historyOff/a/people/b'), true);
+    assert.deepEqual(db.get('waybi/blocks'), { a: { sam: { at: 1 } } });
     // Nothing anywhere in the database still names them, as a key or a value.
     const naming: string[] = [];
     const walk = (node: unknown, path: string) => {
@@ -412,6 +524,11 @@ await check(
     await deleteDueAccounts(db.store, account, 1_000 + DELETION_DELAY_MS, log);
     assert.deepEqual(deleted, []);
     assert.deepEqual(phonesRemoved, ['gone']);
+    // The same sign-in can come back, so who blocked them still has, without their name.
+    assert.deepEqual(db.get('waybi/blocks'), {
+      a: { gone: { at: 1 }, sam: { at: 1 } },
+      old: { gone: { at: 1 } },
+    });
     assert.equal(db.get('waybi/circles/family/members/gone'), null);
     assert.equal(db.get('waybi/deletions/gone'), null);
   },
@@ -649,7 +766,6 @@ await check(
   },
 );
 
-
 await check(
   'two checks that both find the account gone on a cold start sign out once, with no false error',
   async () => {
@@ -658,7 +774,10 @@ await check(
     const signOut = oneAtATime(async () => {
       started += 1;
       await new Promise((resolve) => setTimeout(resolve, 5));
-      if (!signedIn) throw Object.assign(new Error('no user'), { code: 'auth/no-current-user' });
+      if (!signedIn)
+        throw Object.assign(new Error('no user'), {
+          code: 'auth/no-current-user',
+        });
       signedIn = false;
     });
     await Promise.all([signOut(), signOut()]);
@@ -670,6 +789,15 @@ await check(
     );
     assert.equal(isAlreadySignedOutCode(late ?? undefined), true);
     assert.equal(isAlreadySignedOutCode('auth/network-request-failed'), false);
+  },
+);
+
+await check(
+  'deleting an account removes the power saving marks: the spot (saverAtMs) and the phone rows (powerSaveAt)',
+  () => {
+    // Both live inside nodes deleted whole: `waybi/live/{uid}` and `waybi/devices/{uid}` (Dec 29).
+    assert.ok(PERSON_NODES.includes('live'));
+    assert.ok(PERSON_NODES.includes('devices'));
   },
 );
 

@@ -6,10 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -18,6 +23,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.ActivityRecognition
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
@@ -80,6 +86,28 @@ class TrackingService : Service() {
         super.onCreate()
         TrackingController.init(this)
         fused = LocationServices.getFusedLocationProviderClient(this)
+        // Sent only to receivers registered while the app runs, so the service listens while it is up.
+        ContextCompat.registerReceiver(this, powerSave, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, locationSwitch, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /** Location switched off or back on in the phone's settings while Waybi runs (Dec 29: told right away, with sound). */
+    private val locationSwitch = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val manager = context.getSystemService(LocationManager::class.java) ?: return
+            if (LocationManagerCompat.isLocationEnabled(manager)) {
+                PowerSaveNotice.locationBack(context)
+            } else {
+                val skipped = PowerSaveNotice.postLocationOff(context)
+                TrackingController.counters.add(if (skipped == null) "locationOff.notified" else "locationOff.skipped.$skipped")
+            }
+        }
+    }
+
+    private val powerSave = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            TrackingController.powerSaveChanged(TrackingController.powerSave())
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,6 +136,8 @@ class TrackingService : Service() {
 
     override fun onDestroy() {
         TrackingController.counters.flush()
+        runCatching { unregisterReceiver(powerSave) }
+        runCatching { unregisterReceiver(locationSwitch) }
         main.removeCallbacksAndMessages(null)
         stopUpdates()
         TrackingController.detach(this)
@@ -199,6 +229,50 @@ class TrackingService : Service() {
         synchronized(recentFixes) { recentFixes.clear() }
     }
 
+    /**
+     * One fix now, as power saving turns on (TrackingController.powerSaveChanged): it may close Waybi next, so the spot
+     * the circles see is as new as the phone allows. Goes through the core like any fix (it keeps it or not), and what
+     * waits goes up at once. Best effort: power saving may hold GPS back.
+     */
+    fun lastSpot() {
+        main.post {
+            try {
+                fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, com.google.android.gms.tasks.CancellationTokenSource().token)
+                    .addOnSuccessListener { l ->
+                        if (l != null && isNewFix(l, withinMs = 0)) {
+                            TrackingController.sample(l, passive = false)
+                            TrackingController.counters.add("powerSave.lastSpot")
+                        } else {
+                            TrackingController.counters.add("powerSave.lastSpotNone")
+                        }
+                        SyncWorker.Scheduler.request(this, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
+                    }
+                    .addOnFailureListener { TrackingController.counters.add("powerSave.lastSpotNone") }
+            } catch (e: SecurityException) {
+                TrackingController.counters.add("errors.permission")
+            }
+        }
+    }
+
+    /**
+     * Back in the foreground if Android took that away while the service kept running (Dec 24, Nova's Mac: with power
+     * saving and background limits, the service stayed alive without its notification, and nothing ever asked again,
+     * so it only got background spots, even with Waybi open). Called when Waybi opens or a check runs; Android allows
+     * it while Waybi is on screen. Runs on the main thread.
+     */
+    fun ensureForeground() {
+        main.post {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && foregroundServiceType != 0) return@post
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                TrackingController.counters.add("service.foregroundAgain")
+            } catch (e: Exception) {
+                Log.w(TAG, "could not go back to the foreground", e)
+                TrackingController.counters.add("foregroundAgain.refused.${e.javaClass.simpleName}")
+            }
+        }
+    }
+
     private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
@@ -210,7 +284,9 @@ class TrackingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.waybi_tracking_notification)
             .setContentTitle("Waybi is keeping an eye out")
-            .setContentText("Sharing your location with the people you picked")
+            // True also while the location isn't updating or can't be read, when the server's "Your location isn't
+            // updating" may sit right under it (Dec 30): it never says the location is being shared right now.
+            .setContentText("Shares your spot when your phone can find you")
             .setOngoing(true)
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_LOW)

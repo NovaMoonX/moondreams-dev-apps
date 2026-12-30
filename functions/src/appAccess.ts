@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 
-const ADMIN_EMAIL = 'nova@moondreams.dev';
+export const ADMIN_EMAIL = 'nova@moondreams.dev';
 
 export interface AccessAuth {
   uid: string;

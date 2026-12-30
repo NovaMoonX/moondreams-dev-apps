@@ -15,8 +15,14 @@ const TOGETHER_DEG = 0.001;
 /** Room around the box for a pin's own size, past the top controls and the sheet. */
 const EDGE = 32;
 const SIDE = 48;
-/** The framed area never gets shorter than this; the sheet is allowed to cover the rest when it's opened up. */
-const MIN_VISIBLE = 160;
+/** The right side past the round buttons (44, 16 from the edge) and half a pin, so nobody's pin is under one of them. */
+const BUTTONS_SIDE = 16 + 44 + 8 + 30;
+/**
+ * The framed area never gets shorter than this (a pin and a little room); the sheet is allowed to cover the rest when
+ * it's opened up. It was 160, which on a folded Galaxy Fold's short cover screen won over the room kept for the map
+ * credit, so a pin at the bottom of the frame sat half under the credit (Dec 24).
+ */
+const MIN_VISIBLE = 96;
 
 /**
  * The padding that keeps a framed spot in the part of the map the person can see: below the top controls, above
@@ -26,6 +32,29 @@ export function framePadding(layout: { areaHeight: number; topCovered: number; b
   const top = layout.topCovered + EDGE;
   const roomForBottom = Math.max(EDGE, layout.areaHeight - top - MIN_VISIBLE);
   return { top, right: SIDE, bottom: Math.min(layout.bottomCovered + EDGE, roomForBottom), left: SIDE };
+}
+
+/** The middle rest of the sheet stays at least this much taller than folded, however tall the card is. */
+const ABOVE_FOLDED = 24;
+
+/**
+ * How tall the people sheet is at its middle rest. With the What's new card up the list gives up the card's room, so
+ * the map keeps its height and its people stay as far apart as before (a map shortened by the card drew two people on
+ * top of each other at the owner's text size).
+ */
+export function middleSheetHeight(areaHeight: number, shares: readonly number[], cardRoom: number): number {
+  return Math.max(areaHeight * shares[1] - cardRoom, Math.min(areaHeight * shares[1], areaHeight * shares[0] + ABOVE_FOLDED));
+}
+
+/**
+ * Who the map frames: the other people on show, never you as well, since you know where you are and open Waybi to see
+ * where they are (Nova, Dec 28: "We should always have that consideration for Waybi"). You're in view anyway when
+ * you're near them, and Center on me goes to you. With nobody else on show (alone, or everyone Hidden or on a break),
+ * it frames you.
+ */
+export function whoToFrame<T>(me: T | null, others: readonly T[]): T[] {
+  if (others.length > 0) return [...others];
+  return me === null ? [] : [me];
 }
 
 /** Where the camera goes to show every spot, or null when there is none. */
@@ -40,7 +69,7 @@ export function cameraFrame(spots: FrameSpot[], padding: FramePadding): CameraFr
   if (east - west < TOGETHER_DEG && north - south < TOGETHER_DEG) {
     return { kind: 'center', center: [(west + east) / 2, (south + north) / 2], zoom: SINGLE_SPOT_ZOOM, padding };
   }
-  return { kind: 'fit', bounds: [west, south, east, north], padding };
+  return { kind: 'fit', bounds: [west, south, east, north], padding: { ...padding, right: BUTTONS_SIDE } };
 }
 
 /** What framing has done for the circle on show. */

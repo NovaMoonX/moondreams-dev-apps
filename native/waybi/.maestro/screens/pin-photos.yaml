@@ -1,0 +1,69 @@
+# Photos on map pins (#2008's pictures, Dec 28: your own pin kept your initial after your photo was there). The test
+# person and Kai get the drawn test face in lib/pin-photos.js (a circle over a square), never a real person's.
+#   01: the photos set while the map is open.   02: Waybi opened again with the photos already there (the usual case).
+# Android draws pins as pictures Maestro can't read, so the pins are checked by eye in the pictures: both show the
+# face, not an initial.
+appId: dev.moondreams.waybi
+---
+# The phone a little north of Kai, so the two pins stand apart.
+- setLocation:
+    latitude: 40.6800
+    longitude: -73.9442
+- runFlow:
+    file: lib/start.yaml
+    env:
+      PHONE_SET: 'yes'
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- runScript: lib/pin-photos.js
+- openLink: waybi://dev/look?lat=40.6791&lon=-73.9442&zoom=15
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+# Time for each photo to load and its pin to be made again.
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 4000
+- takeScreenshot: 01-photos-set-while-open
+# Closed and opened again: a development build stops at its server picker after a cold start (as in map-open.yaml).
+- stopApp
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 120000
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- openLink: waybi://dev/look?lat=40.6791&lon=-73.9442&zoom=15
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- extendedWaitUntil:
+    visible: 'nothing shows this text'
+    optional: true
+    timeout: 4000
+- takeScreenshot: 02-photos-there-at-open

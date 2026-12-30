@@ -9,6 +9,7 @@ import {
   stampAppOpened,
   SITE_VERSION,
 } from '@/lib/app';
+import { pictureAddress } from '@/lib/app/pictureAddress';
 import { DevAccountSwitcher } from '@components/DevAccountSwitcher';
 import FallbackNotices from '@components/FallbackNotices';
 import { EmulatorStatus } from '@components/EmulatorStatus';
@@ -109,7 +110,7 @@ function LocationSync() {
         icon.dataset.defaultHref ??= icon.getAttribute('href') ?? '';
         icon.setAttribute(
           'href',
-          app ? `/logos/by-app/logo-${app.id}.svg` : icon.dataset.defaultHref,
+          app ? pictureAddress(`/logos/by-app/logo-${app.id}.svg`) : icon.dataset.defaultHref,
         );
       });
 

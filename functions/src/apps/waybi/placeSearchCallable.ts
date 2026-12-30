@@ -6,6 +6,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { getQuotaDay, readCap, stepBudget } from '../../imageSearch/usage.js';
 import { createOptionalSecretReader } from '../../imageSearch/optionalSecret.js';
 import type { FetchLike } from '../../imageSearch/types.js';
+import { isRunningInEmulator } from '../../emulator.js';
 import { readPlaceSearchRequest, searchPlaces } from './placeSearch.js';
 
 if (getApps().length === 0) {
@@ -54,7 +55,9 @@ export const searchWaybiPlaces = onCall(
   {
     region: 'us-central1',
     timeoutSeconds: 15,
-    enforceAppCheck: true,
+    // A dev build's debug App Check token is unknown to production, so the emulators skip the check (as Waybi's other
+    // callables do); deployed, it holds, so only a genuine Waybi app reaches Geoapify.
+    enforceAppCheck: !isRunningInEmulator(),
   },
   async (request) => {
     if (!request.auth)

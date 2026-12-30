@@ -20,7 +20,10 @@ function ItemMark({ itemId, name }: ItemMarkProps) {
       src={logo}
       className='border-border size-5 shrink-0 rounded border p-px'
       fallback={
-        <span className='text-sm leading-none font-semibold'>
+        <span
+          className='inline-grid size-5 shrink-0 place-items-center text-sm leading-none font-semibold'
+          aria-hidden='true'
+        >
           {emoji ?? Array.from(name.trim())[0]?.toUpperCase() ?? ''}
         </span>
       }

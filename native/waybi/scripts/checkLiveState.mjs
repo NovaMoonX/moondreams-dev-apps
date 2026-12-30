@@ -8,7 +8,14 @@ import {
   isLiveWanted,
   nextLiveChangeAtMs,
   readLiveState,
- callChanged, LIVE_LEASE_MS, LIVE_RENEW_MS, nextLookAtMs, planLiveCall } from '../src/live/liveState.ts';
+  batteryInputs,
+  callChanged,
+  LIVE_LEASE_MS,
+  LIVE_RENEW_MS,
+  nextLookAtMs,
+  planLiveCall,
+  TEST_LIVE_LEASE_MS,
+} from '../src/live/liveState.ts';
 import { sharerPausedLine, slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 15, 0, 0);
@@ -95,7 +102,16 @@ const cases = [
   ['the app tells tracking Live is on for a circle on Live, with a lease it renews', () => {
     const plan = planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null }));
     assert.deepEqual(plan.call, { mode: 'ON', untilMs: NOW + LIVE_LEASE_MS, pausedReason: null });
+    // Owner, Dec 23: Live stopped about 10 min after Android paused Waybi. A circle on Live has to outlast a closed or
+    // paused app by far more than a still evening (the service sends "still here" every minute without the app).
+    assert.ok(LIVE_LEASE_MS >= 12 * HOUR, `a closed app keeps Live only ${LIVE_LEASE_MS / 60000} min`);
     assert.equal(nextLookAtMs(inputs({ myCircles: [circle('stream')] })), NOW + LIVE_RENEW_MS);
+  }],
+  ['a test build can pass a short lease, and a release keeps the day', () => {
+    const plan = planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null }), TEST_LIVE_LEASE_MS);
+    assert.equal(plan.call.untilMs, NOW + TEST_LIVE_LEASE_MS);
+    assert.ok(TEST_LIVE_LEASE_MS > LIVE_RENEW_MS, 'an open app must renew the short lease before it ends');
+    assert.equal(planLiveCall(inputs({ myCircles: [circle('stream')], batteryPct: null })).call.untilMs, NOW + LIVE_LEASE_MS);
   }],
   ['the lease ends when a Go Live ends, and the app looks again then', () => {
     const end = NOW + 2 * 60 * 1000;
@@ -117,6 +133,22 @@ const cases = [
     assert.equal(callChanged(on, on), false);
     assert.equal(callChanged(on, { ...on, untilMs: on.untilMs + LIVE_RENEW_MS }), true);
     assert.equal(callChanged(on, off), true);
+  }],
+  ['the phone own battery reading drives slowing: 20% or Battery Saver slows, unknown never does', () => {
+    assert.deepEqual(batteryInputs(null), { batteryPct: null, powerSaver: false });
+    assert.deepEqual(batteryInputs({ levelPct: 19.6 }), { batteryPct: 20, powerSaver: false });
+    assert.deepEqual(batteryInputs({ levelPct: Number.NaN, powerSaver: true }), { batteryPct: null, powerSaver: false });
+    const live = [circle('stream')];
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 18 }) })).call.mode, 'SLOWED');
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 18 }) })).call.pausedReason, 'battery');
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 80, powerSaver: true }) })).call.pausedReason, 'saver');
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs(null) })).call.mode, 'ON');
+    // Charging at 18% isn't low: Live stays on (owner item on #1756, fixed).
+    assert.equal(planLiveCall(inputs({ myCircles: live, ...batteryInputs({ levelPct: 18, charging: true }) })).call.mode, 'ON');
+    assert.equal(
+      planLiveCall(inputs({ myCircles: live, wasBatteryLow: true, ...batteryInputs({ levelPct: 18, charging: true }) })).call.mode,
+      'ON',
+    );
   }],
 ];
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { pinKey } from '../src/map/pinKey.ts';
-import { cameraFrame, FRAME_START, framePadding, nextFrameStep, SINGLE_SPOT_ZOOM } from '../src/map/frame.ts';
+import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, SINGLE_SPOT_ZOOM, whoToFrame } from '../src/map/frame.ts';
 
 const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
@@ -27,6 +27,22 @@ function framedAt(moments) {
 }
 
 const cases = [
+  ["with What's new up the list gives up the room, so the map frames people exactly as without it", () => {
+    // A small iPhone, the folded Fold 8, the OnePlus 12 at larger text, a regular phone and the unfolded Fold 8.
+    const shares = [0.22, 0.52, 0.9];
+    for (const area of [581, 621, 637, 786, 900]) {
+      for (const room of [72, 90]) {
+        const covered = (cardRoom) => middleSheetHeight(area, shares, cardRoom) + RIDE + cardRoom;
+        const frame = (cardRoom) => framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered(cardRoom) });
+        assert.ok(Math.abs(frame(room).bottom - frame(0).bottom) < 0.01, `${area}: ${frame(room).bottom} against ${frame(0).bottom}`);
+        assert.ok(area - frame(room).top - frame(room).bottom >= 95.9, `${area}: too little map for two pins`);
+      }
+    }
+  }],
+  ['however tall the card, the middle of the list stays above folded', () => {
+    assert.ok(middleSheetHeight(400, [0.22, 0.52, 0.9], 200) > 400 * 0.22);
+    assert.equal(middleSheetHeight(400, [0.22, 0.52, 0.9], 0), 400 * 0.52);
+  }],
   ['the box holds every spot, own spot included, not only the first', () => {
     const frame = cameraFrame([sam, chris, morgan], padding);
     assert.equal(frame.kind, 'fit');
@@ -42,7 +58,21 @@ const cases = [
   }],
   ['opened up, the framed area keeps room to show the pins', () => {
     const open = framePadding({ areaHeight: AREA, topCovered: TOP, bottomCovered: AREA * 0.9 + RIDE });
-    assert.ok(AREA - open.top - open.bottom >= 160, `visible ${AREA - open.top - open.bottom}`);
+    assert.ok(AREA - open.top - open.bottom >= 96, `visible ${AREA - open.top - open.bottom}`);
+  }],
+  ['on a folded Fold the sheet in the middle still keeps pins clear of the map credit', () => {
+    // The cover screen leaves about 620 dp for the map; a pin is 60 dp across, so its centre needs half that above
+    // the sheet and the credit riding on it.
+    const area = 620;
+    const covered = area * 0.52 + RIDE;
+    const fold = framePadding({ areaHeight: area, topCovered: TOP, bottomCovered: covered });
+    assert.ok(fold.bottom >= covered + 30, `bottom ${fold.bottom}, covered ${covered}`);
+  }],
+  ['the pin furthest up and to the right clears Report a problem, and one person stays in the middle', () => {
+    // The round buttons end 60 dp from the right edge; a pin is 60 dp across.
+    assert.ok(cameraFrame([sam, chris], padding).padding.right - 30 >= 60 + 8);
+    const { left, right } = cameraFrame([chris], padding).padding;
+    assert.equal(left, right);
   }],
   ['one spot centres at street level', () => {
     const frame = cameraFrame([chris], padding);
@@ -111,11 +141,21 @@ const cases = [
   ['a circle with nobody on the map yet waits for its first spot', () => {
     assert.deepEqual(framedAt([{ cid: 'work', holders: '', allRead: true }, { cid: 'work', holders: 'sam', allRead: true }]), [1]);
   }],
+  // Nova, Dec 28: in Florida with everyone in New York and Maine, the map shows the Northeast, not all three.
+  ['the map frames the others on show, not you, and you only when nobody else is on show', () => {
+    const me = { uid: 'me', spot: { lat: 27.95, lon: -82.46 } };
+    const others = [{ uid: 'sam', spot: sam }, { uid: 'pat', spot: { lat: 44.31, lon: -69.78 } }];
+    assert.deepEqual(whoToFrame(me, others), others);
+    const frame = cameraFrame(whoToFrame(me, others).map((entry) => entry.spot), padding);
+    assert.ok(frame.kind === 'fit' && frame.bounds[1] > 40, 'Florida stays out of the frame');
+    assert.deepEqual(whoToFrame(me, []), [me], 'alone, or everyone Hidden or on a break: you');
+    assert.deepEqual(whoToFrame(null, []), []);
+  }],
   // Android keeps a pin's old picture when its look changes at the same size (Live lane on #1737, Dec 22), so every
   // change of look is a new key and the pin is made again.
   ['a pin is made again when its ring, its initial or the theme changes, and only then', () => {
     const base = { uid: 'sam', scheme: 'light', freshness: 'gettingOld', name: 'Sam' };
-    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'dashed amber to gray past 3 hours');
+    assert.notEqual(pinKey(base), pinKey({ ...base, freshness: 'lastKnown' }), 'faded to faded with a gray ring past 3 hours');
     assert.notEqual(pinKey({ ...base, name: null }), pinKey(base), '"?" to an initial once the name loads');
     assert.notEqual(pinKey(base), pinKey({ ...base, scheme: 'dark' }), 'a light/dark switch');
     assert.equal(pinKey(base), pinKey({ ...base, name: 'Samira' }), 'the same initial keeps the pin');

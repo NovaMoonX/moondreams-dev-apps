@@ -1,0 +1,200 @@
+{
+ "_note": "Minutes each screens flow took, from the start of its run to the start of the next (phone switches and failures' diagnostics included): the median over #2022's runs 52623881975 (Dec 29, 22:13 UTC) and 52687184154 (Dec 30, 05:35 UTC) where it ran, else the earlier runs (Dec 28 and Dec 29, 02:06 UTC): light on the Pixel 7, device over the phone passes. scripts/ciScreensPlan.py shares runs by these, and sizes each share for a runner 1.4 times slower; a flow not here counts 5.",
+ "account": {
+  "light": 2.1,
+  "device": 2.2
+ },
+ "account-button": {
+  "device": 2.0,
+  "light": 2.3
+ },
+ "alerts": {
+  "device": 2.0,
+  "light": 1.8
+ },
+ "block": {
+  "light": 2.2,
+  "device": 2.4
+ },
+ "blocked-by-someone": {
+  "device": 1.7,
+  "light": 1.6
+ },
+ "check-in": {
+  "device": 1.8,
+  "light": 1.6
+ },
+ "circle-badge": {
+  "device": 2.4,
+  "light": 2.7
+ },
+ "circle-picture": {
+  "light": 2.0
+ },
+ "delete-account-places": {
+  "light": 1.6
+ },
+ "first-circle": {
+  "light": 1.2
+ },
+ "home": {
+  "light": 2.3,
+  "device": 1.2
+ },
+ "intro": {
+  "light": 1.0
+ },
+ "keyboard-fields": {
+  "device": 2.8,
+  "light": 3.4
+ },
+ "last-seen": {
+  "light": 1.6,
+  "device": 1.7
+ },
+ "leave-circle-places": {
+  "device": 2.8,
+  "light": 3.4
+ },
+ "leave-with-places": {
+  "light": 1.6,
+  "device": 1.4
+ },
+ "level": {
+  "device": 1.8,
+  "light": 2.1
+ },
+ "live-dot": {
+  "light": 2.1,
+  "device": 2.0
+ },
+ "location-ask": {
+  "device": 1.3,
+  "light": 1.2
+ },
+ "map-open": {
+  "light": 2.5,
+  "device": 1.9
+ },
+ "map-zooms": {
+  "light": 2.5,
+  "device": 2.8
+ },
+ "my-pin": {
+  "light": 1.7,
+  "device": 1.6
+ },
+ "not-sent": {
+  "light": 2.1
+ },
+ "opening": {
+  "light": 1.2,
+  "device": 1.3
+ },
+ "own-pin": {
+  "device": 1.2,
+  "light": 1.3
+ },
+ "page-tops": {
+  "light": 1.9,
+  "device": 1.8
+ },
+ "permission-lines": {
+  "device": 2.0,
+  "light": 1.8
+ },
+ "person": {
+  "device": 1.8,
+  "light": 1.8
+ },
+ "person-pictures": {
+  "light": 1.5
+ },
+ "pin-looks": {
+  "device": 2.5,
+  "light": 2.6
+ },
+ "pin-photos": {
+  "device": 2.2,
+  "light": 2.4
+ },
+ "pin-piles": {
+  "device": 4.4,
+  "light": 5.0
+ },
+ "place-add": {
+  "device": 2.2,
+  "light": 2.6
+ },
+ "place-ideas": {
+  "device": 1.7,
+  "light": 1.7
+ },
+ "place-page": {
+  "light": 1.9
+ },
+ "places-map": {
+  "light": 2.0,
+  "device": 1.6
+ },
+ "places-tab": {
+  "light": 1.8
+ },
+ "remove-from-circle": {
+  "device": 2.1,
+  "light": 2.2
+ },
+ "report-person": {
+  "device": 2.4,
+  "light": 3.1
+ },
+ "reports": {
+  "light": 3.6,
+  "device": 4.1
+ },
+ "returning-in-circle": {
+  "light": 2.0
+ },
+ "rules": {
+  "light": 3.3,
+  "device": 3.0
+ },
+ "sharing": {
+  "light": 2.2,
+  "device": 1.9
+ },
+ "sign-in": {
+  "light": 0.6
+ },
+ "single-pin-tap": {
+  "device": 2.2,
+  "light": 2.4
+ },
+ "tab-bar": {
+  "light": 1.3,
+  "device": 1.4
+ },
+ "update-required": {
+  "light": 1.3
+ },
+ "watch-only": {
+  "device": 1.7,
+  "light": 1.6
+ },
+ "whats-new": {
+  "light": 3.4
+ },
+ "where-line": {
+  "light": 1.4
+ },
+ "you-row": {
+  "light": 1.5
+ },
+ "your-photo": {
+  "light": 1.4,
+  "device": 1.5
+ },
+ "your-places": {
+  "light": 2.0
+ }
+}

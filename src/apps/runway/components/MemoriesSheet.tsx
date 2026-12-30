@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { useActionModal, useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import DetailSheet from '@/components/DetailSheet';
@@ -10,6 +12,7 @@ import { forgetMemory } from '@apps/runway/store/actions/memoryActions';
 export interface MemoryRow {
   id: string;
   name: string;
+  leading?: ReactNode;
 }
 
 interface MemoriesSheetProps {
@@ -52,6 +55,7 @@ function MemoriesSheet({ title, rows, onClose }: MemoriesSheetProps) {
           <ItemRow
             key={row.id}
             name={row.name}
+            leading={row.leading}
             ariaLabel={`${row.name}, ${MEMORY_WORDS.forgetConfirm}`}
             isAction
             isPrivate={false}

@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 
+import { askDelivery } from '../../functions/src/apps/waybi/blocks.ts';
 import {
   ANSWER_LIVE_MS,
   ANSWER_WITHIN_MS,
   ASK_GAP_MS,
+  ASK_HISTORY_MS,
   MAX_ASKS_PER_HOUR,
   answer,
   ask,
   askPush,
+  askTimes,
+  deliveryOf,
   replyFor,
+  withAsk,
   type CheckInRecord,
   type CheckInStore,
 } from '../../functions/src/apps/waybi/checkIn.ts';
@@ -27,6 +32,8 @@ const NOW = Date.UTC(2026, 11, 22, 23);
 function memory(
   circles: Record<string, string[]>,
   direct: Record<string, number> = {},
+  /** `owner/person` for each block. */
+  blocks: string[] = [],
 ) {
   const asks = new Map<string, CheckInRecord>();
   const shares = new Map<string, number>(Object.entries(direct));
@@ -34,16 +41,26 @@ function memory(
   const s: CheckInStore = {
     circlesOf: async (uid) => circles[uid] ?? [],
     sharesWith: async (o, v, now) => (shares.get(`${o}/${v}`) ?? 0) > now,
-    asksSince: async (o, since) =>
-      [...asks.entries()].filter(
-        ([k, r]) => k.startsWith(`${o}/`) && r.askedAt >= since,
-      ).length,
+    asksSince: async (o, since, asker) =>
+      [...asks.entries()]
+        .filter(([k]) => k.startsWith(`${o}/`) && (k === `${o}/${asker}` || !blocks.includes(k)))
+        .reduce((n, [, r]) => n + askTimes(r, since).length, 0),
+    delivery: (from, to) =>
+      askDelivery(
+        {
+          read: async (path) =>
+            blocks.includes(path.replace('waybi/blocks/', ''))
+              ? { at: 1 }
+              : null,
+        },
+        from,
+        to,
+      ),
     readAsk: async (o, a) => asks.get(`${o}/${a}`) ?? null,
     claimAsk: async (o, a, now) => {
-      const r = asks.get(`${o}/${a}`);
-      if (r && now - r.askedAt < ASK_GAP_MS) return false;
-      asks.set(`${o}/${a}`, { askedAt: now });
-      return true;
+      const next = withAsk(asks.get(`${o}/${a}`) ?? null, now);
+      if (next) asks.set(`${o}/${a}`, next);
+      return next;
     },
     claimAnswer: async (o, a, choice, now) => {
       const r = asks.get(`${o}/${a}`);
@@ -72,7 +89,7 @@ await check(
   'someone in a circle with you can ask; a stranger and you yourself cannot',
   async () => {
     const db = family();
-    assert.deepEqual(await ask(db.store, 'mom', 'kai', NOW), { ok: true });
+    assert.ok((await ask(db.store, 'mom', 'kai', NOW)).ok);
     assert.deepEqual(await ask(db.store, 'stranger', 'kai', NOW), {
       ok: false,
       reason: 'notConnected',
@@ -86,7 +103,7 @@ await check(
 
 await check('a running one-to-one share is enough to ask', async () => {
   const db = memory({ mom: [], kai: [] }, { 'kai/mom': NOW + 60_000 });
-  assert.deepEqual(await ask(db.store, 'mom', 'kai', NOW), { ok: true });
+  assert.ok((await ask(db.store, 'mom', 'kai', NOW)).ok);
   const ended = memory({ mom: [], kai: [] }, { 'kai/mom': NOW - 1 });
   assert.deepEqual(await ask(ended.store, 'mom', 'kai', NOW), {
     ok: false,
@@ -101,10 +118,8 @@ await check('one ask per person per 10 minutes', async () => {
     ok: false,
     reason: 'tooSoon',
   });
-  assert.deepEqual(await ask(db.store, 'sam', 'kai', NOW + 1), { ok: true });
-  assert.deepEqual(await ask(db.store, 'mom', 'kai', NOW + ASK_GAP_MS), {
-    ok: true,
-  });
+  assert.ok((await ask(db.store, 'sam', 'kai', NOW + 1)).ok);
+  assert.ok((await ask(db.store, 'mom', 'kai', NOW + ASK_GAP_MS)).ok);
 });
 
 await check(
@@ -126,6 +141,7 @@ await check(
       ok: true,
       liveUntil: NOW + 1000 + ANSWER_LIVE_MS,
       tellAsker: true,
+      rehearse: false,
     });
     assert.equal(db.shares.get('kai/mom'), NOW + 1000 + ANSWER_LIVE_MS);
   },
@@ -152,11 +168,13 @@ await check(
     assert.deepEqual(await answer(db.store, 'kai', 'mom', 'ok', NOW), {
       ok: true,
       tellAsker: true,
+      rehearse: false,
     });
     await ask(db.store, 'sam', 'kai', NOW);
     assert.deepEqual(await answer(db.store, 'kai', 'sam', 'notNow', NOW), {
       ok: true,
       tellAsker: false,
+      rehearse: false,
     });
     assert.deepEqual(db.writes, []);
   },
@@ -217,10 +235,7 @@ await check(
       replyFor('ok')!('Kai Lee', 'kai').title,
       'Kai says they’re OK',
     );
-    assert.equal(
-      replyFor('live')!('Kai', 'kai').title,
-      'Kai is Live for you',
-    );
+    assert.equal(replyFor('live')!('Kai', 'kai').title, 'Kai is Live for you');
     assert.equal(replyFor('notNow'), null);
   },
 );
@@ -247,15 +262,192 @@ await check(
     );
     const db = memory(circle);
     for (const u of ['a', 'b', 'c'])
-      assert.deepEqual(await ask(db.store, u, 'kai', NOW), { ok: true });
+      assert.ok((await ask(db.store, u, 'kai', NOW)).ok);
     assert.equal(MAX_ASKS_PER_HOUR, 3);
     assert.deepEqual(await ask(db.store, 'd', 'kai', NOW + 1), {
       ok: false,
       reason: 'tooManyAsks',
     });
-    assert.deepEqual(await ask(db.store, 'd', 'kai', NOW + 60 * 60_000 + 1), {
+    assert.ok((await ask(db.store, 'd', 'kai', NOW + 60 * 60_000 + 1)).ok);
+  },
+);
+
+await check(
+  'an ask answers when it was asked and how many times this asker asked in the last day',
+  async () => {
+    const db = family();
+    assert.deepEqual(await ask(db.store, 'mom', 'kai', NOW), {
       ok: true,
+      askedAt: NOW,
+      recentAsks: 1,
+      rehearse: false,
     });
+    const later = NOW + 3 * 60 * 60_000;
+    assert.deepEqual(await ask(db.store, 'mom', 'kai', later), {
+      ok: true,
+      askedAt: later,
+      recentAsks: 2,
+      rehearse: false,
+    });
+    // The asked person reads the same record: two asks from Mom today, the times kept.
+    assert.deepEqual(askTimes(db.asks.get('kai/mom'), later - ASK_HISTORY_MS), [
+      NOW,
+      later,
+    ]);
+    // A refused ask writes nothing and counts nothing.
+    assert.deepEqual(await ask(db.store, 'mom', 'kai', later + 1), {
+      ok: false,
+      reason: 'tooSoon',
+    });
+    assert.equal(Object.keys(db.asks.get('kai/mom')!.asks!).length, 2);
+  },
+);
+
+await check(
+  'an ask from someone they blocked reads as sent, is only rehearsed, and is limited the same',
+  async () => {
+    const db = memory({ mom: ['fam'], kai: ['fam'] }, {}, ['kai/mom']);
+    assert.deepEqual(await ask(db.store, 'mom', 'kai', NOW), {
+      ok: true,
+      askedAt: NOW,
+      recentAsks: 1,
+      rehearse: true,
+    });
+    assert.deepEqual(await ask(db.store, 'mom', 'kai', NOW + 1), {
+      ok: false,
+      reason: 'tooSoon',
+    });
+  },
+);
+
+await check(
+  'ask times older than a day are pruned on the next ask, and the last answer goes with a new ask',
+  () => {
+    const old = {
+      askedAt: NOW - ASK_HISTORY_MS + 60_000,
+      answer: 'ok' as const,
+      answeredAt: NOW - ASK_HISTORY_MS + 90_000,
+      asks: {
+        [String(NOW - 2 * ASK_HISTORY_MS)]: true as const,
+        [String(NOW - ASK_HISTORY_MS - 1)]: true as const,
+        [String(NOW - ASK_HISTORY_MS + 60_000)]: true as const,
+        junk: true as const,
+      },
+    };
+    assert.deepEqual(withAsk(old, NOW), {
+      askedAt: NOW,
+      asks: {
+        [String(NOW - ASK_HISTORY_MS + 60_000)]: true,
+        [String(NOW)]: true,
+      },
+    });
+    assert.equal(withAsk({ askedAt: NOW - ASK_GAP_MS + 1 }, NOW), null);
+    // A record written before ask times were kept still counts its one ask.
+    assert.deepEqual(withAsk({ askedAt: NOW - ASK_GAP_MS }, NOW), {
+      askedAt: NOW,
+      asks: { [String(NOW - ASK_GAP_MS)]: true, [String(NOW)]: true },
+    });
+    assert.deepEqual(askTimes(null, 0), []);
+    assert.deepEqual(askTimes({ askedAt: 'x', asks: 'y' }, 0), []);
+  },
+);
+
+await check(
+  'the person who made the block can neither ask nor answer them',
+  async () => {
+    const db = memory({ mom: ['fam'], kai: ['fam'] }, {}, ['kai/mom']);
+    db.asks.set('kai/mom', { askedAt: NOW });
+    const refusal = { ok: false, reason: 'blocked' };
+    assert.deepEqual(await ask(db.store, 'kai', 'mom', NOW), refusal);
+    assert.deepEqual(await answer(db.store, 'kai', 'mom', 'live', NOW), refusal);
+    assert.deepEqual(db.writes, []);
+  },
+);
+
+await check(
+  'someone answering a person who has since blocked them sees nothing odd, and no phone is reached',
+  async () => {
+    const db = memory({ mom: ['fam'], kai: ['fam'] }, {}, ['mom/kai']);
+    db.asks.set('kai/mom', { askedAt: NOW });
+    assert.deepEqual(await answer(db.store, 'kai', 'mom', 'ok', NOW), {
+      ok: true,
+      tellAsker: true,
+      rehearse: true,
+    });
+  },
+);
+
+await check(
+  'every ask counts toward the 3 an hour, also several from one asker',
+  async () => {
+    const db = family();
+    assert.ok((await ask(db.store, 'mom', 'kai', NOW)).ok);
+    assert.ok((await ask(db.store, 'mom', 'kai', NOW + ASK_GAP_MS)).ok);
+    assert.ok((await ask(db.store, 'mom', 'kai', NOW + 2 * ASK_GAP_MS)).ok);
+    assert.deepEqual(await ask(db.store, 'sam', 'kai', NOW + 2 * ASK_GAP_MS), {
+      ok: false,
+      reason: 'tooManyAsks',
+    });
+  },
+);
+
+await check(
+  "asks nobody was notified of never use up the others' three an hour",
+  async () => {
+    const people = ['kai', 'a', 'b', 'c', 'd'];
+    const db = memory(
+      Object.fromEntries(people.map((u) => [u, ['fam']])),
+      {},
+      ['kai/a', 'kai/b'],
+    );
+    await ask(db.store, 'a', 'kai', NOW);
+    await ask(db.store, 'b', 'kai', NOW);
+    await ask(db.store, 'c', 'kai', NOW);
+    assert.deepEqual(await ask(db.store, 'd', 'kai', NOW), {
+      ok: true,
+      askedAt: NOW,
+      recentAsks: 1,
+      rehearse: false,
+    });
+  },
+);
+
+await check(
+  'the asker hears whether a phone got it: sent, no phone that can get one, or failed',
+  () => {
+    assert.equal(deliveryOf({ sent: 1, failed: 1, removed: 0 }), 'sent');
+    assert.equal(deliveryOf({ sent: 0, failed: 0, removed: 0 }), 'noPhone');
+    // Every token was gone and removed: nothing left that could get it.
+    assert.equal(deliveryOf({ sent: 0, failed: 2, removed: 2 }), 'noPhone');
+    assert.equal(deliveryOf({ sent: 0, failed: 2, removed: 1 }), 'failed');
+    assert.equal(deliveryOf(null), 'failed');
+  },
+);
+
+await check(
+  'Not now still tells the asker nothing, and the record keeps only what the asked person tapped',
+  async () => {
+    const db = family();
+    await ask(db.store, 'mom', 'kai', NOW);
+    const r = await answer(db.store, 'kai', 'mom', 'notNow', NOW + 1);
+    assert.deepEqual(r, { ok: true, tellAsker: false, rehearse: false });
+    assert.equal(replyFor('notNow'), null);
+    // The record the asker reads is just as it was before the tap: no answer, the ask times kept.
+    assert.deepEqual(db.asks.get('kai/mom'), {
+      askedAt: NOW,
+      asks: { [String(NOW)]: true },
+    });
+    // They can still say they're OK later that day.
+    assert.deepEqual(await answer(db.store, 'kai', 'mom', 'ok', NOW + 2), {
+      ok: true,
+      tellAsker: true,
+      rehearse: false,
+    });
+    assert.equal(db.asks.get('kai/mom')!.answer, 'ok');
+    // A new ask clears the old answer, so the asker's view never carries a stale one.
+    const next = await ask(db.store, 'mom', 'kai', NOW + ASK_GAP_MS);
+    assert.ok(next.ok && next.recentAsks === 2);
+    assert.equal(db.asks.get('kai/mom')!.answer, undefined);
   },
 );
 

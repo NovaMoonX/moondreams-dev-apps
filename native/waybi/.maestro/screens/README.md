@@ -11,6 +11,8 @@ A flow here gets its screen photographed on the CI emulator in light, with the p
    only when the PR adds a new kind of element or changes dark mode itself (the owner's rule for every app, Dec 22):
    add the `dark-screens` label and push again, and each flow also runs dark, side by side with light.
    To run every flow here, add the `all-screens` label and push again.
+   Every flow here also runs by itself when the PR changes the test data or shared steps in `lib/`, or changes
+   Waybi's version (a release), since either can break a flow that the PR doesn't touch.
 
 Rules:
 - Text selectors are patterns, as in `.maestro/ci`: escape `?`, `(`, `)`, `+` and `*` with a backslash, unquoted or in
@@ -33,7 +35,23 @@ Rules:
 
 Standard flows to reuse when a PR changes these screens (add the `all-screens` label, or touch the flow):
 - `home.yaml`: Home, signed in, with the made-up data.
+- `account-button.yaml`: your picture in the corner of every tab, with and without a photo, beside a long circle name.
 - `account.yaml`: **Your account**, top and each section below it; the Distances choice pictured both ways.
+- `intro.yaml` and `first-circle.yaml`: every drawing of the intro and the first circle (with `dark-screens` when a
+  drawing changes).
+- `whats-new.yaml`: the What's new card on the map, closed with ×, the page it opens, and its row on **Your account**.
 - `sign-in.yaml`: sign-in before the test person is signed in.
+- `rules.yaml`: Waybi's rules after signing in, Sign out, and I agree.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
+- `person-pictures.yaml`: the same people, with and without a photo, on every screen that shows them.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
+- `reports.yaml`: **Report a problem** from the map and from **Your account**, the form with its picture in and out, **What’s sent**, **Your reports**, a
+  question and a fix.
+- `report-person.yaml`: **Report Kai** from their page, **What’s sent**, the thanks once the server has it, **Block Kai too**, and
+  the report in **Your reports** with no name.
+- `person.yaml`: a person's page over the map: Kai on Live, Mom on a break, Kai at School with the bell solid and the alerts it
+  opens, Kai last seen 50 minutes ago.
+- `place-from-spot.yaml`: **Add this place** from where Kai is: the alerts on a spot that isn't a place yet, naming it, the last
+  step, and Gym on top with its alerts on.
+- `block.yaml`, `blocked-by-someone.yaml` and `remove-from-circle.yaml`: blocking Kai and undoing it, how it looks
+  when Kai blocks you, and taking Mom out of a circle and being taken out of one.

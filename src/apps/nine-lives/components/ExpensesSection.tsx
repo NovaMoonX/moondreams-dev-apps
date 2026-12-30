@@ -17,6 +17,7 @@ import {
   selectIngestionDraftCountByHousehold,
 } from '../store/selectors';
 import type { Expense } from '../types';
+import { getCatOptions } from '../utils/catOptions';
 import CountBadge from './CountBadge';
 import DetailsDisclosure from './DetailsDisclosure';
 import ExpenseFormModal from './ExpenseFormModal';
@@ -40,7 +41,7 @@ function ExpensesSection({ householdId }: ExpensesSectionProps) {
   const [formOpenCount, setFormOpenCount] = useState(0);
   const [isIngestionOpen, setIsIngestionOpen] = useState(false);
 
-  const catOptions = useMemo(() => cats.map((cat) => ({ label: cat.name, value: cat.id })), [cats]);
+  const catOptions = useMemo(() => getCatOptions(cats), [cats]);
 
   const openForm = (expense: Expense | null) => {
     setEditingExpense(expense);

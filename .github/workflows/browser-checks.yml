@@ -12,6 +12,7 @@ on:
       - 'scripts/checks/swipeRows/**'
       - 'scripts/checks/sidePull.ts'
       - 'scripts/checks/sidePull/**'
+      - 'scripts/appWiring/pictureAddress.ts'
       - 'vite.config.ts'
       - 'firebase.json'
       - 'package.json'
@@ -20,6 +21,8 @@ on:
 jobs:
   browser_checks:
     runs-on: ubuntu-latest
+    # A browser check that hangs stops here, not hours later (check:app-update hung for 3 hours on #1940, Dec 28).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +43,7 @@ jobs:
           stale=false
           if echo "$changed" | grep -qE '^(src/screens/ErrorBoundary\.tsx|src/lib/app/|src/main\.tsx|src/App\.tsx|src/routes/|vite\.config\.ts|firebase\.json|package(-lock)?\.json|scripts/checks/staleChunk\.ts|\.github/workflows/browser-checks\.yml)'; then stale=true; fi
           update=false
-          if echo "$changed" | grep -qE '^(src/lib/app/(appUpdate|liveVersion|unsavedWork)\.ts|src/hooks/(useAppUpdate|useRestartApp)\.ts|src/components/VersionLabel\.tsx|src/ui/(OfflineBanner|Layout)\.tsx|src/contexts/NetworkStatusContext\.tsx|src/main\.tsx|vite\.config\.ts|firebase\.json|package(-lock)?\.json|scripts/checks/appUpdate\.ts|\.github/workflows/browser-checks\.yml)'; then update=true; fi
+          if echo "$changed" | grep -qE '^(src/lib/app/(appUpdate|liveVersion|unsavedWork|pictureAddress)\.ts|scripts/appWiring/pictureAddress\.ts|src/hooks/(useAppUpdate|useRestartApp)\.ts|src/components/VersionLabel\.tsx|src/ui/(OfflineBanner|Layout)\.tsx|src/contexts/NetworkStatusContext\.tsx|src/main\.tsx|vite\.config\.ts|firebase\.json|package(-lock)?\.json|scripts/checks/appUpdate\.ts|\.github/workflows/browser-checks\.yml)'; then update=true; fi
           swipe=false
           if echo "$changed" | grep -qE '^(src/components/(SnapCarousel|PhotoStrip|ImageViewer|SwipeArea|SwipeViews)\.tsx|src/index\.css|scripts/checks/swipeRows|\.github/workflows/browser-checks\.yml)'; then swipe=true; fi
           pull=false

@@ -12,7 +12,6 @@ import {
 
 import { isRunningInEmulator } from '../../emulator.js';
 import {
-  cleanName,
   CODE_ALPHABET,
   CODE_LENGTH,
   type InviteContext,
@@ -21,7 +20,9 @@ import {
   issueInvite,
   lookUpInvite,
   redeemInvite,
+  nameForOthers,
 } from './invites.js';
+import { removeFromCircle } from './removeMember.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -69,7 +70,7 @@ async function contextFor(
 ): Promise<InviteContext> {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const name = withName
-    ? cleanName((await getAuth().getUser(auth.uid)).displayName)
+    ? nameForOthers((await getAuth().getUser(auth.uid)).displayName)
     : null;
   return { store: adminStore(), uid: auth.uid, now: Date.now(), name };
 }
@@ -111,3 +112,23 @@ export const redeemWaybiInvite = onCall(CALLABLE_OPTIONS, (request) =>
     return redeemInvite(context, data.code);
   }),
 );
+
+/** Takes someone out of a circle, for the person who made it (removeMember.ts). */
+export const removeWaybiMember = onCall(CALLABLE_OPTIONS, async (request) => {
+  const caller = request.auth?.uid;
+  if (!caller) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const { cid, uid } = (request.data ?? {}) as { cid?: unknown; uid?: unknown };
+  const result = await answer('waybi.circles.remove', () =>
+    removeFromCircle(adminStore(), { caller, cid, uid }),
+  );
+  if (!result.ok) {
+    logger.info('waybi.circles.remove.refused', { reason: result.reason });
+    throw new HttpsError(
+      result.reason === 'not-allowed' ? 'permission-denied' : 'failed-precondition',
+      'Not removed.',
+      { reason: result.reason },
+    );
+  }
+  logger.info('waybi.circles.removed');
+  return { ok: true };
+});

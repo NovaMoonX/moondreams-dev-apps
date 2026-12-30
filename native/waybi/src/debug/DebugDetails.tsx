@@ -1,20 +1,25 @@
 import { Code } from 'lucide-react-native';
-import { Button, Disclosure, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, Disclosure, Sheet, type ToastAction, useToast } from '@moondreams/native-ui';
 import * as Application from 'expo-application';
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
 
 import { APP_VERSION } from '@/constants/version';
+import { noteErrorCode } from '@/reports/lastError';
+import { useCanReport, useOpenReport } from '@/reports/useOpenReport';
 
 import { useCanSeeDebugDetails } from './debugAccess';
 import { DebugIcon } from './DebugIcon';
 
 // Every failure Waybi shows goes through showError: everyone gets the plain line, and debug viewers (useCanSeeDebugDetails)
 // also get a Details button that opens the reason, with the error's code, its message, the trace folded, and Share to
-// send it on. Share stands in for Copy: it reaches the clipboard and any app without another native module.
+// send it on. Share stands in for Copy: it reaches the clipboard and any app without another native module. Anyone
+// signed in can report it from there, with the failure's code (never its message) in the report.
 
 type Failure = { title: string; error: unknown; at: number };
-export type ShowError = (title: string, error?: unknown) => void;
+/** What the person can do about it themselves: a second line and a button, which then takes the place of the usual one. */
+export type WayOn = { description: string; action: ToastAction };
+export type ShowError = (title: string, error?: unknown, wayOn?: WayOn) => void;
 
 const ShowErrorContext = createContext<ShowError | null>(null);
 
@@ -57,26 +62,36 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
   const { addToast } = useToast();
   const canSee = useCanSeeDebugDetails();
   const [open, setOpen] = useState<Failure | null>(null);
+  const canReport = useCanReport();
+  // Read through a ref: the screen changes often, and showError must stay the same function for the effects that use it.
+  const openReport = useOpenReport();
+  const reporting = useRef({ canReport, openReport });
+  useEffect(() => {
+    reporting.current = { canReport, openReport };
+  }, [canReport, openReport]);
+
+  // Asked again on the tap: the toast can outlive the screen it came up on.
+  const reportNow = useCallback(() => {
+    if (reporting.current.canReport) void reporting.current.openReport();
+  }, []);
 
   const showError = useCallback<ShowError>(
-    (title, error) => {
+    (title, error, wayOn) => {
       if (error !== undefined) console.error(title, error);
       const failure = { title, error, at: Date.now() };
-      addToast({
-        title,
-        type: 'error',
-        ...(canSee
-          ? {
-              duration: 8000,
-              action: {
-                label: 'Details',
-                onClick: () => setOpen(failure),
-              },
-            }
-          : {}),
-      });
+      noteErrorCode(describe(error).code);
+      if (wayOn) {
+        addToast({ title, type: 'error', duration: 12000, ...wayOn });
+        return;
+      }
+      const action = canSee
+        ? { label: 'Details', onClick: () => setOpen(failure) }
+        : reporting.current.canReport
+          ? { label: 'Report a problem', onClick: reportNow }
+          : null;
+      addToast({ title, type: 'error', ...(action ? { duration: 8000, action } : {}) });
     },
-    [addToast, canSee],
+    [addToast, canSee, reportNow],
   );
 
   const details = open ? describe(open.error) : null;
@@ -96,9 +111,20 @@ export function DebugDetailsProvider({ children }: { children: ReactNode }) {
         scroll
         footer={
           open ? (
-            <Button size='full' variant='secondary' onPress={() => Share.share({ message: report(open) })}>
-              Share the details
-            </Button>
+            <View className='gap-2'>
+              {canReport ? (
+                <Button
+                  size='full'
+                  // Pictured with the details still up, then closed.
+                  onPress={() => void openReport().then(() => setOpen(null))}
+                >
+                  Report a problem
+                </Button>
+              ) : null}
+              <Button size='full' variant='secondary' onPress={() => Share.share({ message: report(open) })}>
+                Share the details
+              </Button>
+            </View>
           ) : null
         }
       >

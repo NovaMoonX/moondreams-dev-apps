@@ -15,64 +15,328 @@ on:
       - 'native/waybi/**'
       - 'packages/native-ui/**'
       - '.github/workflows/mobile-qa.yml'
+  # Live with Waybi closed, for real, on main once a day and by hand (Actions, "Run workflow"), for instance before a
+  # release: pull requests run it only when they touch Live or tracking, and pushes to main only build, so without the
+  # daily run nothing showed when main itself broke Live (Dec 25). A scheduled or by-hand run does the core flows and
+  # Live with Waybi closed; it has no PR, so no comment and no pictures. A failed daily run is red in the Actions tab,
+  # and GitHub may email it to whoever last changed this schedule (Nova said yes to that, Dec 28).
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
 # Read only. The one step that writes (screenshots and the PR comment) is its own job, so no install script, Gradle
 # plugin or installer in the phone-check job can read a token that writes.
 permissions:
   contents: read
 concurrency:
-  group: mobile-qa-${{ github.head_ref }}
+  # A PR's runs replace each other; main's pushes, the daily run and a by-hand run each have their own group, so a
+  # push to main never cancels the daily Live run.
+  group: mobile-qa-${{ github.head_ref || github.event_name }}
   cancel-in-progress: true
-env:
-  # The limit the check stays under: the job fails past it, and the summary reports the time each part took.
-  LIMIT_MINUTES: 40
 jobs:
   changes:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
+      # To read this PR's earlier runs of this workflow (scripts/ciCarry.sh).
+      actions: read
     outputs:
-      app: ${{ steps.filter.outputs.app }}
+      app: ${{ steps.parts.outputs.app }}
       screens: ${{ steps.filter.outputs.screens_files }}
+      tracking: ${{ steps.filter.outputs.tracking }}
+      opening: ${{ steps.filter.outputs.opening }}
+      live: ${{ steps.parts.outputs.live }}
+      release: ${{ steps.parts.outputs.release }}
+      all-screens: ${{ steps.parts.outputs.all-screens }}
+      # Whether each part runs its flows, and why a part doesn't (below).
+      run-core: ${{ steps.parts.outputs.run-core }}
+      run-screens: ${{ steps.parts.outputs.run-screens }}
+      run-screens-2: ${{ steps.parts.outputs.run-screens-2 }}
+      run-screens-3: ${{ steps.parts.outputs.run-screens-3 }}
+      run-screens-4: ${{ steps.parts.outputs.run-screens-4 }}
+      run-screens-5: ${{ steps.parts.outputs.run-screens-5 }}
+      run-screens-6: ${{ steps.parts.outputs.run-screens-6 }}
+      run-screens-7: ${{ steps.parts.outputs.run-screens-7 }}
+      run-screens-8: ${{ steps.parts.outputs.run-screens-8 }}
+      run-screens-9: ${{ steps.parts.outputs.run-screens-9 }}
+      run-screens-10: ${{ steps.parts.outputs.run-screens-10 }}
+      # How many screens runners share the screens runs (scripts/ciScreensPlan.py), 0 when none run.
+      screens-runners: ${{ steps.parts.outputs.screens-runners }}
+      run-places: ${{ steps.parts.outputs.run-places }}
+      parts: ${{ steps.parts.outputs.parts }}
+      run-live: ${{ steps.parts.outputs.run-live }}
+      run-power-save: ${{ steps.parts.outputs.run-power-save }}
+      run-power-save-moved: ${{ steps.parts.outputs.run-power-save-moved }}
+      run-live-doze: ${{ steps.parts.outputs.run-live-doze }}
+      run-more: ${{ steps.parts.outputs.run-more }}
+      wait-checks: ${{ steps.parts.outputs.wait-checks }}
+      not-run: ${{ steps.parts.outputs.not-run }}
+      # An earlier commit's passed run that still counts, when only docs changed since (scripts/ciCarry.sh).
+      carried: ${{ steps.carry.outputs.carried }}
+      carried-sha: ${{ steps.carry.outputs.carried-sha }}
+      run-outputs: ${{ toJSON(steps.parts.outputs) }}
     steps:
+      # On a pull request the filter asks GitHub which files changed; on a push to main it reads them from git, so the
+      # code has to be checked out first. Without this every push to main failed here and never saved the Gradle cache.
+      # Also on pull requests: the parts script and its test live in the repo, and a release is read from the PR's diff.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         with:
           # The screens flows this PR adds or changes run in light and dark (native/waybi/.maestro/screens/README.md).
           list-files: shell
           filters: |
             screens:
               - added|modified: 'native/waybi/.maestro/screens/*.yaml'
+            # The screens flows' test data and shared steps: a change there can break any screens flow, so all of them
+            # run (Dec 28: Buoy joined the test data in #1886 and folded Work out of sight in Your places, unseen
+            # until 0.1.6's release run).
+            screens_lib:
+              - 'native/waybi/.maestro/screens/lib/**'
+              # How the screens runners share the flows: a change there can drop or double any of them.
+              - 'native/waybi/scripts/ciScreensPlan.py'
+              - 'native/waybi/.maestro/screens/times.json'
+            # What stands between opening Waybi and the first screen: times fresh starts (scripts/ciOpenTime.sh).
+            opening:
+              - 'native/waybi/src/versionGate/**'
+              - 'native/waybi/src/app/_layout.tsx'
+              - 'native/waybi/scripts/ciOpenTime.sh'
+              - 'native/waybi/scripts/ciSlowNet.py'
+            # Tracking code also runs tracking after power saving (scripts/ciPowerSave.sh, Dec 24).
+            tracking:
+              - 'native/waybi/modules/waybi-tracking/**'
+              - 'native/waybi/src/tracking/**'
+              - 'native/waybi/scripts/ciPowerSave.sh'
+              - 'native/waybi/.maestro/ci/power-save.yaml'
+              # Arriving at places (scripts/ciPlaceArrival.sh, visits-offline.yaml): the places the phone watches.
+              - 'native/waybi/src/places/**'
+              - 'native/waybi/src/app/dev/visits.tsx'
+              - 'native/waybi/scripts/ciPlaceArrival.sh'
+              - 'native/waybi/.maestro/ci/visits-offline.yaml'
+              - 'native/waybi/.maestro/ci/visits-on-server.js'
+            # What the more part's flows cover (more.yaml, location-ask.yaml): sign-in, circles, places, invites, open in
+            # maps and the location asks. Other PRs skip that part; releases, merge trains and the daily run always run it.
+            more:
+              - 'native/waybi/src/app/sign-in*.tsx'
+              - 'native/waybi/src/auth/**'
+              - 'native/waybi/src/onboarding/**'
+              - 'native/waybi/src/app/onboarding/**'
+              - 'native/waybi/src/app/circles/**'
+              - 'native/waybi/src/circles/**'
+              - 'native/waybi/src/data/circles.ts'
+              - 'native/waybi/src/data/inviteCache.ts'
+              - 'native/waybi/src/app/(tabs)/places.tsx'
+              - 'native/waybi/src/app/places/**'
+              - 'native/waybi/src/places/**'
+              - 'native/waybi/src/data/places.ts'
+              - 'native/waybi/src/map/OpenInMapsSheet.tsx'
+              - 'native/waybi/src/map/openInMaps.ts'
+              - 'native/waybi/src/app/location-ask.tsx'
+              - 'native/waybi/src/app/location-needed.tsx'
+              - 'native/waybi/src/app/notify-ask.tsx'
+              - 'functions/src/apps/waybi/**'
+              - 'native/waybi/.maestro/ci/more.yaml'
+              - 'native/waybi/.maestro/ci/to-map.yaml'
+              - 'native/waybi/.maestro/ci/location-ask.yaml'
+              - 'native/waybi/.maestro/ci/circles.yaml'
+              - 'native/waybi/.maestro/ci/places.yaml'
+              - 'native/waybi/.maestro/ci/your-places.yaml'
+              - 'native/waybi/.maestro/ci/open-in-maps.yaml'
+              - 'native/waybi/.maestro/ci/join-cold.yaml'
+              - 'native/waybi/.maestro/ci/sign-in-again.yaml'
+              - 'native/waybi/.maestro/ci/circle-list.yaml'
+              - 'packages/native-ui/src/Sheet.tsx'
+              - 'native/waybi/src/map/CircleSwitcher.tsx'
+            # Tracking and Live code also runs the Live-with-Waybi-closed check (scripts/ciLiveClosed.sh, #1805).
+            live:
+              - 'native/waybi/modules/waybi-tracking/**'
+              - 'native/waybi/src/live/**'
+              - 'functions/src/apps/waybi/liveWanted.ts'
+              - 'functions/src/apps/waybi/syncSharing.ts'
+              - 'native/waybi/scripts/ciLiveClosed.sh'
+              - 'native/waybi/.maestro/ci/live-closed.yaml'
+              # A release changes the version here (and so does any app config change).
+              - 'native/waybi/app.config.js'
             app:
               - 'native/waybi/**'
               - 'packages/native-ui/**'
               - '.github/workflows/mobile-qa.yml'
-              # The Functions emulator loads every function, so shared server code can break Waybi's callables too.
-              - 'functions/src/apps/waybi/**'
-              - 'functions/src/appKeys/**'
+              # Waybi imports types and copy from here (@shared in tsconfig.json and metro.config.js).
+              - 'packages/shared/**'
+              # The emulators read these rules and settings, and every read the app makes goes through the rules.
+              - 'firebase.json'
+              - 'database.rules.json'
+              - 'firestore.rules'
+              # The Functions emulator loads every function and the run stops if one fails to load, so any server code
+              # can fail the phone checks, not only Waybi's callables.
+              - 'functions/src/**'
+              - 'functions/tsconfig.json'
               - 'functions/package.json'
               - 'functions/package-lock.json'
               - 'scripts/appKeys/**'
-  waybi-android-flows:
+              # Not the root package.json or package-lock.json: the app installs from native/waybi/package-lock.json,
+              # Metro resolves only native/waybi/node_modules, and the Firebase CLI is a pinned npx version.
+      # Which parts run their flows. A part that doesn't still shows as a passed check (GitHub can't skip one part of a
+      # matrix), so its check is named "skipped, not run" and the summary and the PR comment say why (Dec 25: main's
+      # "passed" Live parts were 4-second skips, and were read as passes).
+      - name: Check which parts run
+        run: bash native/waybi/scripts/ciPartsTest.sh && bash native/waybi/scripts/ciScreensPlanTest.sh
+      # A PR that changes Waybi's version (app.config.js) is a release: every part runs, with no label (Dec 27, 0.1.6).
+      - id: release
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff "$BASE"...HEAD -- native/waybi/app.config.js | grep -qE "^[+-][[:space:]]*version:"; then
+            echo "is=true" >> "$GITHUB_OUTPUT"; echo "This PR changes Waybi's version."
+          else
+            echo "is=false" >> "$GITHUB_OUTPUT"
+          fi
+      - id: parts
+        env:
+          EVENT: ${{ github.event_name }}
+          APP: ${{ steps.filter.outputs.app }}
+          SCREENS: ${{ steps.filter.outputs.screens_files }}
+          LIVE: ${{ steps.filter.outputs.live }}
+          TRACKING: ${{ steps.filter.outputs.tracking }}
+          ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          LIVE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'live-closed') }}
+          RELEASE: ${{ steps.release.outputs.is }}
+          SCREENS_LIB: ${{ steps.filter.outputs.screens_lib }}
+          MORE: ${{ steps.filter.outputs.more }}
+          TRAIN_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'merge-train') }}
+        run: bash native/waybi/scripts/ciParts.sh
+      # Whether an earlier commit's passed run still counts, because only docs or root Markdown changed since. A release
+      # never carries, and anything unclear runs in full (scripts/ciCarry.sh; Nova's yes before this merges).
+      - name: Check whether an earlier passed run still counts
+        run: bash native/waybi/scripts/ciCarryTest.sh
+      - id: carry
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE: ${{ steps.release.outputs.is }}
+          RUN_OUTPUTS: ${{ toJSON(steps.parts.outputs) }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: bash native/waybi/scripts/ciCarry.sh pick
+  # The phone checks in three parts, each on its own runner at the same time, so none runs long: GitHub stopped a single
+  # 55-minute run partway, twice (#1780), likely for using one runner's CPU and disk for that long. core: the smoke
+  # flow, Delete account and the map. screens: the screens flows this PR changes (every one with all-screens) and their
+  # Galaxy Fold 8 and three-button pictures. live: Live with Waybi closed (scripts/ciLiveClosed.sh). A part with nothing
+  # to run stops after its first step. Each builds the app itself; the Gradle cache keeps that short.
+  # A merge train's phone parts start only once its type checks, lint and Node checks have passed, since phones are
+  # what's short and a train that fails those fails anyway (Dec 28, #1979). It runs on GitHub's plain runner and reads
+  # the other checks' results; waybi-android-flows below fails when it fails, so its skipped phone parts never pass.
+  checks-first:
     needs: changes
-    # A fork's PR gets no secrets, so it can't build with the Firebase config.
-    if: needs.changes.outputs.app == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-    outputs:
-      outcome: ${{ steps.flows.outcome }}
+    if: needs.changes.outputs.wait-checks == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 35
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: native/waybi/scripts
+      - name: Wait for the type checks, lint and Node checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          CHECKS: typecheck waybi
+        run: bash native/waybi/scripts/ciWaitChecks.sh
+
+  waybi-android-part:
+    needs: [changes, checks-first]
+    # A fork's PR gets no secrets, so it can't build with the Firebase config. checks-first is skipped on every PR but
+    # a merge train, and then the parts go ahead as before.
+    if: >-
+      always() && !cancelled() && needs.changes.result == 'success' &&
+      (needs.checks-first.result == 'success' || needs.checks-first.result == 'skipped') &&
+      needs.changes.outputs.app == 'true' && needs.changes.outputs.carried == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    strategy:
+      fail-fast: false
+      matrix:
+        # core, screens, screens-2, live, places and more, plus screens-3 to screens-10 when the screens plan needs them
+        # (scripts/ciParts.sh, scripts/ciScreensPlan.py).
+        part: ${{ fromJSON(needs.changes.outputs.parts) }}
+    # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
+    name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (startsWith(matrix.part, 'live') && needs.changes.outputs.tracking == 'true' && 87) || (startsWith(matrix.part, 'live') && 65) || (startsWith(matrix.part, 'power-save') && 87) || (matrix.part == 'places' && 55) || 40 }}
+    env:
+      PART: ${{ matrix.part }}
+      # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
+      # each changed screen runs four times), 50 for
+      # Live with Waybi closed, which has 13 real minutes with Waybi closed in it; 60 when tracking changes, since
+      # tracking after power saving (scripts/ciPowerSave.sh, Dec 24) runs in this part too and adds about 10 minutes;
+      # 15 more for Live with no new fix at all (#1922's 15 quiet minutes with Waybi closed), so 65 and 87, inside the
+      # 90 Nova OK'd for the Live part on Dec 24 (#1817); never past 90;
+      # 55 for places, arriving at places (scripts/ciPlaceArrival.sh), with its own sign-in and about 10 to 20 minutes
+      # of waits, moved out of live on Dec 28 so live stays under 60.
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (startsWith(matrix.part, 'live') && needs.changes.outputs.tracking == 'true' && 87) || (startsWith(matrix.part, 'live') && 65) || (startsWith(matrix.part, 'power-save') && 87) || (matrix.part == 'places' && 55) || 40 }}
+      # Whether this part has anything to run: true (build and flows), build (pushes to main build the app in the core
+      # part, for the Gradle cache, and run no flows) or false (.github/scripts/mobileQaParts.sh).
+      RUN_PART: ${{ needs.changes.outputs[format('run-{0}', matrix.part)] }}
+      RUN: ${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'true' || needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' }}
+      NOT_RUN: ${{ needs.changes.outputs.not-run }}
+      RELEASE: ${{ needs.changes.outputs.release }}
     defaults:
       run:
         working-directory: native/waybi
     steps:
+      - name: Say whether this part runs
+        working-directory: .
+        run: |
+          case "$RUN_PART" in
+            true) echo "### waybi-android-flows ($PART): ran" >> "$GITHUB_STEP_SUMMARY" ;;
+            build) echo "::notice title=Build only, no flows::Pushes to main build the app here and run no flows."
+                   echo "### waybi-android-flows ($PART): build only, no flows" >> "$GITHUB_STEP_SUMMARY" ;;
+            *) why="$(printf '%s\n' "$NOT_RUN" | sed -n "s/^$PART: //p")"
+               # A release never passes on a skipped part.
+               if [ "$RELEASE" = true ]; then
+                 echo "::error title=Skipped on a release::This PR changes Waybi's version, so every phone part must run, and $PART didn't: ${why:-no reason given}"
+                 exit 1
+               fi
+               echo "::notice title=Skipped, not run::${why:-Nothing in this run calls for it.} This check passing says nothing about this part."
+               { echo "### waybi-android-flows ($PART): skipped, not run"; echo "${why:-Nothing in this run calls for it.}"; } >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
       - uses: actions/checkout@v4
+        if: env.RUN == 'true'
         with:
           persist-credentials: false
       - run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+        if: env.RUN == 'true'
       # Seconds, not the build's ten minutes: a selector Maestro would read as a different pattern.
       - name: Check the flows' text selectors
+        if: env.RUN == 'true'
         run: bash scripts/maestroLint.sh
+      # Seconds too: a screens run skipped for time must end the checks red, so a PR never merges on unchecked screens.
+      - name: Check the time budget fails a run that skipped screens
+        if: env.RUN == 'true'
+        run: bash scripts/ciTimeBudgetTest.sh
+      # A failed flow keeps the phone's log and names it when Waybi itself closed; the saved log holds no key or token.
+      - name: Check the phone log on a failed flow
+        if: env.RUN == 'true'
+        run: bash scripts/ciPhoneLogTest.sh
+      # A part that didn't run what it was given fails, none at all included (screens-7 and 8 on #2022, Dec 30).
+      - name: Check a part fails when it didn't run what it was given
+        if: env.RUN == 'true'
+        run: bash scripts/ciPlannedTest.sh
+      # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
+      - name: Check the CPU sampler
+        if: env.RUN == 'true'
+        run: bash scripts/ciCpuSamplerTest.sh
       - uses: actions/setup-node@v4
+        if: env.RUN == 'true'
         with:
           node-version: 22
           cache: npm
@@ -82,34 +346,47 @@ jobs:
       # Two JDKs: 21 for the Firebase emulators (firebase-tools 15 needs Java 21 or newer), and 17, set last so it is the
       # default, for the Android build.
       - uses: actions/setup-java@v4
+        if: env.RUN == 'true'
         with:
           distribution: temurin
           java-version: |
             21
             17
       - uses: gradle/actions/setup-gradle@v4
+        if: env.RUN == 'true'
       - name: Gradle waits out repository rate limits
+        if: env.RUN == 'true'
         run: |
           home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$home"
           printf '%s\n' systemProp.org.gradle.internal.repository.max.tentatives=6 \
             systemProp.org.gradle.internal.repository.initial.backoff=2000 >> "$home/gradle.properties"
       - name: Let the emulator use KVM
+        if: env.RUN == 'true'
         working-directory: .
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Firebase config files
+        if: env.RUN == 'true'
         env:
           JSON_B64: ${{ secrets.WAYBI_GOOGLE_SERVICES_JSON_B64 }}
         run: |
           [ -n "$JSON_B64" ] || { echo "::error::The WAYBI_GOOGLE_SERVICES_JSON_B64 secret is missing (npm run release:setup in native/waybi)."; exit 1; }
           echo "$JSON_B64" | base64 -d > google-services.json
       - name: Install packages
+        if: env.RUN == 'true'
         run: |
           npm ci
+      # The NDK the build needs, ahead of Gradle and with three tries (scripts/ciSdkGet.sh): one broken download failed a
+      # whole phone part 1 minute into its build (#2019, Dec 28). Not kept in the Actions cache: how full that is can't
+      # be seen, and pushing the Gradle cache out would cost every run more than a rare second download.
+      - name: Get the Android NDK
+        if: env.RUN == 'true'
+        run: bash scripts/ciSdkGet.sh
       - name: Build the development app for Android
+        if: env.RUN == 'true'
         run: |
           npx expo prebuild --platform android --no-install
           bash scripts/ciDevMenu.sh
@@ -126,11 +403,18 @@ jobs:
             sleep "$wait"
           done
           echo "BUILT=$(date +%s)" >> "$GITHUB_ENV"
+          # Free the memory the build held: Gradle's and Kotlin's background processes stay up after it (about 2 to 4 GB)
+          # and nothing later uses them. Two screens runs lost their runner late in the job on 0.1.4's release PR (#1882,
+          # Dec 25), with GitHub naming memory or CPU starvation as a likely cause.
+          (cd android && ./gradlew --stop) || true
+          pkill -f KotlinCompileDaemon || true
+          free -m || true
         env:
           EXPO_NO_TELEMETRY: '1'
       # Circle invites and Delete account go through the server's callables, so the Functions emulator runs too, with
       # the development keyring the root's npm run emulators pins (no production secret is ever read here).
       - name: Build the server functions for the emulator
+        if: env.RUN == 'true'
         working-directory: .
         run: |
           npm ci --prefix functions --no-audit --no-fund
@@ -140,7 +424,7 @@ jobs:
       # writes to the namespace `moondreams-dev-apps` while the app reads `moondreams-dev-apps-default-rtdb`: a callable's
       # write (a deletion request, an invite join) never reached the app (#1660). DATABASE_URL points both at the same one.
       - name: Start the Firebase emulators and Metro
-        if: github.event_name == 'pull_request'
+        if: env.RUN_PART == 'true'
         run: |
           (cd ../.. && DATABASE_URL="https://moondreams-dev-apps-default-rtdb.firebaseio.com" JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npx --yes firebase-tools@15.27.0 emulators:start --only auth,firestore,database,functions --project moondreams-dev-apps > "$RUNNER_TEMP/emulators.log" 2>&1 &)
           EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true CI=1 npx expo start --dev-client --port 8081 > "$RUNNER_TEMP/metro.log" 2>&1 &
@@ -158,19 +442,25 @@ jobs:
           curl -sf http://127.0.0.1:8081/status
           # Bundle once now, so the app's first open doesn't wait on it.
           curl -sf -o /dev/null "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&minify=false" || echo "::warning::Metro's first bundle didn't finish; the app will ask again."
+          # And every font the app loads, so the first flow's phone never waits on Metro for one (#2019, Dec 28).
+          bash scripts/ciAssetsWarm.sh
       - name: Install Maestro
-        if: github.event_name == 'pull_request'
+        if: env.RUN_PART == 'true'
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           "$HOME/.maestro/bin/maestro" --version
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - name: Run the flows on the Android emulator
-        if: github.event_name == 'pull_request'
+        if: env.RUN_PART == 'true'
         id: flows
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
-          ALL_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'all-screens') }}
+          ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
+          # Tracking after power saving, in the power-save part: on tracking PRs and releases (scripts/ciParts.sh).
+          POWER_SAVE: ${{ needs.changes.outputs.tracking == 'true' || needs.changes.outputs.release == 'true' }}
+          OPEN_TIME: ${{ needs.changes.outputs.opening }}
+          LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
@@ -182,11 +472,13 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # swangle_indirect (ANGLE over SwiftShader): with swiftshader_indirect the map drew tiles and place rings but no
+          # symbol layer at all, so no street names and no people pins (#1779, Dec 23).
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: native/waybi
           script: bash scripts/ciFlows.sh
       - name: Time taken
-        if: always()
+        if: always() && env.RUN == 'true'
         run: |
           now=$(date +%s)
           total=$(( (now - STARTED) / 60 )); build=$(( (${BUILT:-$now} - STARTED) / 60 )); flows=$(( (now - ${BUILT:-$now}) / 60 ))
@@ -194,9 +486,9 @@ jobs:
           echo "Build ${build} min, emulator and flows ${flows} min." >> "$GITHUB_STEP_SUMMARY"
           [ "$total" -le "$LIMIT_MINUTES" ] || { echo "::error::The phone checks took ${total} minutes, over the ${LIMIT_MINUTES}-minute limit."; exit 1; }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.RUN == 'true'
         with:
-          name: waybi-android-flows
+          name: waybi-android-flows-${{ matrix.part }}
           path: |
             native/waybi/.qa/ci/
             ${{ runner.temp }}/metro.log
@@ -204,17 +496,110 @@ jobs:
           if-no-files-found: ignore
       # The screenshots and log alone, for the publish job.
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.RUN == 'true'
         with:
-          name: waybi-flows-results
+          name: waybi-flows-results-${{ matrix.part }}
           path: native/waybi/.qa/ci/
           if-no-files-found: ignore
+
+  # The check main can require, by its old name: passes only when every part passed or had nothing to run.
+  waybi-android-flows:
+    needs: [changes, checks-first, waybi-android-part]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # To read this run's own jobs, so a part that should have run and has no check fails here.
+    permissions:
+      actions: read
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+      not-run: ${{ needs.changes.outputs.not-run }}
+    steps:
+      # To check a carried run again against the two trees (full history), and to hold the screens runners' runs to the
+      # plan they were shared by (scripts/ciScreensPlan.py --verify): the plan's script and times, and every part's
+      # files, where each screens runner listed the runs it made (ran-<part>.txt).
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.carried != '' || (needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0')
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ needs.changes.outputs.carried != '' && '0' || '1' }}
+      - uses: actions/download-artifact@v4
+        if: needs.changes.outputs.carried == '' && needs.changes.outputs.screens-runners != '' && needs.changes.outputs.screens-runners != '0'
+        continue-on-error: true
+        with:
+          pattern: waybi-flows-results-*
+          merge-multiple: true
+          path: native/waybi/.qa/ci
+      - id: result
+        env:
+          CARRIED: ${{ needs.changes.outputs.carried }}
+          CARRIED_SHA: ${{ needs.changes.outputs.carried-sha }}
+          RUN_OUTPUTS: ${{ needs.changes.outputs.run-outputs }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SCREENS_RUNNERS: ${{ needs.changes.outputs.screens-runners }}
+          SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
+          ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
+          DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
+          RESULT: ${{ needs.waybi-android-part.result }}
+          CHANGES: ${{ needs.changes.result }}
+          CHECKS_FIRST: ${{ needs.checks-first.result }}
+          APP: ${{ needs.changes.outputs.app }}
+          NOT_RUN: ${{ needs.changes.outputs.not-run }}
+          RELEASE: ${{ needs.changes.outputs.release }}
+          PARTS: ${{ needs.changes.outputs.parts }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          # If the step that picks the parts failed, no part ran: that is a failure, never a skip.
+          if [ "$CHANGES" != success ]; then
+            echo "::error::Choosing which phone parts run failed, so none ran: see the changes job."; exit 1
+          fi
+          # A carried run is checked again here, and passes only if it still passes every test it was picked by.
+          if [ -n "$CARRIED" ]; then
+            if [ "$RELEASE" != true ] && bash native/waybi/scripts/ciCarry.sh verify; then
+              echo "Carried from ${CARRIED_SHA:0:9}, run $CARRIED: only docs or root Markdown changed since." >> "$GITHUB_STEP_SUMMARY"
+              echo "outcome=carried" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::The phone result carried from run $CARRIED no longer holds, so this commit has no passed phone checks. Push again or re-run to run them in full."; exit 1
+          fi
+          # A merge train whose other checks failed ran no phone part: that is a failure, never a skip.
+          if [ "$CHECKS_FIRST" != success ] && [ "$CHECKS_FIRST" != skipped ]; then
+            echo "outcome=failure" >> "$GITHUB_OUTPUT"
+            echo "::error::The type checks, lint or Node checks didn't pass, so no phone part ran on this merge train: see checks-first."; exit 1
+          fi
+          if [ -n "$NOT_RUN" ]; then
+            { echo "### Parts skipped, not run"; printf '%s\n' "$NOT_RUN" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # skipped: no part ran (the app didn't change, or a fork's PR). The parts' own logs say what failed.
+          case "$RESULT" in success) o=success ;; skipped) o=skipped ;; cancelled) o=cancelled ;; *) o=failure ;; esac
+          # A release runs every part, so no part may be skipped there.
+          if [ "$RELEASE" = true ] && [ "$o" = skipped ]; then o=failure; echo "::error::This PR changes Waybi's version, and no phone part ran."; fi
+          # Every part in the matrix's list has its own passed check, the third screens runner included when every
+          # screen runs: a part that never started can't leave the rest to pass for it.
+          if [ "$o" = success ]; then
+            jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.conclusion)"')" || { echo "::error::Couldn't read this run's jobs."; exit 1; }
+            for part in $(printf '%s' "$PARTS" | jq -r '.[]'); do
+              if ! printf '%s\n' "$jobs" | awk -F '\t' -v p="waybi-android-flows ($part)" 'index($1, p) == 1 && $2 == "success" { f = 1 } END { exit !f }'; then
+                o=failure; echo "::error::The $part part of the phone checks has no passed check in this run."
+              fi
+            done
+          fi
+          # Every screens run in the plan ran exactly once, on the runner it was shared to, and none is missing: a run cut off
+          # by the time limit or lost with its runner can't pass behind its part's green check.
+          if [ "$o" = success ] && [ "${SCREENS_RUNNERS:-0}" != 0 ]; then
+            python3 native/waybi/scripts/ciScreensPlan.py --verify native/waybi/.qa/ci/screens || o=failure
+          fi
+          echo "outcome=$o" >> "$GITHUB_OUTPUT"
+          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live), (live-doze), (power-save), (power-save-moved), (places) and (more)."; exit 1; }
 
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.
   publish:
     needs: waybi-android-flows
-    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.result != 'skipped'
+    if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped' && needs.waybi-android-flows.outputs.outcome != 'carried'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -225,7 +610,8 @@ jobs:
           sparse-checkout: native/waybi/scripts
       - uses: actions/download-artifact@v4
         with:
-          name: waybi-flows-results
+          pattern: waybi-flows-results-*
+          merge-multiple: true
           path: native/waybi/.qa/ci
         continue-on-error: true
       - name: Screenshots and the result on the PR
@@ -237,5 +623,6 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # skipped here means a step before the flows failed (the build, the emulators or Metro).
           OUTCOME: ${{ needs.waybi-android-flows.outputs.outcome || 'skipped' }}
+          NOT_RUN: ${{ needs.waybi-android-flows.outputs.not-run }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ciPublish.sh || echo "::warning::The screenshots didn't reach the PR; they are in the run's files."

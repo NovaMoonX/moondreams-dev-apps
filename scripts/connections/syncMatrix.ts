@@ -821,7 +821,8 @@ const main = async () => {
     );
     assert.equal(lunch?.get('isBusy'), true);
     assert.equal(lunch?.get('isAllDay'), false);
-    assert.equal((await t.grant()).categoryState.events.count, 8);
+    // Nine events since #1043 added fx-planning-call to the list above (Nov 18); the counts below follow from it.
+    assert.equal((await t.grant()).categoryState.events.count, 9);
     const saved = (await t.cursorRef.get()).get('state') as string;
     assert.ok(saved.includes('fixture-sync'), 'the sync token is saved');
 
@@ -834,7 +835,7 @@ const main = async () => {
     const second = await t.copies();
     assert.equal(
       second.length,
-      9,
+      10,
       'a second run is incremental: the unseen copy is kept',
     );
     assert.ok(
@@ -853,7 +854,7 @@ const main = async () => {
     await t.run();
     assert.equal(
       (await t.copies()).length,
-      8,
+      9,
       'a gone token drops to a full re-read, which clears the unseen',
     );
 
@@ -1008,14 +1009,14 @@ const main = async () => {
       place: '12 Orchard Rd, Westford',
     });
     assert.deepEqual(read('fx-m-hangout'), { format: 'video', place: null });
-    assert.deepEqual(read('fx-m-zoom'), { format: 'video', place: null });
+    assert.deepEqual(read('fx-m-video-link'), { format: 'video', place: null });
     assert.deepEqual(read('fx-m-phone'), { format: 'phone', place: null });
     assert.deepEqual(read('fx-m-address'), {
       format: null,
       place: 'Sweet Layer, 4 Main St',
     });
     assert.deepEqual(read('fx-m-none'), { format: null, place: null });
-    assert.deepEqual(read('fx-m-zoom-mid'), { format: 'video', place: null });
+    assert.deepEqual(read('fx-m-video-mid'), { format: 'video', place: null });
     assert.deepEqual(read('fx-m-teams-mid'), { format: 'video', place: null });
     assert.deepEqual(read('fx-m-dial'), { format: 'phone', place: null });
     assert.deepEqual(read('fx-m-pin-oak'), {
@@ -1095,10 +1096,16 @@ const main = async () => {
       'a gone token on a later page restarts the read in full',
     );
     assert.deepEqual((await t.grant()).errors, []);
-    assert.equal(
-      (await t.copies()).length,
-      6,
+    // The personal calendar's seven events (fx-planning-call joined them in #1043), and the stray one gone.
+    const restarted = await t.copies();
+    assert.ok(
+      !restarted.some((doc) => doc.get('sourceRef') === 'stray'),
       'a restarted read removes the copy the source no longer has',
+    );
+    assert.equal(
+      restarted.length,
+      7,
+      'a restarted read keeps every event the source still has',
     );
   }
 

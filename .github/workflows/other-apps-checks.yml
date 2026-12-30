@@ -1,0 +1,38 @@
+name: Other apps' checks
+# The check scripts for Helm, Runway, Pinch, A-List, 9 Lives, Going Once and the shared server code that no workflow
+# ran until Dec 28 (scripts/checks/runInCi.py found them): 2 of them had gone stale unseen. They need no phone and no
+# secrets: the rules checks start their own local emulators, and the rest only use made-up web addresses they never
+# open. Every PR and once a day, since most of them read code outside any one app's folder. About 5 minutes.
+# Left out: check:ci (runs the other workflows' checks), check:runway-keys (its emulator uses the real project's id),
+# check:waybi-places-rules (rtdb-rules.yml runs it) and check:waybi-retention-emulator (check-firestore-indexes.yml).
+on:
+  pull_request:
+  schedule:
+    - cron: '41 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: other-apps-checks-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  other-apps-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # firebase-tools 15 needs Java 21 or newer for its emulators.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # The server checks import the functions folder, which has its own packages (as typecheck.yml installs them).
+      - run: npm ci --prefix functions
+      - name: Run each check, then fail naming every one that failed
+        run: bash scripts/checks/otherAppsChecks.sh

@@ -27,5 +27,12 @@ jobs:
       # Scripts import from functions/src, which needs its own packages to typecheck.
       - run: npm ci --prefix functions
       - run: npm run typecheck
+      # Every server function, not only the ones a script imports: a miss stopped the phone checks and would stop the deploy.
+      - run: npm --prefix functions run build
+      # Also run before every build, where a miss would stop the deploy after the merge.
+      - run: npm run check:apps
+      # Leftover conflict markers from a merge (#2010 left them in .claude/rules/nine-lives.md on Dec 28).
+      - run: npm run check:merge-markers
+      - run: npm run check:fb-deploy-output
       - run: npm run check:journeys
       - run: npm run check:app-people

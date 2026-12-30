@@ -1,6 +1,7 @@
 // Puts the test person in a circle with one other person, both with a spot on the map, straight into the Firebase
 // emulators (as their `owner`, which the rules let write anything), or takes it all away again with MODE=clear.
-// Run by .maestro/ci/map-theme.yaml through Maestro's runScript, on the computer running the emulators. The sharing
+// MODE=nospot takes away only Robin Map's spot, for the pin check in map-pins.yaml.
+// Run by .maestro/ci/map-theme.yaml and map-pins.yaml through Maestro's runScript, on the computer running the emulators. The sharing
 // function isn't on the emulators in CI, so the access grants it would write are written here too.
 var HOST = typeof FIREBASE_HOST !== 'undefined' ? FIREBASE_HOST : '127.0.0.1';
 var NS = typeof RTDB_NS !== 'undefined' ? RTDB_NS : 'moondreams-dev-apps-default-rtdb';
@@ -29,6 +30,9 @@ var spot = function (lat, lon, ageMs) {
   return { lat: lat, lon: lon, accuracyM: 12, atMs: now - ageMs, updatedAt: now - ageMs };
 };
 var update = {};
+if (typeof MODE !== 'undefined' && MODE === 'nospot') {
+  update['waybi/live/' + FRIEND] = null;
+} else {
 update['waybi/circles/' + CIRCLE] = clear
   ? null
   : {
@@ -46,6 +50,7 @@ update['waybi/access/' + FRIEND + '/' + uid] = clear ? null : { spot: grant, pla
 update['waybi/access/' + uid + '/' + FRIEND] = clear ? null : { spot: grant, places: grant };
 update['waybi/live/' + FRIEND] = clear ? null : spot(44.9862, -93.2551, 4 * 60000);
 update['waybi/live/' + uid] = clear ? null : spot(44.9778, -93.265, 30000);
+}
 
 var write = http.request('http://' + HOST + ':9000/.json?ns=' + NS, {
   method: 'PATCH',

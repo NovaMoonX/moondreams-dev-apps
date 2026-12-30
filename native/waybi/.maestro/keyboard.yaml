@@ -16,8 +16,12 @@ appId: dev.moondreams.waybi
     direction: DOWN
 - tapOn:
     id: screen-field
-- inputText: Grandma's house
-- assertVisible: Grandma's house
+- runFlow:
+    file: ci/type.yaml
+    env:
+      FIELD: screen-field
+      TEXT: "Grandma's house"
+      NAME: screen
 # Tapped with the keyboard still open: it only lands if Save sits above the keys. It opens the sheet.
 - waitForAnimationToEnd:
     timeout: 5000
@@ -47,8 +51,12 @@ appId: dev.moondreams.waybi
 - takeScreenshot: kb-02-sheet
 - tapOn:
     id: sheet-field
-- inputText: Work
-- assertVisible: Work
+- runFlow:
+    file: ci/type.yaml
+    env:
+      FIELD: sheet-field
+      TEXT: "Work"
+      NAME: sheet
 - hideKeyboard
 # Dragged down from its title, the way a person closes it (the same slow drag as sheets.yaml). A quick swipe from the
 # title's middle didn't close it on the emulator (run on #1709).
@@ -56,21 +64,66 @@ appId: dev.moondreams.waybi
     start: 50%, 82%
     end: 50%, 99%
     duration: 400
+# The swipe sometimes left the sheet open on the CI emulator (#1817, Dec 24): swipe once more if it's still there,
+# and list that on the PR.
 - extendedWaitUntil:
     notVisible: A sheet
     timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible: A sheet
+    commands:
+      - takeScreenshot: second-tap-sheet-swipe
+      - swipe:
+          start: 50%, 82%
+          end: 50%, 99%
+          duration: 400
+- extendedWaitUntil:
+    notVisible: A sheet
+    timeout: 10000
 
 # A FormSheet: the last field and the Send button both stay above the keyboard.
+# Let the screen settle after the sheet closes before aiming at the button. A probe (#1862, Dec 24) found the screen's
+# own keyboard still up after the sheet closed and the screen moving as it went down, so a tap aimed at "Open the form
+# sheet" pressed Save instead. The keyboard does not come back by itself after a sheet closes: pictures 0 to 5 seconds
+# after the swipe showed no keyboard and no field in focus.
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: kb-03-before-form
 - scrollUntilVisible:
     element:
       id: open-form
     direction: UP
 - tapOn:
     id: open-form
+# The form sheet hadn't opened when the next step looked for its last field on the CI emulator (#1780, Dec 24), like
+# the first tap on Save above: tap once more if it isn't there after 8 seconds, and list that tap on the PR.
+- extendedWaitUntil:
+    visible:
+      id: form-last
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: form-last
+    commands:
+      - takeScreenshot: second-tap-open-form
+      - tapOn:
+          id: open-form
+- extendedWaitUntil:
+    visible:
+      id: form-last
+    timeout: 20000
 - tapOn:
     id: form-last
-- inputText: The last one
-- assertVisible: The last one
+- runFlow:
+    file: ci/type.yaml
+    env:
+      FIELD: form-last
+      TEXT: "The last one"
+      NAME: form
 # Tapped with the keyboard still open: Send must sit above the keys.
 - tapOn:
     id: form-submit

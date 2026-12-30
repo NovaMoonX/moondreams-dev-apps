@@ -41,21 +41,25 @@ export type Travel = 'walking' | 'running' | 'cycling' | 'vehicle';
 export type LiveRecord = {
   spot: DotSpot | null;
   moving: boolean | null;
+  /** Meters a second, as the phone measured it with the spot; null when it didn't. */
+  speedMps: number | null;
   pause: LivePause | null;
   updatedAt: number | null;
-  speedMps: number | null;
   travel: Travel | null;
 };
 
 const PAUSES: readonly LivePause[] = ['battery', 'saver', 'closed', 'locationOff'];
 const TRAVELS: readonly Travel[] = ['walking', 'running', 'cycling', 'vehicle'];
 
+/** A Live record's `paused` value, or null when it has none (or one this version doesn't know). */
+export const readPause = (value: unknown): LivePause | null => PAUSES.find((reason) => reason === value) ?? null;
+
 /** A `waybi/stream/{uid}` value, or null when it is missing or holds neither a spot nor a pause. */
 export function readLiveRecord(value: unknown): LiveRecord | null {
   if (typeof value !== 'object' || value === null) return null;
   const { lat, lon, accuracyM, atMs, updatedAt, moving, paused, speedMps, travel } = value as Record<string, unknown>;
   const hasSpot = typeof lat === 'number' && typeof lon === 'number' && typeof atMs === 'number';
-  const pause = PAUSES.find((reason) => reason === paused) ?? null;
+  const pause = readPause(paused);
   if (!hasSpot && pause === null) return null;
   return {
     spot: hasSpot
@@ -68,9 +72,9 @@ export function readLiveRecord(value: unknown): LiveRecord | null {
         }
       : null,
     moving: typeof moving === 'boolean' ? moving : null,
+    speedMps: hasSpot && typeof speedMps === 'number' && Number.isFinite(speedMps) && speedMps >= 0 ? speedMps : null,
     pause,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
-    speedMps: typeof speedMps === 'number' && speedMps >= 0 ? speedMps : null,
     travel: TRAVELS.find((mode) => mode === travel) ?? null,
   };
 }
@@ -86,6 +90,7 @@ export function liveIsCurrent(live: LiveRecord | null, latest: DotSpot | null): 
 }
 
 /**
+ * - `current`: the Live record is still the one being written, so its `moving` and slow-down set the pace.
  * - `spot`: the newer of the Live record's spot and the latest spot, so a Live record that stopped coming never hides
  *   a newer spot from On the map's record.
  * - `isLive`: show **Live** now (the Live record's own spot, under its window, with no pause).
@@ -94,9 +99,13 @@ export function liveIsCurrent(live: LiveRecord | null, latest: DotSpot | null): 
  */
 export type LiveDot = {
   spot: DotSpot | null;
+  /** The Live record is the one the phone is writing now (not older than the latest spot), so its pace counts. */
+  current: boolean;
   isLive: boolean;
   liveUntilMs: number | null;
   moving: boolean | null;
+  /** The Live record's speed, only while it is the current record. */
+  speedMps: number | null;
   pause: LivePause | null;
   slowed: boolean;
 };
@@ -118,16 +127,33 @@ export function readLiveDot(
   const isLive = liveUntilMs !== null && nowMs < liveUntilMs;
   return {
     spot,
+    current: isCurrent,
     isLive,
     liveUntilMs: isLive ? liveUntilMs : null,
     moving,
+    speedMps: usesLive ? live.speedMps : null,
     pause,
     slowed: pause === 'battery' || pause === 'saver',
   };
 }
 
-/** How long a dot takes to glide to its next spot. */
+/** How long a dot takes to glide to its next spot when the time between spots isn't known (a first glide). */
 export const GLIDE_MS = 800;
+/** The longest a glide lasts: Live sends at least every 2 seconds while moving, so a longer gap is a late update. */
+export const GLIDE_MAX_MS = 2_000;
+/** The shortest glide, so two spots that arrive close together still read as a move. */
+export const GLIDE_MIN_MS = 300;
+
+/**
+ * How long the dot glides to a spot it really received, from the time between that spot and the one before (their own
+ * `atMs`): it fills the gap, so a dot sent every second moves on without stopping between spots, instead of gliding for
+ * 0.8 s and standing still (Dec 28). It only ever glides toward a spot that came in, never ahead of it: when an update
+ * is late, the dot stops where it last was. The guess ahead of #1785 isn't part of this.
+ */
+export function glideMsFor(gapMs: number | null): number {
+  if (gapMs === null || !Number.isFinite(gapMs) || gapMs <= 0) return GLIDE_MS;
+  return Math.min(Math.max(gapMs, GLIDE_MIN_MS), GLIDE_MAX_MS);
+}
 /**
  * How often a gliding dot is drawn again. iPhone moves the pin as a real view, so it can follow every frame; Android
  * draws pins into the map's own data (a symbol per pin), which the map lays out again on a worker each time a pin moves,
@@ -145,10 +171,11 @@ export function glideFrame(
   elapsedMs: number,
   drawnAtMs: number | null,
   frameMs: number,
+  durationMs: number = GLIDE_MS,
 ): { draw: boolean; t: number; done: boolean } {
-  const done = elapsedMs >= GLIDE_MS;
+  const done = elapsedMs >= durationMs;
   const due = drawnAtMs === null || elapsedMs - drawnAtMs >= frameMs - FRAME_SLACK_MS;
-  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / GLIDE_MS, 1), done };
+  return { draw: done || due, t: Math.min(Math.max(elapsedMs, 0) / durationMs, 1), done };
 }
 
 /** Where a gliding dot is drawn a share `t` (0 to 1) of the way from `from` to `to`, easing out at the end. */
@@ -176,24 +203,49 @@ export function liveDetail(dot: LiveDot, pausedLine: (pause: LivePause) => strin
 }
 
 /**
- * What a pin's picture depends on beyond its size. Android takes a pin's picture again only when its size changes, and
- * Live (60pt), recent (50pt) and an old spot (44pt) differ in size, so those changes redraw in place; the dashed amber
- * and gray rings are the same size, and so are a pin with and without the slowed badge, the travel sign or a new
- * initial, so each of those makes the pin again (src/map/LiveDotPin.tsx).
+ * A photo's part in its pin's look. "ready" only once the photo has loaded and the map has been ready for pins a moment:
+ * a pin made before then (your own, at open, since your spot is known before the map's style has loaded) was pictured
+ * with its initial and never again, while the list showed the photo (#2019's pictures, Dec 28). Going from "loading" to
+ * "ready" makes the pin again, as a change of freshness does for everyone else's.
+ */
+export function pinPhotoLook(hasPhoto: boolean, loaded: boolean, mapReady: boolean): 'none' | 'loading' | 'ready' {
+  if (!hasPhoto) return 'none';
+  return loaded && mapReady ? 'ready' : 'loading';
+}
+
+/**
+ * Whether a pin is made again when a photo inside it reports loaded: only the first time for that look, so the made-again
+ * pin, whose photo reports loaded too, doesn't start a loop (src/map/pinRefresh.tsx `usePinRemake`).
+ */
+export function remakeAfterLoad(remadeAlready: boolean): { remake: boolean; remade: true } {
+  return { remake: !remadeAlready, remade: true };
+}
+
+/**
+ * What a pin's picture depends on. Android draws each pin into the map as a picture, and a change of look that only
+ * changed its size used to be redrawn in place; going from Live (60pt) to an old spot (44pt) could leave the half-drawn
+ * picture, a plain green dot with no letter, fade or clock (Dec 24, last-seen pictures), so an old spot looked like the
+ * strongest pin on the map. Every change of freshness, badge, initial or photo now makes the pin again (src/map/LiveDotPin.tsx).
  */
 export function pinLook({
   freshness,
   slowed,
+  saving = false,
   name,
+  photo = 'none',
   travel = null,
 }: {
   freshness: Freshness;
   slowed: boolean;
+  /** Their power saving is on, which has its own mark. */
+  saving?: boolean;
   name: string | null;
+  /** A photo turning ready makes the pin again, with the photo in it (src/map/photoReady.tsx). */
+  photo?: 'none' | 'loading' | 'ready';
+  /** How they're getting around, a sign on the pin (`travelSign` below). */
   travel?: Travel | null;
 }) {
-  const ring = freshness === 'gettingOld' || freshness === 'lastKnown' ? freshness : 'sized';
-  return `${ring}:${slowed ? 'slowed' : ''}:${name ?? ''}:${travel ?? ''}`;
+  return `${freshness}:${saving ? 'saving' : slowed ? 'slowed' : ''}:${name ?? ''}:${photo}:${travel ?? ''}`;
 }
 
 // The small sign on a person's pin for how they're getting around: walking, running, cycling or in a vehicle (owner,

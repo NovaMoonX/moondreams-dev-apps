@@ -1,5 +1,5 @@
 # Circles (#1597), run inside smoke.yaml once signed in: make a circle, see its invite code, open it again from
-# Your circles, invite from there, and leave it. Getting a code needs the Functions emulator (the invite callables);
+# Sharing, invite from there, and leave it. Getting a code needs the Functions emulator (the invite callables);
 # making and leaving a circle need only the database.
 appId: dev.moondreams.waybi
 ---
@@ -10,16 +10,23 @@ appId: dev.moondreams.waybi
     commands:
       - takeScreenshot: circles-01-start-or-join
       - tapOn: Maybe later
+# Your circles is on the Sharing tab (the more part starts this flow from the map; its first run, Dec 28, found no
+# Your circles there).
+- runFlow:
+    file: ../screens/lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 - extendedWaitUntil:
-    visible: Your circles
+    visible: Start a circle or join one
     timeout: 10000
-- tapOn: Your circles
+- tapOn: Start a circle or join one
 - extendedWaitUntil:
-    visible: "Start a circle.*"
+    visible: "Start a circle. Name it.*"
     timeout: 10000
 
 # Leaving with a name picked asks first, and Discard leaves (the guard once caught its own leave, #1656).
-- tapOn: "Start a circle.*"
+- tapOn: "Start a circle. Name it.*"
 - extendedWaitUntil:
     visible: Name your circle
     timeout: 5000
@@ -30,13 +37,13 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - tapOn: Discard
 - extendedWaitUntil:
-    visible: "Start a circle.*"
+    visible: "Start a circle. Name it.*"
     timeout: 5000
 - assertNotVisible: Name your circle
 - takeScreenshot: circles-02a-discarded
 
 # Make one, picking a suggested name; Make circle leaves for the ready step (it once spun forever, #1656).
-- tapOn: "Start a circle.*"
+- tapOn: "Start a circle. Name it.*"
 - extendedWaitUntil:
     visible: Name your circle
     timeout: 5000
@@ -59,14 +66,27 @@ appId: dev.moondreams.waybi
       visible: Add your phone number
     commands:
       - tapOn: Not now
-- extendedWaitUntil:
-    visible: Your circles
-    timeout: 10000
+# A first circle also asks for a photo for your pin, and then the phone number (the more part's runs, Dec 28).
+- runFlow:
+    when:
+      visible: Add your photo
+    commands:
+      - tapOn: Not now
+- runFlow:
+    when:
+      visible: Add your phone number
+    commands:
+      - tapOn: Not now
+# Go to the map lands on the map; Your circles is on the Sharing tab.
+- runFlow:
+    file: ../screens/lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
 
-# Open it from Your circles and invite from there: the same code.
-- tapOn: Your circles
+# Open it from Sharing and invite from there: the same code.
 - extendedWaitUntil:
-    visible: "Family.*"
+    visible: "Family.*Just you.*"
     timeout: 10000
 - tapOn: "Family.*Just you.*"
 - extendedWaitUntil:
@@ -93,4 +113,3 @@ appId: dev.moondreams.waybi
     visible: "You're not in a circle yet.*"
     timeout: 10000
 - takeScreenshot: circles-06-left
-- back

@@ -12,7 +12,9 @@ steps below once, before a build that asks Apple for push permission.
 3. Under **Capabilities**, tick **Push Notifications**. Leave its certificates alone, since Firebase uses the APNs key instead. Click **Save**, then **Confirm**.
 4. Open the [Firebase console](https://console.firebase.google.com/project/moondreams-dev-apps/settings/cloudmessaging), go to **Project settings**, then **Cloud Messaging**.
 5. Under **Apple app configuration**, find the Waybi iOS app (`dev.moondreams.waybi`). Check that an **APNs authentication key** is listed (the one uploaded for phone sign-in on Dec 21). If none is, click **Upload** and use the same key file and Key ID as for phone sign-in, with the team ID.
-6. Tell Claude it's done. The next PR adds the `aps-environment` entitlement and refreshes the provisioning profile on the next iOS build. Until then the iPhone app saves no token and gets no push messages, and nothing else changes.
+6. Tell Claude it's done.
+
+Done Dec 22, 1:09 PM ET (the APNs key was already listed). The app's config sets the `aps-environment` entitlement, so the next iOS build (EAS refreshes the provisioning profile) asks Apple for push. iPhones on an older build save no token and get no push messages until they install it; nothing else changes for them.
 
 ## How it works
 
@@ -30,4 +32,5 @@ steps below once, before a build that asks Apple for push permission.
 - The white status-bar icon and a Waybi channel on Android, checked on a build. The messaging plugin's icon option needs a drawable that only `expo-notifications` makes.
 - A **Push messages** debug row on **Your account** that reads `waybi:push-status`.
 - Delete account (#1660) removes `waybi/devices/{uid}`, and the server removes the matching `waybi/meta/deviceOwners` entries.
+- An iPhone check on the first build with the entitlement: a token saved under `waybi/devices`, and a test push shown.
 - The iPhone entitlement, after the owner's step above.

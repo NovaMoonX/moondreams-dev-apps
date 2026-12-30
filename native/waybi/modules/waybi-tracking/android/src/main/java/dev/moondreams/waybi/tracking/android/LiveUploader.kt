@@ -2,7 +2,6 @@ package dev.moondreams.waybi.tracking.android
 
 import android.content.Context
 import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import dev.moondreams.waybi.tracking.Point
 import dev.moondreams.waybi.tracking.Travel
@@ -41,6 +40,12 @@ object LiveUploader {
             TrackingController.counters.add("live.signedOut")
             return
         }
+        if (TrackingController.debuggable()) android.util.Log.i("WaybiTracking", "trace live send asked at=${point.atMs} moving=$moving inFlight=$inFlight held=${TrackingController.uploadsHeld()}")
+        if (TrackingController.uploadsHeld()) {
+            // A change that shows a circle less waits to reach the server first; the next point goes once it has.
+            TrackingController.counters.add("live.held")
+            return
+        }
         if (inFlight) {
             waiting = update to uid
             TrackingController.counters.add("live.coalesced")
@@ -56,8 +61,7 @@ object LiveUploader {
         waiting = null
         if (uid == null) return
         try {
-            FirebaseSetup.ensure(context)
-            FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").removeValue()
+            FirebaseSetup.database(context).reference.child("waybi/stream/$uid").removeValue()
                 .addOnFailureListener { TrackingController.counters.add("live.clearFailed") }
         } catch (e: Exception) {
             TrackingController.counters.add("live.clearFailed")
@@ -67,7 +71,6 @@ object LiveUploader {
     private fun write(context: Context, update: Update, uid: String) {
         val point = update.point
         try {
-            FirebaseSetup.ensure(context)
             val record = buildMap<String, Any> {
                 put("lat", point.lat)
                 put("lon", point.lon)
@@ -79,7 +82,8 @@ object LiveUploader {
                 pausedReason(context)?.let { put("paused", it) }
                 put("updatedAt", ServerValue.TIMESTAMP)
             }
-            FirebaseDatabase.getInstance().reference.child("waybi/stream/$uid").setValue(record) { error, _ ->
+            FirebaseSetup.database(context).reference.child("waybi/stream/$uid").setValue(record) { error, _ ->
+                if (TrackingController.debuggable()) android.util.Log.i("WaybiTracking", "trace live write done at=${point.atMs} error=${error?.code}")
                 TrackingController.counters.add(
                     when (error?.code) {
                         null -> "live.sent"

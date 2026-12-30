@@ -69,3 +69,11 @@
 .waybi-dusk {
   background: var(--waybi-art-icon);
 }
+
+.waybi-code {
+  color: var(--waybi-art-primary);
+}
+
+.waybi-divider {
+  border-color: var(--waybi-art-line);
+}

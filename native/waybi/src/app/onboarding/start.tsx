@@ -5,12 +5,13 @@ import {
   Screen,
   useActionModal,
 } from '@moondreams/native-ui';
+import { hasBlockedWord, NOT_ALLOWED_NAME } from '@shared/waybi/words';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, GroupHeading, LevelOptions } from '@/circles/parts';
+import { PageHeader, GroupHeading, LevelOptions } from '@/circles/parts';
 import {
   CIRCLE_NAME_LIMIT,
   CIRCLE_NAME_SUGGESTIONS,
@@ -26,6 +27,7 @@ import {
 import { MAX_CIRCLES_PER_PERSON, type SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
+import { useWatchOnly } from '@/permissions/watchOnly';
 
 // The canvas's OnbStartCircle: name the circle (or pick a suggestion) and choose what it sees, then make it. Leaving
 // with a name typed asks first, since the name would be lost. Offline, making is refused before anything is sent; a
@@ -36,10 +38,13 @@ export default function StartCircle() {
   const { confirm } = useActionModal();
   const showError = useShowError();
   const [name, setName] = useState('');
-  const [level, setLevel] = useState<SharingLevel>('live');
+  // Someone who only watches starts at Hidden; they can still pick another.
+  const watching = useWatchOnly(user?.uid ?? null);
+  const [level, setLevel] = useState<SharingLevel>(watching ? 'nothing' : 'live');
   const [busy, setBusy] = useState(false);
   const inFlight = useRef<CircleInTheMaking | null>(null);
   const trimmed = name.trim();
+  const isUnkind = hasBlockedWord(trimmed);
 
   // Once the circle is made, or the person says Discard, the guard is off before the screen leaves (useLeaveGuard).
   const leave = useLeaveGuard(trimmed.length > 0, (proceed) => {
@@ -58,7 +63,7 @@ export default function StartCircle() {
           .then(() => leaveCircle(user.uid, pending.cid))
           .catch((error: unknown) =>
             showError(
-              `Couldn't remove ${trimmed}. Leave it from "Your circles".`,
+              `Couldn't remove ${trimmed}. Leave it from "Sharing".`,
               error,
             ),
           );
@@ -67,7 +72,7 @@ export default function StartCircle() {
   });
 
   const make = async () => {
-    if (!user || trimmed.length === 0 || busy) return;
+    if (!user || trimmed.length === 0 || isUnkind || busy) return;
     if ((cids?.length ?? 0) >= MAX_CIRCLES_PER_PERSON) {
       showError(
         `You're in ${MAX_CIRCLES_PER_PERSON} circles, the most there can be. Leave one to start another.`,
@@ -104,26 +109,20 @@ export default function StartCircle() {
 
   return (
     <Screen
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <Button
           size='full'
           loading={busy}
-          disabled={trimmed.length === 0}
+          disabled={trimmed.length === 0 || isUnkind}
           onPress={make}
         >
           Make circle
         </Button>
       }
     >
-      <BackButton />
       <View className='gap-1.5'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          Name your circle
-        </Text>
+        <PageHeader title='Name your circle' />
         <Text className='text-muted-foreground font-sans text-base leading-6'>
           Pick a name everyone in it will know.
         </Text>
@@ -137,6 +136,7 @@ export default function StartCircle() {
         autoCapitalize='words'
         returnKeyType='done'
         testID='circle-name'
+        errorMessage={isUnkind ? NOT_ALLOWED_NAME : undefined}
       />
       <View className='flex-row flex-wrap gap-2'>
         {CIRCLE_NAME_SUGGESTIONS.map((suggestion) => {

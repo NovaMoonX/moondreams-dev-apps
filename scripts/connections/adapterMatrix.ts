@@ -2337,7 +2337,13 @@ assert.equal(
   'Born about Jun 1, 2023 · Tabby',
 );
 
-const careVisits = await runNineLives(OWNER, 'vetVisits');
+// 9 Lives keeps an upcoming visit for 30 days after its day by the real clock (Date.now in syncVisits), while these
+// visits are dated around NOW: read them with the clock at NOW, or the check fails once NOW is a month past (Dec 28).
+const realNow = Date.now;
+Date.now = () => NOW;
+const careVisits = await runNineLives(OWNER, 'vetVisits').finally(() => {
+  Date.now = realNow;
+});
 assert.deepEqual(refs(careVisits).sort(), [
   'households/home/visits/custom',
   'households/home/visits/done',

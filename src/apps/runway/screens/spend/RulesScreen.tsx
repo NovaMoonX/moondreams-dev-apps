@@ -37,13 +37,18 @@ import AddRuleSheet, {
 import BankBadge from '@apps/runway/components/BankBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
 import PurchaseMark from '@apps/runway/components/PurchaseMark';
-import { RULE_WORDS, RUNWAY_SEARCH_THRESHOLD } from '@apps/runway/constants';
+import {
+  NEEDS_HOME_WORDS,
+  RULE_WORDS,
+  RUNWAY_SEARCH_THRESHOLD,
+} from '@apps/runway/constants';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import { RULE_VARIES, toMerchantKey } from '@apps/runway/engine/rules';
 import { isTrackingLevel } from '@apps/runway/engine/level';
 import RuleSheet from '@apps/runway/forms/RuleSheet';
 import { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 import RuleRemovalSummary from '@apps/runway/components/RuleRemovalSummary';
+import { useEnvelopesByUse } from '@apps/runway/hooks/useEnvelopesByUse';
 import { getRunwayEncryption } from '@apps/runway/queries/runwayKeyQueries';
 import {
   deleteRules,
@@ -54,7 +59,6 @@ import {
 } from '@apps/runway/store/actions/ruleActions';
 import {
   selectAllCards,
-  selectEnvelopes,
   selectIsRulesLoaded,
   selectItemLooks,
   selectRules,
@@ -89,9 +93,7 @@ function EnvelopePickSheet({
   onPick: (envelopeId: string) => void;
   onClose: () => void;
 }) {
-  const envelopes = useAppSelector((state) =>
-    selectEnvelopes(state, todayAsUtcDate()),
-  );
+  const { envelopes, isByUse } = useEnvelopesByUse(todayAsUtcDate());
   const looks = useAppSelector(selectItemLooks);
   const [query, setQuery] = useState('');
   const shown = envelopes.filter(({ item }) =>
@@ -127,22 +129,29 @@ function EnvelopePickSheet({
             {RULE_WORDS.bulkNoMatch}
           </p>
         ) : (
-          <ul className='border-border divide-border bg-card max-h-[max(9rem,calc(92dvh-29rem))] divide-y overflow-y-auto rounded-2xl border'>
-            {shown.map(({ item }) => {
-              const name = looks.get(item.id)?.name ?? item.id;
-              return (
-                <ItemRow
-                  key={item.id}
-                  name={name}
-                  emoji={looks.get(item.id)?.emoji ?? null}
-                  isPrivate={false}
-                  ariaLabel={name}
-                  isAction
-                  onOpen={() => onPick(item.id)}
-                />
-              );
-            })}
-          </ul>
+          <div className='space-y-1.5'>
+            {isByUse && (
+              <p className='text-muted-foreground text-xs'>
+                {NEEDS_HOME_WORDS.mostPickedFirst}
+              </p>
+            )}
+            <ul className='border-border divide-border bg-card max-h-[max(9rem,calc(92dvh-29rem))] divide-y overflow-y-auto rounded-2xl border'>
+              {shown.map(({ item }) => {
+                const name = looks.get(item.id)?.name ?? item.id;
+                return (
+                  <ItemRow
+                    key={item.id}
+                    name={name}
+                    emoji={looks.get(item.id)?.emoji ?? null}
+                    isPrivate={false}
+                    ariaLabel={name}
+                    isAction
+                    onOpen={() => onPick(item.id)}
+                  />
+                );
+              })}
+            </ul>
+          </div>
         )}
       </div>
     </FormSheet>
@@ -340,15 +349,6 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     if (isUndone) selection.exit();
   };
 
-  const begin = (ids: readonly string[]) => {
-    if (selection.isActive) {
-      selection.toggle(ids);
-      return;
-    }
-    selection.start();
-    selection.toggle(ids);
-  };
-
   const brands = purchases.reduce((byKey, purchase) => {
     const key = toMerchantKey(purchase.merchant);
     const logo = purchase.merchantLogo ?? null;
@@ -394,6 +394,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     return (
       <ItemRow
         key={rule.id}
+        itemId={rule.id}
         name={subject}
         nameLines={3}
         leading={getRuleMark(rule)}
@@ -410,7 +411,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
             : undefined
         }
         onOpen={selection.isActive ? undefined : () => setOpenId(rule.id)}
-        onLongPress={() => begin([rule.id])}
+        onLongPress={() => selection.begin([rule.id])}
       />
     );
   };
@@ -732,7 +733,9 @@ function RulesScreen({ onClose }: RulesScreenProps) {
                     onToggle={() =>
                       selection.toggle(group.rows.map((rule) => rule.id))
                     }
-                    onHold={() => begin(group.rows.map((rule) => rule.id))}
+                    onHold={() =>
+                      selection.begin(group.rows.map((rule) => rule.id))
+                    }
                   />
                   <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                     {group.rows.map((rule) =>

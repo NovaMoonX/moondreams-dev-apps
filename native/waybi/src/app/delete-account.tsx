@@ -17,8 +17,14 @@ import {
   usePendingDeletion,
 } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
+import { clearWaitingChoices } from '@/data/pendingChoices';
 import { deletionDay, requestAccountDeletion } from '@/data/accountDeletion';
 import { useShowError } from '@/debug/DebugDetails';
+import { PlacesChoiceOptions, type PlacesChoice } from '@/places/LeaveChoice';
+import { listNames } from '@/places/placeModel';
+import { usePlaces } from '@/places/usePlaces';
+import { clearReports } from '@/reports/outbox';
+import { useHasAgreed } from '@/rules/rulesOk';
 
 /** Two hours short of 14 days, as the server dates it, so the day shown before asking is the day it gives. */
 const DELETION_DELAY_MS = 14 * 24 * 60 * 60 * 1000 - 2 * 60 * 60 * 1000;
@@ -27,21 +33,32 @@ const DELETION_DELAY_MS = 14 * 24 * 60 * 60 * 1000 - 2 * 60 * 60 * 1000;
 const WHAT_GOES = [
   'Your name and every way you sign in, your phone number too',
   'Your spot on the map and your day history',
-  'Your places',
+  'Your places, apart from any you choose below to keep in your circles',
   'You, from every circle. A circle where nobody else is left goes too.',
   'Every share you made, and every share made to you',
+  'Reports you made, with their pictures',
 ];
 
 // Deleting an account (Google Play asks for it in the app): what goes and when, then a red confirm. The request is the
 // server's (dated 14 days out); from then on nobody sees the person and their phone stops saving where they go, and
-// Your account shows the day with **Cancel deletion**.
+// Your account shows the day with **Cancel deletion**. The rules screen opens this too.
 export default function DeleteAccount() {
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
   const { pending, loaded } = usePendingDeletion(user?.uid ?? null);
+  // Someone still at the rules (src/app/rules.tsx) can't open Your account, but this screen has Cancel deletion too.
+  const hasAgreed = useHasAgreed(user?.uid ?? null);
+  const whereToCancel = hasAgreed ? 'Your account' : 'this screen';
+  // The rules under this screen can go while it is open (agreed to on another phone), leaving nothing to go back to.
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const [asking, setAsking] = useState(false);
+  // Places they added to a circle: the others have them too, so deleting asks what happens to them, as leaving does.
+  const placesView = usePlaces(user?.uid ?? '');
+  const shared = placesView.own.filter((place) => place.circleIds.length > 0);
+  const [placesChoice, setPlacesChoice] = useState<PlacesChoice | null>(null);
+  const needsChoice = shared.length > 0 && placesChoice === null;
 
   const ask = async () => {
     const day = deletionDay(Date.now() + DELETION_DELAY_MS);
@@ -49,8 +66,13 @@ export default function DeleteAccount() {
       title: 'Delete your account?',
       message: (
         <Text className='text-popover-foreground font-sans text-base'>
-          {`Waybi deletes your account on ${day}, with your circles, places and day history. Until then you can cancel from `}
-          <Text className='font-sans-bold'>Your account</Text>.
+          {placesChoice === 'leave'
+            ? `Waybi deletes your account on ${day}, with your day history and the places only you have. The places you added to your circles stay there. Until then you can cancel from `
+            : `Waybi deletes your account on ${day}, with your circles, places and day history. Until then you can cancel from `}
+          <Text className={hasAgreed ? 'font-sans-bold' : ''}>
+            {whereToCancel}
+          </Text>
+          .
         </Text>
       ),
       confirmText: 'Delete my account',
@@ -60,7 +82,12 @@ export default function DeleteAccount() {
     if (!confirmed) return;
     setAsking(true);
     try {
-      const { deleteAt } = await requestAccountDeletion();
+      const { deleteAt } = await requestAccountDeletion(placesChoice ?? 'take');
+      // Nothing still waiting from this account goes up after it asked to be deleted.
+      if (user) {
+        await clearWaitingChoices(user.uid).catch(() => undefined);
+        await clearReports(user.uid).catch(() => undefined);
+      }
       if (isTrackingAvailable)
         await stopTracking().catch((error: unknown) =>
           showError(
@@ -73,7 +100,7 @@ export default function DeleteAccount() {
         description: 'You can cancel until then.',
         type: 'success',
       });
-      router.back();
+      leave();
     } catch (error) {
       showError(
         "Couldn't ask for your account to be deleted. Check your connection and try again.",
@@ -93,13 +120,14 @@ export default function DeleteAccount() {
             <Button
               size='full'
               variant='destructive'
-              loading={asking || !loaded}
+              loading={asking || !loaded || !placesView.loaded}
+              disabled={needsChoice}
               onPress={ask}
             >
               Delete my account
             </Button>
           )}
-          <Button size='full' variant='tertiary' onPress={() => router.back()}>
+          <Button size='full' variant='tertiary' onPress={leave}>
             {pending ? 'Done' : 'Keep my account'}
           </Button>
         </View>
@@ -134,6 +162,26 @@ export default function DeleteAccount() {
         ))}
       </View>
 
+      {pending || shared.length === 0 ? null : (
+        <View className='gap-2'>
+          <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+            YOUR PLACES IN YOUR CIRCLES
+          </Text>
+          <Text className='text-foreground font-sans text-base'>
+            {shared.length === 1
+              ? `You added ${listNames(shared.map((place) => place.name))} to your circles. What happens to it?`
+              : `You added ${listNames(shared.map((place) => place.name))} to your circles. What happens to them?`}
+          </Text>
+          <PlacesChoiceOptions
+            circle='your circles'
+            count={shared.length}
+            value={placesChoice}
+            onChange={setPlacesChoice}
+            deleting
+          />
+        </View>
+      )}
+
       <View className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
           WHILE YOU WAIT
@@ -141,8 +189,9 @@ export default function DeleteAccount() {
         <Text className='text-foreground font-sans text-base'>
           From the moment you ask, nobody sees you on the map, and your phone
           stops saving where you go. To keep your account, tap{' '}
-          <Text className='font-sans-bold'>Cancel deletion</Text> on{' '}
-          <Text className='font-sans-bold'>Your account</Text> before the day.
+          {hasAgreed ? 'your picture at the top right, then ' : null}
+          <Text className='font-sans-bold'>Cancel deletion</Text>
+          {hasAgreed ? '' : ' on this screen'}, before the day.
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           If you use other Moondreams Dev apps with this sign-in, you can still

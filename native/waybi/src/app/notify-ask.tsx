@@ -1,17 +1,20 @@
-import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { useShowError } from '@/debug/DebugDetails';
 import { askForNotifications, skipAsk } from '@/lib/permissions';
 import { Pip } from '@/art/WaybiArt';
 import { AskScreen } from '@/permissions/AskScreen';
+import { markOpened } from '@/permissions/shownThisRun';
 
 // The notifications ask, as the canvas's OnbNotify board draws it, after the location ask so people know what
 // alerts are for. Notifications are encouraged, not required: either answer goes on to `next`.
 
 export default function NotifyAsk() {
   const { next } = useLocalSearchParams<{ next?: string }>();
+  // This screen has really opened: only now does Home stop asking for it (src/permissions/shownThisRun.ts).
+  useFocusEffect(useCallback(() => markOpened('/notify-ask'), []));
   const showError = useShowError();
   const [asking, setAsking] = useState(false);
   const goOn = () => {

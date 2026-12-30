@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.3',
+    version: '0.1.8',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -55,25 +55,48 @@ module.exports = {
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
         // Background tracking (modules/waybi-tracking): location all the time, and motion to tell still from moving.
-        UIBackgroundModes: ['location'],
+        // Remote notifications: Firebase checks an iPhone with a silent push before texting a sign-in code.
+        UIBackgroundModes: ['location', 'remote-notification'],
         NSLocationWhenInUseUsageDescription: 'Waybi shares where you are with the people you pick.',
         NSLocationAlwaysAndWhenInUseUsageDescription:
           'Waybi keeps sharing where you are with the people you pick when the app is closed, checking only as often as it needs to.',
         NSMotionUsageDescription: 'Waybi uses motion to tell when you are still, so it checks your location less and saves battery.',
       },
       usesAppleSignIn: true,
+      // Invite links open the app once the site serves /.well-known/apple-app-site-association for this app id.
+      associatedDomains: ['applinks:apps.moondreams.dev'],
       // App Check's App Attest needs this entitlement (and App Attest on the app id in Apple's developer portal),
-      // or release iPhones get no token once enforcement is on.
-      entitlements: { 'com.apple.developer.devicecheck.appattest-environment': 'production' },
+      // or release iPhones get no token once enforcement is on. Push lets phone sign-in skip its reCAPTCHA page.
+      entitlements: {
+        'com.apple.developer.devicecheck.appattest-environment': 'production',
+        'aps-environment': 'production',
+      },
     },
     android: {
       package: APP_ID,
+      // Android's own backup would copy what Waybi keeps only on the phone (place idea stops, Hidden and break times,
+      // a report waiting to send) to the person's Google account. Waybi says those never leave the phone, so it's off.
+      allowBackup: false,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         monochromeImage: './assets/adaptive-monochrome.png',
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
+      // Expo's starting template adds "display over other apps", which Waybi never uses, so every build leaves it out
+      // and Android's app info and Play's reviewers don't list it (docs/waybi/permissions.md). One list for every build,
+      // development ones included, keeps the fingerprint the same everywhere (fingerprint.config.js).
+      blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
+      // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
+      // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [{ scheme: 'https', host: 'apps.moondreams.dev', pathPrefix: '/waybi/join/' }],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     plugins: [
       'expo-router',
@@ -91,20 +114,20 @@ module.exports = {
       'expo-font',
       '@react-native-firebase/auth',
       '@react-native-firebase/app-check',
-      // No notification icon yet: the plugin's icon option points at a drawable only expo-notifications makes, so the
-      // white status-bar icon comes with the first alert, with a build to check it (#1606).
+      // The plugin's icon option points at a drawable only expo-notifications makes, so pushes use Pip's outline from the
+      // tracking module instead (its AndroidManifest.xml sets default_notification_icon, #1856).
       '@react-native-firebase/messaging',
       'expo-apple-authentication',
       ...(iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme }]] : []),
       '@react-native-firebase/app',
       // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
       '@maplibre/maplibre-react-native',
-      // Your photo (Your account and the step after your first circle): picked from the photo library only, never the
+      // Your photo and a circle's picture: picked from the photo library only, never the
       // camera, so Android uses its own photo picker and asks for no permission.
       [
         'expo-image-picker',
         {
-          photosPermission: 'Waybi uses the photo you pick so the people in your circles know your pin is you.',
+          photosPermission: "Waybi uses the photo you pick for your pin or a circle's picture. Only the people in your circles see it.",
           cameraPermission: false,
           microphonePermission: false,
         },

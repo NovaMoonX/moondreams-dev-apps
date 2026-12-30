@@ -12,10 +12,25 @@ data class TrackingConfig(
     val maxSampleAgeMs: Long = 120_000,
     /** A sample less accurate than this is ignored. */
     val maxAccuracyM: Double = 100.0,
+    /**
+     * The first fix after a start or a long gap is kept even this rough (a network fix in a building, or with power
+     * saving on), so the map shows roughly where the phone is now rather than a spot hours old. It is kept with its
+     * accuracy, so the app can show it as rough, and the next fix within [maxAccuracyM] replaces it.
+     */
+    val roughAccuracyM: Double = 2_000.0,
+    /** When the app opens, or tracking picks up again, after [staleAfterMs] with no fix: high accuracy this long. */
+    val freshAfterGapMs: Long = 60_000,
+    /** The longest wait between those windows while no good fix comes (they double from [staleAfterMs]: 20, 40, 80 min...). */
+    val maxGapWindowWaitMs: Long = 4 * 3_600_000L,
     /** A jump implying a faster speed than this, beyond both samples' accuracy, is ignored. */
     val maxPlausibleSpeedMps: Double = 70.0,
     /** The jump check only compares against a fix this recent. */
     val jumpCheckWindowMs: Long = 600_000,
+    /**
+     * A fix kept earlier that is dated more than this after the current time means the phone's clock went back (#1841).
+     * Fixes are dated from their age on the time-since-boot clock, so no fix, however late, is ever dated after now.
+     */
+    val clockBackSlackMs: Long = 60_000,
     /** How far from the anchor a sample must be to count as leaving it (grows with poor accuracy). */
     val leaveRadiusM: Double = 100.0,
     val maxLeaveRadiusM: Double = 300.0,
@@ -61,13 +76,21 @@ data class TrackingConfig(
     val demandCooldownMs: Long = 600_000,
     val demandPersistGapMs: Long = 15_000,
     val demandPersistDistanceM: Double = 5.0,
-    /** Live (owner, Dec 21): measure every second while moving at any speed and send every 2 seconds, or sooner after 10 m. */
+    /**
+     * Live (owner, Dec 21; every second since Dec 23): measure every second while moving at any speed and send each fix.
+     * 900 ms, not 1,000, so a fix that lands a little early is still sent rather than skipped until the next one.
+     */
     val liveSampleIntervalMs: Long = 1_000,
-    val liveMovingSendMs: Long = 2_000,
+    val liveMovingSendMs: Long = 900,
     val liveSendDistanceM: Double = 10.0,
     /** Live while still: no GPS, a low-power fix and a "still here" send every minute. */
     val liveStillIntervalMs: Long = 60_000,
     val liveStillSendMs: Long = 60_000,
+    /**
+     * Live while still with no new fix this long (indoors, or Android holding location back): ask for one fix a minute at
+     * balanced power instead of low power, so circles don't watch a spot that only looks live.
+     */
+    val liveNoFixAfterMs: Long = 120_000,
     /** Live slowed by the battery or Battery Saver: the Live record keeps the On the map pace. */
     val liveSlowedSendMs: Long = 300_000,
 )
