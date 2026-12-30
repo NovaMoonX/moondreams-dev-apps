@@ -467,19 +467,16 @@ function PullFrame({
   }, [lookKey]);
 
   useEffect(() => {
-    if (settled === 0) return;
+    if (settled !== 2) return;
     const fold = () => {
       const clip = clipRef.current;
       if (!clip || clip.getBoundingClientRect().bottom >= 0) return;
-      pendingShiftRef.current = Math.max(
-        0,
-        clip.offsetHeight - measures.closed,
-      );
-      onSettle(0, null);
+      pendingShiftRef.current = Math.max(0, clip.offsetHeight - measures.row);
+      onSettle(1, null);
     };
     window.addEventListener('scroll', fold, { passive: true });
     return () => window.removeEventListener('scroll', fold);
-  }, [settled, measures.closed, onSettle]);
+  }, [settled, measures.row, onSettle]);
 
   const restoreRowScroll = useCallback(
     (node: HTMLDivElement | null) => {
@@ -491,6 +488,8 @@ function PullFrame({
 
   // A swipe to another view brings its pill and its tile into view, in the row as drawn and as kept for the next pull.
   const currentIndex = items.findIndex((item) => item.isCurrent);
+  // The first placement jumps, so opening Plan never shows the row sliding.
+  const isPlacedRef = useRef(false);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const clip = clipRef.current;
@@ -517,8 +516,9 @@ function PullFrame({
       if (!row) setRowScroll(next);
       liveRowRef.current?.scrollTo({
         left: next,
-        behavior: isMotionReduced() ? 'auto' : 'smooth',
+        behavior: isMotionReduced() || !isPlacedRef.current ? 'auto' : 'smooth',
       });
+      isPlacedRef.current = true;
     });
     return () => window.cancelAnimationFrame(frame);
   }, [lookKey, currentIndex, measures.rowTiles]);
@@ -895,11 +895,11 @@ interface PlanOverviewProps {
   onSelect: (section: PlanSection) => void;
 }
 
-/** The top of the Plan tab: the thin row of views, which a pull down grows into a row of tiles, then a grid of them, then a refresh. */
+/** The top of the Plan tab: a row of view tiles, which a pull down opens into a grid, then a refresh; a pull up folds it to thin pills. */
 function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
   const today = todayAsUtcDate(useNow(60_000));
   const [mode, setMode] = useState<OverviewMode>('monthly');
-  const [settled, setSettled] = useState<Level>(0);
+  const [settled, setSettled] = useState<Level>(1);
   const [motion, setMotion] = useState<Motion | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const positionRef = useRef(0);
@@ -939,7 +939,7 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
         segments={figures[section]}
         isCurrent={current === section}
         onOpen={() => {
-          goTo(0);
+          if (settled === 2) goTo(1);
           onSelect(section);
         }}
       />
@@ -973,7 +973,7 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
         size='sm'
         rounded='full'
         className='gap-1.5'
-        onClick={() => goTo(isGrid ? 0 : 2)}
+        onClick={() => goTo(isGrid ? 1 : 2)}
       >
         {isGrid ? WORDS.viewLess : WORDS.viewAll}
         {isGrid ? (
