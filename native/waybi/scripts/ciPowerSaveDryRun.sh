@@ -46,8 +46,8 @@ case "\$*" in
 esac
 EOF
 # The phone. The morning starts when the script marks the log (log -t WaybiCI waybi-ci-morning-...): a minute later the
-# fence goes up, a minute after that its event comes and Android allows the service for it, 30 s later a new spot
-# reaches the server, and from then on the service finds a fix every 5 minutes.
+# fence goes up; 40 s after the mode a spot from the fallback request reaches the server, before the fence event
+# (as on Dec 30); two minutes after the mode the event comes and Android allows the service for it, and from then on the service finds a fix every 5 minutes.
 cat > "$SIM/bin/adb" <<EOF
 #!/usr/bin/env bash
 SIM="$SIM"; CASE="$CASE"
@@ -55,9 +55,9 @@ t=\$(cat "\$SIM/clock")
 stamp() { "$REAL_DATE" -u -d "@\$1" '+%m-%d %H:%M:%S.000'; }
 morning=\$(cat "\$SIM/morning" 2>/dev/null || echo "")
 # Once the new spot is due, it's on the server.
-if [ -n "\$morning" ] && [ "\$t" -ge \$(( morning + 150 )) ] && [ ! -e "\$SIM/spot-sent" ]; then
+if [ -n "\$morning" ] && [ "\$t" -ge \$(( morning + 40 )) ] && [ ! -e "\$SIM/spot-sent" ]; then
   lat=40.680000; [ "\$CASE" = moved ] && lat=40.682700
-  echo "\$(( (morning + 150) * 1000 )) \$lat" > "\$SIM/newest"; touch "\$SIM/spot-sent"
+  echo "\$(( (morning + 40) * 1000 )) \$lat" > "\$SIM/newest"; touch "\$SIM/spot-sent"
 fi
 args="\$*"
 case "\$args" in
