@@ -32,6 +32,7 @@ import {
   ActionTitle,
 } from '@apps/runway/components/ActionSection';
 import ClearOfFooter from '@/components/ClearOfFooter';
+import ItemMark from '@apps/runway/components/ItemMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import {
@@ -451,6 +452,7 @@ function BillShareView({
         const date = formatDateOrdinalUTC(row.on);
         return {
           key: row.dayKey,
+          itemId: billId,
           name:
             row.isPinned && row.beforeCents !== row.afterCents
               ? PAY_SHARE_WORDS.pinnedRow(bill.name, date)
@@ -462,6 +464,7 @@ function BillShareView({
   const otherRows = changedView
     ? changedView.others.map((entry) => ({
         key: `${entry.itemId}:${entry.dayKey}`,
+        itemId: entry.itemId,
         name: `${entry.name}, ${formatDateOrdinalUTC(entry.on)}`,
         text: `${formatCents(entry.beforeCents)} → ${formatCents(entry.afterCents)}`,
       }))
@@ -470,6 +473,7 @@ function BillShareView({
     changedView && changedView.leftBeforeCents !== changedView.leftAfterCents
       ? {
           key: 'left',
+          itemId: null,
           name: DRAFT_WORDS.dayLeft,
           text: `${formatCents(changedView.leftBeforeCents)} → ${formatCents(changedView.leftAfterCents)}`,
         }
@@ -925,7 +929,12 @@ function BillShareView({
             ].map((row) => (
               <li key={row.key} className='px-3 py-2 text-sm'>
                 <p className='flex items-baseline justify-between gap-3'>
-                  <span className='min-w-0 break-words'>{row.name}</span>
+                  <span className='flex min-w-0 items-center gap-1.5 self-center'>
+                    {row.itemId !== null && (
+                      <ItemMark itemId={row.itemId} name={row.name} />
+                    )}
+                    <span className='min-w-0 break-words'>{row.name}</span>
+                  </span>
                   <span className='font-medium whitespace-nowrap tabular-nums'>
                     <MaskedText>{row.text}</MaskedText>
                   </span>

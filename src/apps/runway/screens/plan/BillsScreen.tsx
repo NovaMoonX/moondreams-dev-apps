@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import PausedSection from '@/components/PausedSection';
 import { isCardFeeGroup } from '@apps/runway/engine/cardFees';
 import { Loader, Receipt, X } from 'lucide-react';
 
@@ -321,54 +322,60 @@ function BillsScreen() {
     }
     return (
       <div className='space-y-3'>
-        {!isNarrowed && !isSelecting && (
-          <DueBillsCard
-            lookahead={lookahead}
-            today={today}
-            onOpenBill={setOpenBillId}
-            overflow='unfold'
-          />
+        {!isNarrowed && (
+          <PausedSection isPaused={isSelecting}>
+            <DueBillsCard
+              lookahead={lookahead}
+              today={today}
+              onOpenBill={setOpenBillId}
+              overflow='unfold'
+            />
+          </PausedSection>
         )}
-        {hasDue && !isNarrowed && !isSelecting && (
+        {hasDue && !isNarrowed && (
           <SectionDivider label={BILL_WORDS.allBills} />
         )}
-        {isAllDated && !isSelecting && (
-          <InlineNotice
-            tone='success'
-            onDismiss={closeUndatedBills}
-            dismissLabel={BILL_WORDS.showAllBills}
-          >
-            {BILL_WORDS.allDated}
-          </InlineNotice>
+        {isAllDated && (
+          <PausedSection isPaused={isSelecting}>
+            <InlineNotice
+              tone='success'
+              onDismiss={closeUndatedBills}
+              dismissLabel={BILL_WORDS.showAllBills}
+            >
+              {BILL_WORDS.allDated}
+            </InlineNotice>
+          </PausedSection>
         )}
-        {undated.length > 0 &&
-          !isSelecting &&
-          (isNarrowed ? (
-            <div className='flex flex-wrap items-center justify-between gap-2'>
-              <div className='min-w-0'>
-                <p className='font-medium'>
-                  {undated.length === 1
-                    ? BILL_WORDS.undatedOne(undated[0].payload.name)
-                    : BILL_WORDS.undatedMany(undated.length)}
-                </p>
+        {undated.length > 0 && (
+          <PausedSection isPaused={isSelecting}>
+            {isNarrowed ? (
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <div className='min-w-0'>
+                  <p className='font-medium'>
+                    {undated.length === 1
+                      ? BILL_WORDS.undatedOne(undated[0].payload.name)
+                      : BILL_WORDS.undatedMany(undated.length)}
+                  </p>
+                </div>
+                <RevealChip
+                  icon={<X className='h-3.5 w-3.5' aria-hidden='true' />}
+                  onClick={closeUndatedBills}
+                >
+                  {BILL_WORDS.showAllBills}
+                </RevealChip>
               </div>
-              <RevealChip
-                icon={<X className='h-3.5 w-3.5' aria-hidden='true' />}
-                onClick={closeUndatedBills}
-              >
-                {BILL_WORDS.showAllBills}
-              </RevealChip>
-            </div>
-          ) : (
-            <UndatedBillsRow
-              names={undated.map(({ payload }) => payload.name)}
-              onOpen={() =>
-                undated.length === 1
-                  ? openDueBill(undated[0].item.id)
-                  : openUndatedBills()
-              }
-            />
-          ))}
+            ) : (
+              <UndatedBillsRow
+                names={undated.map(({ payload }) => payload.name)}
+                onOpen={() =>
+                  undated.length === 1
+                    ? openDueBill(undated[0].item.id)
+                    : openUndatedBills()
+                }
+              />
+            )}
+          </PausedSection>
+        )}
         {hasSearch && (
           <SearchInput
             value={query}

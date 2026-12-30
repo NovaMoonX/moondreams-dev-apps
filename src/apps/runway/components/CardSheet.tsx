@@ -43,6 +43,7 @@ import { BankDataDebug } from '@apps/runway/components/BankDebugSheets';
 import NotSharedNotice from '@apps/runway/components/NotSharedNotice';
 import { describeBankUpdated } from '@apps/runway/utils/bankFreshness';
 import SheetHead from '@apps/runway/components/SheetHead';
+import HeldInPromptScreen from '@apps/runway/screens/link/HeldInPromptScreen';
 import LinkBankScreen from '@apps/runway/screens/link/LinkBankScreen';
 import {
   AUTO_PAY_WORDS,
@@ -180,6 +181,7 @@ function CardSheet({
   const balances = useAppSelector(selectBalances);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
+  const [isChoosingKept, setIsChoosingKept] = useState(false);
   const reserveCents = balances.reserveByCard[card.id] ?? 0;
   const now = useNow(60_000);
   const today = todayAsUtcDate(now);
@@ -333,6 +335,10 @@ function CardSheet({
     );
   }
 
+  if (isChoosingKept) {
+    return <HeldInPromptScreen onClose={() => setIsChoosingKept(false)} />;
+  }
+
   if (view === 'purchase' && purchaseId !== null) {
     return (
       <PurchaseScreen
@@ -369,6 +375,7 @@ function CardSheet({
           }
           onBack={startView === 'moves' ? onClose : () => setView('menu')}
           onClose={onClose}
+          onChooseKept={() => setIsChoosingKept(true)}
           closeRef={moveCloseRef}
         />
       ) : view === 'archive' ? (

@@ -1,5 +1,5 @@
 # Ask to check in (#1679), both sides.
-# 1. Asking: on Kai's page, Check in sits under Directions and Alerts. The phone checks start the Functions emulator,
+# 1. Asking: on Kai's page, Check in sits beside Directions. The phone checks start the Functions emulator,
 #    so the ask really goes out; the line under the button then says when it was asked and when they can ask again.
 # 2. Answering: "Kai is asking how you are" opens from its notification's path (waybi://check-in/<uid>) with Go Live
 #    for 1 hour, I'm OK and Not now stacked, and the line that Waybi isn't an emergency service. It answers Go Live.
@@ -18,7 +18,7 @@ appId: dev.moondreams.waybi
       id: person-check-in
     timeout: 15000
     optional: true
-# Below Alerts, so at large text (the OnePlus 12) the sheet scrolls to it, as person.yaml does for Alerts.
+# At large text (the OnePlus 12) the row can wrap, so the sheet scrolls to it.
 - scrollUntilVisible:
     element:
       id: person-check-in

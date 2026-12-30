@@ -514,18 +514,13 @@ export interface CreateBillInput {
   link?: EventLink | null;
 }
 
-/**
- * Adds a bill as a header, a first version and one change entry in a single batch, with the new
- * group's three documents beside them when the bill names one. Items and versions are created and
- * never updated; nothing is written to `days`.
- */
-export async function createBill(
-  uid: string,
+/** A new bill's documents (its header, first version and change, with a named group's) for a caller that writes them. */
+export async function buildBillDocs(
   encryption: RunwayEncryption,
-  { bill: draftBill, startDate, newGroup = null, link = null }: CreateBillInput,
-): Promise<{ billId: string; groupId: string | null }> {
+  { bill: draftBill, startDate, newGroup = null }: CreateBillInput,
+  billId: string = generateUuid(),
+) {
   const now = Date.now();
-  const billId = generateUuid();
   const changeId = generateUuid();
   const groupDocs = newGroup
     ? await buildGroupDocs(encryption, { group: newGroup, startDate }, now)
@@ -571,20 +566,64 @@ export async function createBill(
     sealed: changeSealed,
   };
 
+  const writes = [
+    ...(groupDocs
+      ? [
+          planWrite('items', groupDocs.header),
+          planWrite('versions', groupDocs.version),
+          planWrite('changes', groupDocs.change),
+        ]
+      : []),
+    planWrite('items', header),
+    planWrite('versions', version),
+    planWrite('changes', change),
+  ];
+
+  return {
+    billId,
+    groupId: groupDocs?.groupId ?? null,
+    versionId: version.id,
+    changeId,
+    now,
+    writes,
+  };
+}
+
+export type NewBillDocs = Awaited<ReturnType<typeof buildBillDocs>>;
+
+/** Adds a new bill's documents to a transaction, its header keeping what it starts out remembering. */
+export const setBillDocs = (
+  transaction: Transaction,
+  uid: string,
+  docs: NewBillDocs,
+  matchSealed: Sealed | null,
+) =>
+  docs.writes.forEach(({ collection, id, data }) =>
+    transaction.set(
+      itemPath(uid, collection, id),
+      id === docs.billId ? { ...data, matchSealed } : data,
+    ),
+  );
+
+/**
+ * Adds a bill as a header, a first version and one change entry in a single batch, with the new
+ * group's three documents beside them when the bill names one. Items and versions are created and
+ * never updated; nothing is written to `days`.
+ */
+export async function createBill(
+  uid: string,
+  encryption: RunwayEncryption,
+  input: CreateBillInput,
+): Promise<{ billId: string; groupId: string | null }> {
+  const { billId, groupId, changeId, now, writes } = await buildBillDocs(
+    encryption,
+    input,
+  );
+  const link = input.link ?? null;
+
   await commitPlanWrites(
     uid,
-    [
-      ...(groupDocs
-        ? [
-            planWrite('items', groupDocs.header),
-            planWrite('versions', groupDocs.version),
-            planWrite('changes', groupDocs.change),
-          ]
-        : []),
-      planWrite('items', header),
-      planWrite('versions', version),
-      planWrite('changes', change),
-    ],
+    writes,
     link
       ? await sealEventLink(encryption, link, {
           changeId,
@@ -594,7 +633,7 @@ export async function createBill(
       : null,
   );
 
-  return { billId, groupId: groupDocs?.groupId ?? null };
+  return { billId, groupId };
 }
 
 export interface CreateGoalInput {

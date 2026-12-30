@@ -19,6 +19,7 @@ export interface HopView {
   byOn: DateOnly | null;
   isUnrouted: boolean;
   parts: {
+    itemId: string | null;
     name: string;
     cents: number;
     finalName: string;
@@ -47,6 +48,7 @@ export const toHopView = (
     byOn: transfer.byOn,
     isUnrouted: transfer.isUnrouted,
     parts: transfer.parts.map((part) => ({
+      itemId: part.itemId,
       name: part.name,
       cents: part.cents,
       finalName: nameOf(part.finalAccountId) ?? '',
@@ -54,6 +56,9 @@ export const toHopView = (
     })),
   };
 };
+
+const readPartId = (part: object) =>
+  'itemId' in part && typeof part.itemId === 'string' ? part.itemId : null;
 
 export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   lineId,
@@ -65,10 +70,9 @@ export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   cents: note.cents,
   byOn: null,
   isUnrouted: false,
-  parts: note.parts.map(({ name, cents, finalName }) => ({
-    name,
-    cents,
-    finalName,
+  parts: note.parts.map((part) => ({
+    ...part,
+    itemId: readPartId(part),
     dueOn: null,
   })),
 });

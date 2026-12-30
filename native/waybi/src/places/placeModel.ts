@@ -42,6 +42,20 @@ export const PLACE_NAME_LIMIT = 40;
 export const MAX_PLACES_PER_CIRCLE = 25;
 export const MAX_OWN_PLACES = 50;
 
+/**
+ * Where a tap on "Gym is a place in Family now" goes: the place's own page, with **People can hear when I'm here** on
+ * it. The function sends `/places/added/{who added it}/{pid}` (placeFromSpot.ts); a place's key here is those two.
+ */
+export function addedPlaceKeyOf(path: unknown): string | null {
+  const parts =
+    typeof path === 'string'
+      ? /^\/places\/added\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{8,64})$/.exec(
+          path,
+        )
+      : null;
+  return parts ? `${parts[1]}/${parts[2]}` : null;
+}
+
 /** The picture a place's row shows. */
 export const PLACE_KINDS = [
   'home',

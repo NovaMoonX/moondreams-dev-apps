@@ -65,6 +65,7 @@ jobs:
       - run: npm run check:expo-build-budget
       - run: npm run check:z-layers
       - run: npm run check:back-layers
+      - run: npm run check:selection-hold
       - run: npm run check:undo-window
       - run: npm run check:device-writes
       # The deploy opens callables by reading this list; a line it can't read stops the deploy after the functions are out.
@@ -142,6 +143,7 @@ jobs:
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
       - run: npm run check:waybi-visit-alerts
+      - run: npm run check:waybi-place-from-spot
       - run: npm run check:waybi-blocks
       - run: npm run check:waybi-words
       - run: npm run check:waybi-block-gate

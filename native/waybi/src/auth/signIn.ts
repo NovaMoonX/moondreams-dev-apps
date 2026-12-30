@@ -31,6 +31,7 @@ import {
 import { forgetThisDevice } from '@/lib/notifications/deviceToken';
 import { forgetRules } from '@/rules/rulesOk';
 import { forgetSuggestionMemory } from '@/places/suggestionsStore';
+import { forgetGapMemory } from '@/sharingGap/gapStore';
 import { clearWaitingChoices } from '@/data/pendingChoices';
 
 // Sign-in with Google or Apple through Firebase Auth. The site signs in with Google only; on phones Apple's rule
@@ -158,6 +159,7 @@ export async function signOut(): Promise<void> {
   if (signedIn) await forgetRules(signedIn);
   // Place suggestion answers and long stops kept on this phone belong to this person too (and go with a deleted account).
   await forgetSuggestionMemory();
+  await forgetGapMemory();
   // While still signed in, so the rules let it remove this phone's push row; never waits long when offline.
   await forgetThisDevice();
   await firebaseSignOut(getAuth(getApp()));

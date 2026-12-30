@@ -6,7 +6,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
-import { AUTO_PAY_WORDS } from '@apps/runway/constants';
+import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { AUTO_PAY_WORDS, HOLDS_PROMPT_WORDS } from '@apps/runway/constants';
 import { resolvePayFromAccountId } from '@apps/runway/engine/accounts';
 import {
   getMatchedKeys,
@@ -32,6 +33,11 @@ import {
   undoChargeMatch,
   unmatchBillCharge,
 } from '@apps/runway/store/actions/autoPayActions';
+import { setAccountHolds } from '@apps/runway/store/actions/accountActions';
+import {
+  buildBillDocs,
+  type NewBillDocs,
+} from '@apps/runway/store/actions/itemActions';
 import {
   selectAutoChecks,
   selectMatchBills,
@@ -43,8 +49,10 @@ import {
   selectIsLinkHistory,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type {
+  BillSealed,
   ChargeMatchResult,
   DateOnly,
+  GroupSealed,
   Level,
   OpenPurchase,
 } from '@apps/runway/types';
@@ -203,10 +211,9 @@ export function useChargeCandidates(billId: string, dueOn: DateOnly) {
   }, [bills, billId, dueOn, purchases, needsHome, accounts, isLinkHistory]);
 }
 
-/** Whether a charge can still be said to pay a bill: a posted, unplaced-to-anything charge read from the bank or an email, never one the bank calls a move between accounts. */
-export const canTakeBill = (purchase: OpenPurchase, level: Level) =>
+/** Whether a charge is one a bill could be paid with, once it posts: unplaced-to-anything, read from the bank or an email, never one the bank calls a move between accounts. */
+export const isBillCharge = (purchase: OpenPurchase, level: Level) =>
   purchase.amountCents > 0 &&
-  purchase.status !== 'pending' &&
   (purchase.billRef ?? null) === null &&
   (purchase.costRef ?? null) === null &&
   purchase.pairedWithId === null &&
@@ -215,6 +222,10 @@ export const canTakeBill = (purchase: OpenPurchase, level: Level) =>
   // A move or card payment the bank named stays out until the person calls it spending.
   !(isOwnMoveKind(purchase) && purchase.assignedBy !== 'person') &&
   isTrackingLevel(level);
+
+/** A bill charge that has posted, so it can be said to pay one now. */
+export const canTakeBill = (purchase: OpenPurchase, level: Level) =>
+  purchase.status !== 'pending' && isBillCharge(purchase, level);
 
 /** The bill payments a charge could have paid, best fit first; none when the charge can't take a bill. */
 export function useBillChoices(purchase: OpenPurchase | null) {
@@ -283,6 +294,157 @@ export function usePickCharge() {
     }
   };
   return pick;
+}
+
+interface NewBillFromCharge {
+  purchase: OpenPurchase;
+  billId: string;
+  bill: BillSealed;
+  dueOn: DateOnly;
+  newGroup: GroupSealed | null;
+  keptIn: { id: string; name: string } | null;
+}
+
+const holdBill = (
+  uid: string,
+  accountId: string,
+  billId: string,
+  billName: string,
+  isHeld: boolean,
+) =>
+  getRunwayEncryption(uid).then((encryption) =>
+    setAccountHolds(
+      uid,
+      encryption,
+      accountId,
+      (current) =>
+        isHeld ? [...current, billId] : current.filter((id) => id !== billId),
+      selectAccounts(store.getState()),
+      (id) => (id === billId ? billName : ''),
+    ),
+  );
+
+const isBillTouched = (docs: NewBillDocs, result: ChargeMatchResult) => {
+  const { versions, moves, purchases, needsHome } = store.getState().runway;
+  return (
+    versions.some(
+      (version) =>
+        version.itemId === docs.billId && version.id !== docs.versionId,
+    ) ||
+    moves.some(
+      (move) =>
+        move.refId === docs.billId && move.id !== result.written?.moveId,
+    ) ||
+    [...needsHome, ...purchases].some(
+      (purchase) =>
+        purchase.id !== result.purchase.id &&
+        purchase.billRef?.billId === docs.billId,
+    )
+  );
+};
+
+/** Adds a bill with a charge as its first payment, in one write, with one Undo for both; throws when neither was written. */
+export function useBillFromCharge() {
+  const { user } = useAuth();
+  const { addToast } = useToast();
+
+  const undo = async (
+    uid: string,
+    docs: NewBillDocs,
+    result: ChargeMatchResult,
+    keptInId: string | null,
+  ) => {
+    try {
+      if (isBillTouched(docs, result))
+        throw new Error(AUTO_PAY_WORDS.newBillChanged);
+      const encryption = await getRunwayEncryption(uid);
+      await inTurn(() =>
+        undoChargeMatch(uid, encryption, result, {
+          itemIds: [docs.billId, ...(docs.groupId ? [docs.groupId] : [])],
+          archivedAt: todayAsUtcDate(),
+          summary: AUTO_PAY_WORDS.newBillUndoneSummary(
+            result.billName,
+            formatDateOrdinalUTC(result.dueOn),
+          ),
+        }),
+      );
+      if (keptInId !== null)
+        await holdBill(
+          uid,
+          keptInId,
+          docs.billId,
+          result.billName,
+          false,
+        ).catch((holdError) => console.error(holdError));
+      addToast({
+        title: AUTO_PAY_WORDS.newBillUndone(result.billName),
+        type: 'success',
+      });
+    } catch (undoError) {
+      addToast({
+        title: AUTO_PAY_WORDS.newBillUndoFailed(result.billName),
+        description: navigator.onLine
+          ? getErrorMessage(undoError, '')
+          : AUTO_PAY_WORDS.needsConnection,
+        type: 'error',
+      });
+    }
+  };
+
+  const save = async (input: NewBillFromCharge) => {
+    if (!user) return;
+    const { purchase, billId, bill, dueOn, keptIn } = input;
+    if (claimedCharges.has(purchase.id))
+      throw new Error(AUTO_PAY_WORDS.alreadyMatching);
+    claimedCharges.add(purchase.id);
+    try {
+      const encryption = await getRunwayEncryption(user.uid);
+      const docs = await buildBillDocs(
+        encryption,
+        { bill, startDate: todayAsUtcDate(), newGroup: input.newGroup },
+        billId,
+      );
+      const level = selectLevel(store.getState());
+      const result = await inTurn(() =>
+        matchChargeToBill(user.uid, encryption, {
+          purchase,
+          bill: { id: billId, name: bill.name },
+          payment: { dueOn, paid: null, marks: 0, fundedCents: 0 },
+          cardId: isTrackingLevel(level) ? (bill.paidByCardId ?? null) : null,
+          learn: true,
+          isPicked: true,
+          created: docs,
+        }),
+      );
+      const isKept =
+        keptIn === null
+          ? false
+          : await holdBill(user.uid, keptIn.id, billId, bill.name, true)
+              .then(() => true)
+              .catch((holdError) => {
+                console.error(holdError);
+                addToast({
+                  title: HOLDS_PROMPT_WORDS.formNotSaved(bill.name),
+                  type: 'warning',
+                });
+                return false;
+              });
+      addToast({
+        title: AUTO_PAY_WORDS.newBillAdded(bill.name),
+        description: AUTO_PAY_WORDS.newBillAddedSub,
+        type: 'success',
+        duration: UNDO_WINDOW_MS,
+        action: {
+          label: AUTO_PAY_WORDS.undo,
+          onClick: () =>
+            void undo(user.uid, docs, result, isKept ? keptIn!.id : null),
+        },
+      });
+    } finally {
+      claimedCharges.delete(purchase.id);
+    }
+  };
+  return save;
 }
 
 /** Takes a matched charge off its bill and the mark it settled with it; the mark goes back to an estimate only below Link. */

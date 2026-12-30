@@ -1,6 +1,7 @@
 # A person's page (#1602), in the map's own sheet: a tap on someone in the list opens it in the list's place, with the
 # map above on their spot. Kai on Live (fresh, how close, Directions), Kai last seen 50 minutes ago (That spot is, never
-# How close), Mom on a break (no spot, no Directions), and Back to the list. Directions leaves Waybi, so it isn't tapped.
+# How close), Mom on a break (no spot, no Directions), Kai at School with an alert on (the bell is solid and opens on
+# School), and Back to the list. Directions leaves Waybi, so it isn't tapped.
 # The page ends open on Kai for the theme switch.
 appId: dev.moondreams.waybi
 ---
@@ -34,13 +35,18 @@ appId: dev.moondreams.waybi
     timeout: 15000
 - assertVisible: How close.*
 - assertVisible: Updated.*
-- assertVisible:
-    id: person-page-exact
+- assertNotVisible: Most likely .*
 - assertNotVisible:
     id: people-sheet-header
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 01-kai-live
+# Block or report is the last thing on the page while they're Live too; at large text the sheet slides to it.
+- scrollUntilVisible:
+    element:
+      id: person-block
+    direction: DOWN
+    timeout: 10000
 
 # Back closes the page and stays on the map, with the list back in its place.
 - back
@@ -59,25 +65,30 @@ appId: dev.moondreams.waybi
       id: person-page-line
       text: Taking a break until .*
     timeout: 10000
-- assertVisible: While they take a break, you don't see where they are\.
 - assertNotVisible:
     id: person-directions
 - assertNotVisible: How close.*
+# The bell says nothing about where Mom is.
+- assertVisible:
+    id: person-alerts
+    text: Alerts about Mom
+- scrollUntilVisible:
+    element:
+      id: person-block
+    direction: DOWN
+    timeout: 10000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-mom-on-a-break
-# Her page also leads to the alerts about her (#1722); the sheet scrolls to it at large text.
-- scrollUntilVisible:
-    element:
-      id: person-alerts
-    direction: DOWN
-    timeout: 10000
+# Her page also leads to the alerts about her (#1722), and they don't say where she is either.
 - tapOn:
     id: person-alerts
 - extendedWaitUntil:
     visible:
-      id: alerts-for-screen
+      id: alerts-why-quiet
     timeout: 10000
+- assertNotVisible:
+    id: alerts-place-now
 - back
 - extendedWaitUntil:
     visible:
@@ -90,7 +101,47 @@ appId: dev.moondreams.waybi
       id: people-sheet-header
     timeout: 5000
 
-# Kai again, now On the map with a phone that went quiet 50 minutes ago, seen while the page is open.
+# Kai at School, where the test person asked to hear when Kai leaves: a solid bell, opening on School.
+- runScript:
+    file: lib/at-school.js
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page-line
+      text: At School
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-kai-at-school
+- tapOn:
+    id: person-alerts
+- extendedWaitUntil:
+    visible:
+      id: alerts-place-now
+    timeout: 10000
+- assertVisible:
+    id: alert-leave-seedplace-school
+    checked: true
+- assertVisible:
+    id: alert-arrive-seedplace-school
+    checked: false
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-alerts-from-the-bell
+- back
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 5000
+
+# Kai again, still On the map, with a phone that went quiet 50 minutes ago, seen while the page is open.
 - tapOn:
     id: person-row-seed-kai
 - extendedWaitUntil:

@@ -29,6 +29,11 @@ import { clearFormDraft } from '@lib/app/formDrafts';
 import { useStore } from 'react-redux';
 import { useAppSelector, type RootState } from '@/store';
 import { getEventLink } from '@apps/runway/utils/eventLink';
+import {
+  getChargeDueWindow,
+  type BillPreset,
+} from '@apps/runway/utils/billPreset';
+import { useBillFromCharge } from '@apps/runway/hooks/useAutoPay';
 import { getOpenQuickPicks } from '@apps/runway/utils/quickPicks';
 import { selectAllHorizonItems } from '@apps/runway/store/selectors/runwaySelectors';
 import { generateUuid } from '@/utils/idUtils';
@@ -351,8 +356,8 @@ interface BillFormProps {
   presetGroupId?: string;
   /** Makes the bill from a repeating cost, writing it with the cost's item in one save. */
   fromCost?: BillFromCost;
-  /** What a new bill starts with, read from an email about a payment; the person still answers every question. */
-  preset?: { name: string; amountCents: Cents | null; dueOn: DateOnly | null };
+  /** A charge's preset is folded as answered and saved with the charge; an email's is still asked. */
+  preset?: BillPreset;
 }
 
 export type BillStepId =
@@ -554,10 +559,9 @@ const getBlocker = (
   data: BillFormData,
   isPayMissing: boolean,
   hasAmount: boolean,
-  today: number,
+  dueProblem: string | null,
   isChosen: boolean,
   pickedCount: number,
-  isEditing: boolean,
   noun: string,
 ) => {
   if (data.group.choice === NEW_CHOICE && data.group.newText.trim() === '')
@@ -572,8 +576,7 @@ const getBlocker = (
   if (start === undefined && !data.isLater) return 'Pick when it is due.';
   if (data.frequency === null) return 'Pick how often it repeats.';
   if (!isRepeatAnswered(data)) return FORM_FLOW_WORDS.pickEvery(data.everyUnit);
-  if (!isEditing && start !== undefined && start < today)
-    return 'Pick today or a day to come.';
+  if (dueProblem !== null) return dueProblem;
   if (buildEnding(data) === null) return 'Finish when it ends.';
   if (isChosen && pickedCount === 0) return FORM_FLOW_WORDS.pickDays;
   if (isPayMissing) return PAID_FROM_WORDS.pickPay;
@@ -704,6 +707,8 @@ function BillFormBody({
     moveId: newTransferMoveId(),
   }));
   const [bring, setBring] = useState<Bring | null>(null);
+  const charge = preset?.charge ?? null;
+  const saveFromCharge = useBillFromCharge();
   const today = todayAsUtcDate();
   const comingDays = useAppSelector((state) => selectComingDays(state, today));
   const bills = useAppSelector((state) => selectBills(state, today));
@@ -747,6 +752,21 @@ function BillFormBody({
   const [savedData] = useState(() =>
     editing ? getEditingData(editing.payload, false) : null,
   );
+  const getChargeSource = () => {
+    if (charge === null) return { paidByCardId: null, accountId: null };
+    const card = allCards.find(
+      ({ id, archivedAt }) => id === charge.paidByCardId && archivedAt === null,
+    );
+    if (card && isTracking) return { paidByCardId: card.id, accountId: null };
+    const pulls = getPullAccounts(openAccounts);
+    const isOffered =
+      (pulls.length >= 2 || isLink) &&
+      pulls.some(({ id }) => id === charge.accountId);
+    return {
+      paidByCardId: null,
+      accountId: isOffered ? charge.accountId : null,
+    };
+  };
   const [startData] = useState<BillFormData>(() =>
     editing || draft?.initial || fromCost
       ? {
@@ -812,12 +832,12 @@ function BillFormBody({
           payValue: '',
           emoji: null,
           group: { choice: presetGroupId ?? '', newText: '' },
-          paidByCardId: null,
-          accountId: null,
+          ...getChargeSource(),
           paysItself: false,
           setAside: '',
           payOnDay: null,
-          keptInAccountId: null,
+          keptInAccountId:
+            openAccounts.length >= 2 ? getChargeSource().accountId : null,
         },
   );
   const startsChosen =
@@ -960,15 +980,31 @@ function BillFormBody({
   const heldCents = fromCost ? Math.max(0, fromCost.shareCents) : 0;
   const isBringAsked = fromCost !== undefined && heldCents > 0;
   const bringChoice: Bring | null = isBringAsked ? bring : 'no';
+  const dueWindow =
+    charge === null ? null : getChargeDueWindow(charge.date, planStart);
+  const getDueProblem = () => {
+    if (dueDate === undefined) return null;
+    if (dueWindow !== null) {
+      return dueDate >= dueWindow.from && dueDate <= dueWindow.to
+        ? null
+        : AUTO_PAY_WORDS.newBillDueOutside(
+            formatDateOrdinalUTC(dueWindow.from),
+            formatDateOrdinalUTC(dueWindow.to),
+          );
+    }
+    return editing === undefined && dueDate < today
+      ? FORM_FLOW_WORDS.pastDay
+      : null;
+  };
+  const dueProblem = getDueProblem();
   const blocker =
     getBlocker(
       formData,
       isPayMissing,
       parseAmountDraft(formData.amount) !== null,
-      today,
+      dueProblem,
       isChosen && !isFundingUntouched,
       pickedCount,
-      editing !== undefined,
       noun,
     ) ?? (fromCost && bringChoice === null ? MAKE_BILL_WORDS.pickBring : null);
 
@@ -1048,14 +1084,15 @@ function BillFormBody({
       (account) => account.id === id,
     );
 
-  const startMin = editing ? undefined : toDateInputValue(today);
+  const startMin = editing
+    ? undefined
+    : toDateInputValue(dueWindow?.from ?? today);
   const dayOptions = dueDays.map((day) => ({
     value: day.dayKey,
     label: `${formatDateOrdinalUTC(day.on)} · ${day.sourceName ?? day.payLineName}`,
   }));
   const isDueValid =
-    formData.isLater ||
-    (dueDate !== undefined && (editing !== undefined || dueDate >= today));
+    formData.isLater || (dueDate !== undefined && dueProblem === null);
   const getDueSummary = (on: number) => {
     const schedule =
       formData.frequency === null
@@ -1066,7 +1103,7 @@ function BillFormBody({
   };
   const canLater =
     editing === undefined
-      ? fromCost === undefined
+      ? fromCost === undefined && charge === null
       : editing.payload.timing.schedule.anchor === null;
 
   const resolveGroup = (data: BillFormData) =>
@@ -1169,6 +1206,7 @@ function BillFormBody({
       summaryLabel: FORM_FLOW_WORDS.name,
       summaryValue: formData.name.trim(),
       isAnswered: formData.name.trim() !== '',
+      isPreAnswered: charge !== null,
       render: ({ moveOn }) => (
         <div className='space-y-4'>
           <Input
@@ -1215,6 +1253,7 @@ function BillFormBody({
       summaryValue: describeAmountDraft(formData.amount),
       isAnswered: parseAmountDraft(formData.amount) !== null,
       blocker: getAmountDraftProblem(formData.amount),
+      isPreAnswered: charge !== null,
       render: () => (
         <div className='space-y-2'>
           <RangeAmountField
@@ -1235,7 +1274,11 @@ function BillFormBody({
     },
     {
       id: 'due',
-      title: isOnce ? FORM_FLOW_WORDS.dueTitle : FORM_FLOW_WORDS.nextDueTitle,
+      title: charge
+        ? AUTO_PAY_WORDS.newBillDueTitle
+        : isOnce
+          ? FORM_FLOW_WORDS.dueTitle
+          : FORM_FLOW_WORDS.nextDueTitle,
       summaryLabel: FORM_FLOW_WORDS.due,
       summaryValue: formData.isLater
         ? FORM_FLOW_WORDS.dueLaterSummary
@@ -1243,21 +1286,24 @@ function BillFormBody({
           ? ''
           : getDueSummary(dueDate),
       isAnswered: isDueValid,
-      blocker:
-        dueDate !== undefined && !isDueValid ? FORM_FLOW_WORDS.pastDay : null,
+      blocker: dueProblem,
+      isPreAnswered: charge !== null,
       render: ({ moveOn }) => (
         <div className='space-y-2'>
           <DateInput
             variant='outline'
             aria-label={isDueWord ? 'Due' : 'Starts'}
             min={startMin}
+            max={dueWindow ? toDateInputValue(dueWindow.to) : undefined}
             value={formData.startDate}
             onChange={(event) =>
               set({
                 startDate: event.target.value,
                 isLater: false,
-                frequency:
-                  formData.frequency ?? (noun === 'bill' ? 'monthly' : 'once'),
+                frequency: charge
+                  ? formData.frequency
+                  : (formData.frequency ??
+                    (noun === 'bill' ? 'monthly' : 'once')),
               })
             }
           />
@@ -1541,7 +1587,7 @@ function BillFormBody({
             },
           ]
         : []),
-    ...(editing || draft || fromCost
+    ...(editing || draft || fromCost || charge
       ? []
       : [
           {
@@ -1638,7 +1684,9 @@ function BillFormBody({
             summaryLabel: BILL_PAY_WORDS.label,
             summaryValue: `${nameOfPayWay(payWay)}${isTracking && formData.paysItself ? ` · ${AUTO_PAY_WORDS.formSummary}` : ''}`,
             isAnswered: true,
-            isPreAnswered: !(isLink && editing === undefined),
+            isPreAnswered:
+              (charge !== null && payWay !== NO_PAY_WAY_VALUE) ||
+              !(isLink && editing === undefined),
             render: ({ moveOn }: QuestionControls) => (
               <div className='space-y-4'>
                 {isLink && editing === undefined && (
@@ -2118,6 +2166,19 @@ function BillFormBody({
     setError(null);
     setIsSaving(true);
     try {
+      const firstDue = bill.timing.schedule.anchor;
+      if (charge !== null && firstDue !== null) {
+        await saveFromCharge({
+          purchase: charge,
+          billId: made.billId,
+          bill,
+          dueOn: firstDue,
+          newGroup: resolveGroup(formData).newGroup,
+          keptIn: isKeptInAsked ? keptInAccount : null,
+        });
+        onClose();
+        return;
+      }
       const encryption = await getRunwayEncryption(user.uid);
       if (fromCost) {
         const state = store.getState();
@@ -2252,10 +2313,12 @@ function BillFormBody({
       onClose();
     } catch (saveError) {
       setError(
-        getErrorMessage(
-          saveError,
-          'This bill did not save. Nothing was changed.',
-        ),
+        charge !== null && !navigator.onLine
+          ? AUTO_PAY_WORDS.needsConnection
+          : getErrorMessage(
+              saveError,
+              'This bill did not save. Nothing was changed.',
+            ),
       );
     } finally {
       setIsSaving(false);
@@ -2336,6 +2399,11 @@ function BillFormBody({
               <>
                 {openStep !== null && editing && (
                   <BackLink onBack={() => setIsAll(false)} />
+                )}
+                {charge !== null && (
+                  <p className='text-muted-foreground text-sm'>
+                    {AUTO_PAY_WORDS.newBillFirst}
+                  </p>
                 )}
                 {fromCost && (
                   <SummaryRow
