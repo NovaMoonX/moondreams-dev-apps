@@ -109,8 +109,9 @@ feed() {
   else
     timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
   fi
-  # Network location too, as ciPlaceArrival.sh does: Android's geofences go by it, so a GPS-only feed leaves them on an
-  # old spot (Dec 30: the spot fence went up and Play services' last fix stayed at another flow's place, no event).
+  # Network location too, as ciPlaceArrival.sh does: Android's geofences and Waybi's low-power and fallback requests go
+  # by it, and the flow's start leaves it at the screens' Home (Dec 30, #2051's probes: a GPS-only feed left the phone
+  # there, with no event and no fix that moved).
   timeout 15 adb shell cmd location providers set-test-provider-location network --location "$lat,$lon" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
 }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }

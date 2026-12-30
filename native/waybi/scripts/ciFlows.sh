@@ -32,6 +32,11 @@ runs() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 OUT_ABS="$(pwd)/$OUT"
 # Whenever a flow fails: the phone's log, its last screen, and whether Waybi itself closed (scripts/ciPhoneLog.sh).
 source scripts/ciPhoneLog.sh
+# In core and screens, the runner's and the phone's CPU every 5 seconds, printed around each failed flow and crash
+# (scripts/ciCpuSampler.sh). It only explains; it never fails a part or excuses a crash.
+source scripts/ciCpuSampler.sh
+cpu_sampler_start
+trap 'cpu_sampler_stop; net_restore >/dev/null 2>&1 || true; kill "${NET_HELPER_PID:-0}" 2>/dev/null || true' EXIT
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
 # are still saved by the steps after this one (#1854 and #1856 hit the job limit three times on Dec 24 with nothing
 # kept). One flow gets at most FLOW_MAX_MINUTES, and never past 6 minutes before the job's limit (LIMIT_MINUTES counted

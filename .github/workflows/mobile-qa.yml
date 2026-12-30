@@ -324,6 +324,10 @@ jobs:
       - name: Check the phone log on a failed flow
         if: env.RUN == 'true'
         run: bash scripts/ciPhoneLogTest.sh
+      # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
+      - name: Check the CPU sampler
+        if: env.RUN == 'true'
+        run: bash scripts/ciCpuSamplerTest.sh
       - uses: actions/setup-node@v4
         if: env.RUN == 'true'
         with:
