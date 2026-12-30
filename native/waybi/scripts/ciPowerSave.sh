@@ -127,6 +127,12 @@ timeout 15 adb shell appops set com.android.shell android:mock_location allow < 
 timeout 15 adb shell cmd location providers add-test-provider network < /dev/null > /dev/null 2>&1 || true
 timeout 15 adb shell cmd location providers set-test-provider-enabled network true < /dev/null > /dev/null 2>&1 || true
 feed_for 30
+# Stop within a minute when the phone's location doesn't follow the feed, rather than blame Waybi 30 minutes later
+# (#2051, Dec 30: Maestro's setLocation left the fused provider at its own place).
+if [ -n "${PROBE_MORNING:-}" ]; then
+  bash scripts/ciLocationFollows.sh "power saving check's start" | tee -a "$LOG" \
+    || fail "the phone's location isn't following what the test feeds it (fused provider), so this run can't judge Waybi."
+fi
 if ! phone_has_location; then
   feed_mode=test
   timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null || true

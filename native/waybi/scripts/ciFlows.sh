@@ -600,9 +600,30 @@ fi
 # POWER_SAVE), in the live part, before Live with Waybi closed.
 if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   mkdir -p "$OUT/power-save"
+  # The phone location proof (#2051, Dec 30): the fused provider follows the feed on a fresh phone, and stops once
+  # Maestro's setLocation has run. Nothing else runs in this part then.
+  if [ -n "${LOCATION_PROOF:-}" ]; then
+    echo "::group::Phone location proof"
+    bash scripts/ciLocationFollows.sh "fresh phone"; fresh=$?
+    (cd .maestro/ci && mtest "Maestro's setLocation only" set-location-only.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+    cat "$OUT/power-save/maestro.log"
+    bash scripts/ciLocationFollows.sh "after Maestro's setLocation"; after=$?
+    echo "::endgroup::"
+    echo "Phone location proof: fresh phone $([ $fresh = 0 ] && echo follows || echo "doesn't follow"); after Maestro's setLocation $([ $after = 0 ] && echo follows || echo "doesn't follow")."
+    { [ $fresh = 0 ] && [ $after != 0 ]; } || { echo "::error::Phone location proof: expected the fresh phone to follow and the phone after setLocation not to."; status=1; }
+  fi
   echo "::group::Tracking after power saving: with Waybi open"
-  (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
-  rc=$?
+  # The probes (#2054, #2055) skip Maestro's setLocation, which leaves the fused provider stuck at its place (Dec 30),
+  # and feed the phone themselves (PHONE_SET).
+  if [ -n "${LOCATION_PROOF:-}" ]; then rc=0
+  elif [ -n "${PROBE_MORNING:-}" ]; then
+    bash scripts/ciLocationFollows.sh "before the flow" > /dev/null 2>&1 || true
+    (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml -e PHONE_SET=yes --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+    rc=$?
+  else
+    (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+    rc=$?
+  fi
   cat "$OUT/power-save/maestro.log"
   echo "::endgroup::"
   if [ "$rc" -eq 125 ]; then
@@ -613,6 +634,7 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
     adb exec-out screencap -p > "$OUT/power-save/stopped-open.png"
     echo "::group::Tracking after power saving: on screen when it stopped"; on_screen; echo "::endgroup::"
     crash_log "Tracking after power saving"
+  elif [ -n "${LOCATION_PROOF:-}" ]; then :
   elif ! bash scripts/ciPowerSave.sh; then
     status=1
   fi
