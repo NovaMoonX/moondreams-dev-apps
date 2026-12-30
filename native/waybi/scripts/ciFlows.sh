@@ -117,18 +117,18 @@ crash_log() {
 # Throwaway probe (#2022, Dec 30): a pick made with no signal, then the signal back, 20 rounds, in the core part only.
 if [ -n "${PROBE_SEND:-}" ]; then
   [ "$PART" = core ] || { echo "Probe: nothing runs in $PART."; exit 0; }
-  mkdir -p "$OUT/send-probe"
+  P="$OUT_ABS/send-probe"; ROOT="$OUT_ABS/../.."; mkdir -p "$P"
   adb logcat -c < /dev/null 2>/dev/null || true
-  adb logcat -v time WaybiNet:I ReactNativeJS:I '*:S' > "$OUT/send-probe/log.txt" 2>/dev/null < /dev/null &
+  adb logcat -v time WaybiNet:I ReactNativeJS:I '*:S' > "$P/log.txt" 2>/dev/null < /dev/null &
   LOGCAT_PID=$!
-  (cd .maestro/screens && mtest "Send after signal probe" send-probe.yaml --test-output-dir "../../$OUT/send-probe" > "../../$OUT/send-probe/maestro.log" 2>&1)
+  (cd "$ROOT/.maestro/screens" && mtest "Send after signal probe" send-probe.yaml --test-output-dir "$P" > "$P/maestro.log" 2>&1)
   rc=$?
   sleep 2; kill "$LOGCAT_PID" 2>/dev/null || true
-  cat "$OUT/send-probe/maestro.log"
+  cat "$P/maestro.log"
   echo "::group::Send after signal probe: the times"
-  grep -E "WaybiNet|\[Pending\]|\[Probe\]|Waybi's database" "$OUT/send-probe/log.txt" | cut -c1-240
+  grep -E "WaybiNet|\[Pending\]|\[Probe\]|Waybi's database" "$P/log.txt" | cut -c1-240
   echo "::endgroup::"
-  bash scripts/ciSendProbeTimes.sh "$OUT/send-probe/log.txt" || true
+  bash "$ROOT/scripts/ciSendProbeTimes.sh" "$P/log.txt" || true
   [ "$rc" -eq 0 ] || { echo "::error::Send after signal probe: the flow failed (a line that never went, or a step)."; crash_log "Send after signal probe"; exit 1; }
   exit 0
 fi
