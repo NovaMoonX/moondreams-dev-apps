@@ -17,6 +17,9 @@
           "quietAlerts": {
             ".validate": "newData.isBoolean()"
           },
+          "lookAlerts": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }
@@ -76,6 +79,11 @@
         }
       },
       "liveWanted": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
+      "whoLooked": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid"
         }

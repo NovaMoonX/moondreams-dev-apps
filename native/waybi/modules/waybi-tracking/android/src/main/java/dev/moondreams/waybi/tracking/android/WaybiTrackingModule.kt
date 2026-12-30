@@ -1,5 +1,7 @@
 package dev.moondreams.waybi.tracking.android
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.location.LocationManager
 import android.os.Build
@@ -16,6 +18,16 @@ import expo.modules.kotlin.modules.ModuleDefinition
  * never called back, so tracking wakes no JavaScript in the background.
  */
 class WaybiTrackingModule : Module() {
+    /**
+     * For notifications that show without a sound or a pop-up, such as who looked at you (#1771). The server names it
+     * (`QUIET_CHANNEL`, functions/src/apps/waybi/waybiPush.ts). Making it again changes nothing the person set.
+     */
+    private fun makeQuietChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        context.getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, "Quiet notifications", NotificationManager.IMPORTANCE_LOW))
+    }
+
     private val context get() = appContext.reactContext ?: throw IllegalStateException("The React context is gone")
 
     override fun definition() = ModuleDefinition {
@@ -25,6 +37,7 @@ class WaybiTrackingModule : Module() {
             appContext.reactContext?.let {
                 TrackingController.init(it)
                 TrackingController.resumeIfTracking(it, opened = true)
+                makeQuietChannel(it)
             }
         }
 
@@ -209,5 +222,9 @@ class WaybiTrackingModule : Module() {
             TrackingController.init(context)
             TrackingController.clearData()
         }
+    }
+
+    private companion object {
+        const val QUIET_CHANNEL = "waybi-quiet"
     }
 }

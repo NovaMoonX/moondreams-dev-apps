@@ -29,7 +29,7 @@ What it shows is true, and it keeps working. Waybi does what it says, every time
 
 - Nobody sees a person's location unless that person chose to share it with them, and the rules enforce it on the server, not only the screen.
 - Breaks, Hidden and Delete account take effect at once.
-- Kept data has a stated limit (points last 30 days), and the privacy policy matches what the app does.
+- Kept data has a stated limit (points last 30 days, who looked at you lasts the day), and the privacy policy matches what the app does.
 - Failures are honest: if something didn't send or didn't save, the app says so plainly.
 - An old spot never passes as a current one.
 

@@ -3,8 +3,13 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { deleteDueAccounts } from './accountDeletion.js';
 import { adminAccount, adminStore, deletionLog } from './deletionAdmin.js';
 import { markJobDone } from './jobRunsDone.js';
+import { clearOldLooks } from './lookCountAdmin.js';
 
-/** Every hour: deletes each Waybi account whose 14 days are up. */
+/**
+ * Every hour: deletes the counts of who looked at someone on a day that is over, then each Waybi account whose 14 days
+ * are up. One job for both, since a second one that wakes every hour costs a cold start each time
+ * (docs/cost-efficiency.md).
+ */
 export const deleteDueWaybiAccounts = onSchedule(
   {
     schedule: 'every 60 minutes',
@@ -13,13 +18,15 @@ export const deleteDueWaybiAccounts = onSchedule(
     timeoutSeconds: 540,
   },
   async () => {
+    const looks = await clearOldLooks();
     const counts = await deleteDueAccounts(
       adminStore(),
       adminAccount,
       Date.now(),
       deletionLog,
     );
-    // A failed account is tried again next hour; only a sweep with none failed counts as finished well.
-    if (counts.failed === 0) await markJobDone('deleteDueWaybiAccounts');
+    // What failed is tried again next hour; only a run with nothing failed counts as finished well.
+    if (counts.failed === 0 && looks.failed === 0)
+      await markJobDone('deleteDueWaybiAccounts');
   },
 );

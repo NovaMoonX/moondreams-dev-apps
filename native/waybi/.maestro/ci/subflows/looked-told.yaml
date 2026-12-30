@@ -1,0 +1,8 @@
+# Counts the signed-in person as told that people can see when they look (#1771; src/app/dev/told.tsx), so that one-time
+# message never covers a flow that isn't about it. Run it signed in, on the map, before anyone else has a spot there.
+appId: dev.moondreams.waybi
+---
+- openLink: waybi://dev/told
+- extendedWaitUntil:
+    notVisible: Counting you as told.*
+    timeout: 10000

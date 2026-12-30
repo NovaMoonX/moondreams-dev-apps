@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   appPath,
   cleanPush,
+  QUIET_CHANNEL,
   readDevices,
   sendWaybiPush,
   type PushStore,
@@ -202,5 +204,16 @@ await check(
     );
   },
 );
+
+await check('a quiet push stays quiet, and any other never is', () => {
+  assert.equal(cleanPush({ title: 'x', body: 'y', quiet: true }).quiet, true);
+  assert.equal('quiet' in cleanPush({ title: 'x', body: 'y' }), false);
+  // The channel's name is in two places: the server names it, the Android app makes it.
+  const kotlin = readFileSync(
+    'native/waybi/modules/waybi-tracking/android/src/main/java/dev/moondreams/waybi/tracking/android/WaybiTrackingModule.kt',
+    'utf8',
+  );
+  assert.ok(kotlin.includes(`"${QUIET_CHANNEL}"`));
+});
 
 console.log(`waybi push checks passed (${passed})`);

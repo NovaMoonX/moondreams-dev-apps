@@ -78,6 +78,12 @@ export default function WaybiPrivacy() {
             you&apos;re hidden or on a break.
           </li>
           <li>
+            <strong>Who looked at you today:</strong> when someone who can see
+            your spot looks at it, Waybi saves who they are, how many times
+            they looked that day and when they last did. Only you can see it.
+            When you look at someone, they see the same about you.
+          </li>
+          <li>
             <strong>Your circles:</strong> who is in them, each circle&apos;s
             picture (a ready-made one, or a small copy of a photo the person
             who made it picks), what each circle can see, any break you
@@ -231,7 +237,9 @@ export default function WaybiPrivacy() {
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
           about 30 days after your phone sent it, and each time you arrived or
-          left a place is removed about 30 days after Waybi saved it. A picture
+          left a place is removed about 30 days after Waybi saved it. Who looked
+          at you is for today only: it&apos;s deleted within about an hour after
+          midnight. A picture
           in a report is deleted after 30 days and the rest of the report after
           a year. All of it goes sooner if you delete your account, and a report
           about someone also goes when they delete theirs. The copy in Google

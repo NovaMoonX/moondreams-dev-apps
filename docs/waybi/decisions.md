@@ -14,6 +14,11 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ## Log
 
+### Dec 29
+
+- **Who looked at you today** (9:42 AM CT, "Yes", [#1771](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1771)): built as drawn. The **Sharing** tab lists who looked at you today and how many times, with **Notify me when someone looks**, off at first. Someone counts as looking when they open you, or after 5 seconds with you in view on a close map. Nobody can turn off being counted, also while Hidden. Counts start over at midnight, and yesterday's are deleted. People are told once, the first time a look of theirs would count, on the map or by opening someone, and nothing counts before that. The server alone writes the counts, and only the person looked at reads them. Why it's built this way: [the decision record](../decisions/2026-12-29-waybi-who-looked.md).
+- **Anything that saves data says how it goes** (9:46 AM CT), as a rule for all work, in his words: "What will delete the data after a day? That's the type of technical info which should be raised in sessions, without me promoting it." The PR says what's saved, who can read it, what deletes it and by when, what happens if that fails, and brings its help answers.
+
 ### Dec 28
 
 - **Blocking, reporting, removing and Waybi's rules** (1:45 AM CT, "Yes to all"): built as drawn, with the rules text she was sent. A block saves who blocked whom, which only the blocker sees. The person blocked isn't told. The person who made a circle can take someone out of it ([#1940](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1940) blocks and removes; reporting and the rules follow in their own PRs, the rules last, since they promise the other two). Why: [the decision record](../decisions/2026-12-28-waybi-blocking.md).

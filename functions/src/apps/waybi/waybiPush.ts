@@ -15,6 +15,8 @@ export type WaybiPush = {
   path?: string;
   /** Messages with the same key replace each other on the phone, such as one per person and place. ASCII, ≤ 64. */
   collapseKey?: string;
+  /** Shown without a sound or a pop-up, for news that can wait (who looked, #1771). */
+  quiet?: boolean;
   /**
    * Android only: notifications with the same tag replace each other in the shade, even one the phone posted itself
    * (the quiet-phone ones and the phone's own power-saving one, Dec 29). Same rules as collapseKey.
@@ -47,6 +49,9 @@ export type PushSender = (
   tokens: string[],
   push: CleanPush,
 ) => Promise<SendResult[]>;
+
+/** Android's quiet channel, made by the app (WaybiTrackingModule.kt). Without it Android uses its default, with a sound. */
+export const QUIET_CHANNEL = 'waybi-quiet';
 
 export const MAX_TITLE = 80;
 export const MAX_BODY = 240;
@@ -93,6 +98,7 @@ export function cleanPush(push: WaybiPush): CleanPush {
     body: clip(push.body.trim(), MAX_BODY),
     ...(path ? { path } : {}),
     ...(key ? { collapseKey: key } : {}),
+    ...(push.quiet === true ? { quiet: true } : {}),
     ...(cleanKey(push.tag) ? { tag: push.tag } : {}),
     ttlSeconds: Number.isFinite(ttl)
       ? Math.min(Math.max(0, Math.floor(ttl)), MAX_TTL_SECONDS)

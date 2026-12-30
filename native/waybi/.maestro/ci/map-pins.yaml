@@ -18,6 +18,7 @@ appId: dev.moondreams.waybi
     commands:
       - tapOn: Maybe later
 - runFlow: map.yaml
+- runFlow: subflows/looked-told.yaml
 # The pin check first, while the circle exists: once map-theme.yaml takes the circle away, the map stops listening to
 # it (a permission error), and putting it back doesn't bring the listener back.
 - runScript:
