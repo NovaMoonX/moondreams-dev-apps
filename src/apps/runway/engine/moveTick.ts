@@ -495,6 +495,7 @@ export const toMoveNotes = (
           name: part.name,
           cents: part.cents,
           finalName: nameOf(part.finalAccountId) ?? '',
+          finalAccountId: part.finalAccountId,
         })),
       },
     ]),

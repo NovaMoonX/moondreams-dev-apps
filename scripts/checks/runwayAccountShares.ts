@@ -1310,6 +1310,7 @@ const sinceCharges = [
     name: names[itemId],
     cents,
     finalName,
+    finalAccountId: null,
   });
   const noteOf = (
     parts: MoveNote['parts'],
@@ -1505,6 +1506,20 @@ const sinceCharges = [
     renamedGoal.parts[0].finalAccountId,
     'c',
     'after its last account is renamed, a goal is still followed to where it is kept',
+  );
+  const endsIn = (finalName: string, finalAccountId: string | null) =>
+    scene({
+      notes: {
+        'move:b': noteOf([
+          { ...part('goal', 50_000, finalName), finalAccountId },
+        ]),
+      },
+      readSince: [],
+    }).sentMoves[0].parts[0].finalAccountId;
+  assert.deepEqual(
+    [endsIn('a', 'b'), endsIn('an old name', 'b'), endsIn('b', 'archived')],
+    ['b', 'b', 'b'],
+    'a note’s last account is known by its id, whatever another account is called now, and by name once it is gone',
   );
   const between = { notes, isSameBank: false, readSince: ['a', 'b'] };
   const isSentIn = (input: Scene) => scene(input).sentMoves.length === 1;
@@ -1893,7 +1908,15 @@ const sinceCharges = [
     fromName: from,
     toName: to,
     cents,
-    parts: [{ itemId: 'card', name: 'Card', cents, finalName: final }],
+    parts: [
+      {
+        itemId: 'card',
+        name: 'Card',
+        cents,
+        finalName: final,
+        finalAccountId: null,
+      },
+    ],
     tickedAt: day(2),
   });
   // The card owes 500 on food kept in a; it is paid from the last hop's account.
@@ -1912,7 +1935,9 @@ const sinceCharges = [
     /** What the two receiving accounts hold of their own. */
     spare?: number;
     renamed?: string;
+    holders?: readonly string[];
   }) => {
+    const holders = input.holders ?? HOPS;
     const spare = input.spare ?? 100_000;
     const landed = (input.landed ?? []).map((entry, index) => ({
       ...entry,
@@ -1952,7 +1977,7 @@ const sinceCharges = [
         coveredByBill: {},
         live: [{ id: 'card', name: 'Card' }],
         cardIds: new Set(['card']),
-        accounts: HOPS.map((id) => ({
+        accounts: holders.map((id) => ({
           id,
           name: id === input.renamed ? 'New name' : id,
           lastFour: null,
@@ -1975,8 +2000,9 @@ const sinceCharges = [
     const result = run({
       accounts: [
         account('a', 200_000 + net('a'), { holds: ['food'] }),
-        account('b', spare + net('b')),
-        account('c', spare + net('c')),
+        ...holders
+          .filter((id) => id !== 'a')
+          .map((id) => account(id, spare + net(id))),
       ],
       main: 'a',
       assigned: { food: 0 },
@@ -1996,11 +2022,11 @@ const sinceCharges = [
       waiting: sentMoves,
     });
     return {
-      card: HOPS.map((id) =>
+      card: holders.map((id) =>
         result.byId[id].cardMoney.reduce((sum, entry) => sum + entry.cents, 0),
       ),
-      free: HOPS.map((id) => result.byId[id].freeCents),
-      sentOut: HOPS.map((id) =>
+      free: holders.map((id) => result.byId[id].freeCents),
+      sentOut: holders.map((id) =>
         result.byId[id].waitingOut.reduce((sum, entry) => sum + entry.cents, 0),
       ),
     };
@@ -2094,6 +2120,37 @@ const sinceCharges = [
       { ...before, sentOut: [30_000, 30_000, 0] },
     ],
     'a tick no balance shows yet carries its card money on its way, so nobody is short, a renamed account included',
+  );
+
+  // Two accounts on the way: with one, the next stop is also the last, which hides money left at the stop between.
+  const far = (ticked: number, renamed?: string) => {
+    const { free, sentOut } = cardScene({
+      hops: [
+        { from: 'a', to: 'b', cents: 30_000, final: 'd' },
+        { from: 'b', to: 'c', cents: 30_000, final: 'd' },
+        { from: 'c', to: 'd', cents: 30_000, final: 'd' },
+      ],
+      holders: ['a', 'b', 'c', 'd'],
+      ticked,
+      payFrom: 'd',
+      isRead: false,
+      spare: 0,
+      renamed,
+    });
+    return { free, sentOut };
+  };
+  const farFree = [150_000, 0, 0, 0];
+  [undefined, 'd'].forEach((renamed) =>
+    assert.deepEqual(
+      [0, 1, 2, 3].map((ticked) => far(ticked, renamed)),
+      [
+        { free: farFree, sentOut: [0, 0, 0, 0] },
+        { free: farFree, sentOut: [30_000, 0, 0, 0] },
+        { free: farFree, sentOut: [30_000, 30_000, 0, 0] },
+        { free: farFree, sentOut: [30_000, 30_000, 30_000, 0] },
+      ],
+      'with two accounts on the way, each tick leaves every account as free as it was',
+    ),
   );
 
   const off = (ticked: number, landed: [string, string, number][]) => {

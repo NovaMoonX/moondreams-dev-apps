@@ -363,6 +363,8 @@ export interface MoveNote {
     name: string;
     cents: Cents;
     finalName: string;
+    /** The account it ends in, which a rename doesn't change; null in a note saved before it was kept. */
+    finalAccountId: string | null;
   }[];
   tickedAt: number;
 }

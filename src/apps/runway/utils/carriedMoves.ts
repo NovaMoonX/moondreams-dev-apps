@@ -218,12 +218,14 @@ export const getCarriedMoves = (
     input.notes.filter(
       (other) => other !== entry && other.dayKey === entry.dayKey,
     );
-  // Notes name the last account as it was then, so after a rename a part is followed along the day's hops, then to where its item is kept; null for a card with no next hop yet.
+  // An older note only names the last account, as it was then, so after a rename its part is followed along the day's hops, then to where its item is kept; null for a card with no next hop yet.
   const finalOf = (
     entry: TickedNote,
     part: MoveNote['parts'][number],
     seen: readonly TickedNote[] = [],
   ): string | null => {
+    const kept = part.finalAccountId ?? null;
+    if (input.accounts.some((account) => account.id === kept)) return kept;
     const onDay = [entry, ...hopsBeside(entry)].find(
       ({ note }) => note.toName === part.finalName,
     );
@@ -335,6 +337,36 @@ export const getCarriedMoves = (
               0,
             ),
         );
+  /** Where a card's money has reached, following it along each hop ticked on from there. */
+  const reachOf = (
+    entry: TickedNote,
+    part: { cardId: string; finalAccountId: string | null; cents: Cents },
+    seen: readonly TickedNote[] = [],
+  ): { at: string; cents: Cents }[] => {
+    const at = entry.note.toAccountId;
+    if (at === part.finalAccountId) return [{ at, cents: part.cents }];
+    const { left, found } = hopsBeside(entry)
+      .filter((hop) => fromOf(hop) === at && !seen.includes(hop))
+      .reduce<{ left: Cents; found: { at: string; cents: Cents }[] }>(
+        (state, hop) => {
+          const cents = Math.min(
+            state.left,
+            cardCentsFor(hop, part.cardId, part.finalAccountId),
+          );
+          return cents === 0
+            ? state
+            : {
+                left: state.left - cents,
+                found: [
+                  ...state.found,
+                  ...reachOf(hop, { ...part, cents }, [...seen, entry]),
+                ],
+              };
+        },
+        { left: part.cents, found: [] },
+      );
+    return left === 0 ? found : [...found, { at, cents: left }];
+  };
   // Card money that came through this account on the same payday set out from where the first ticked hop left.
   const originsOf = (
     entry: TickedNote,
@@ -537,24 +569,17 @@ export const getCarriedMoves = (
                 ];
               }
               // Card money counts where it has reached, so a part ticked on from here is named apart from one still waiting here.
-              const wentOn = wentOnOf(
-                entry,
-                itemId,
+              return reachOf(entry, {
+                cardId: itemId,
                 finalAccountId,
-                part.cents,
-              );
-              return [
-                { at: toAccountId, cents: part.cents - wentOn },
-                { at: finalAccountId ?? toAccountId, cents: wentOn },
-              ]
-                .filter(({ cents }) => cents > 0)
-                .map(({ at, cents }) => ({
-                  itemId: `card:${itemId}`,
-                  name: part.name,
-                  cents,
-                  finalAccountId: at,
-                  cardId: itemId,
-                }));
+                cents: part.cents,
+              }).map(({ at, cents }) => ({
+                itemId: `card:${itemId}`,
+                name: part.name,
+                cents,
+                finalAccountId: at,
+                cardId: itemId,
+              }));
             }),
           },
         ];
