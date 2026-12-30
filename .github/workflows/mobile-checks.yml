@@ -112,6 +112,8 @@ jobs:
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
+      # ciPowerSave.sh with a stand-in phone, so a slip in it shows before a phone run (#2051).
+      - run: npm run power-save:dry-run
       # Native code never cancels the database write queue, which holds the app's own writes too (#1831).
       - run: npm run write-queue:check
       # Level changes and breaks made offline: newest wins, never undo a newer one, real break times (#1832).

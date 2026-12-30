@@ -784,6 +784,8 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
     adb exec-out screencap -p > "$OUT/live-closed/stopped-open.png"
     echo "::group::Live with Waybi closed: on screen when it stopped"; on_screen; echo "::endgroup::"
     crash_log "Live with Waybi closed"
+  elif [ -n "${PROBE_MORNING:-}" ]; then
+    echo "Probe (#2051): Live with Waybi closed is left out."
   elif ! bash scripts/ciLiveClosed.sh; then
     status=1
   fi

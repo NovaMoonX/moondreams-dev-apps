@@ -26,6 +26,8 @@ cd "$(dirname "$0")/.."
 OUT=.qa/ci/power-save
 mkdir -p "$OUT"
 PKG=dev.moondreams.waybi
+# The morning case (#2051): still, or moved while the mode was on. The probe sets it through PROBE_MORNING.
+MORNING_CASE=${MORNING_CASE:-${PROBE_MORNING:-still}}
 PROJECT=moondreams-dev-apps
 DB="http://127.0.0.1:9000"
 NS="$PROJECT-default-rtdb"
@@ -101,7 +103,7 @@ feed_mode=console
 feed() {
   local lat lon
   # C: 300 m north of B, for the morning case where the phone moved while power saving was on.
-  case "$PLACE" in A) lat=40.680000; lon=-73.950000 ;; C) lat=40.882700; lon=-73.950000 ;; *) lat=40.880000; lon=-73.950000 ;; esac
+  case "$PLACE" in A) lat=40.680000; lon=-73.950000 ;; C) lat=$(awk -v b="$B_LAT" 'BEGIN{printf "%.6f", b+0.0027}'); lon=-73.950000 ;; *) lat=$B_LAT; lon=-73.950000 ;; esac
   if [ "$feed_mode" = console ]; then
     adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
   else
@@ -110,8 +112,11 @@ feed() {
 }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
-at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
-at_c() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.8815) }'; }
+# The probe (#2051) runs at A only, so its B is A: no 22 km jump with Waybi open.
+B_LAT=40.880000; [ -n "${PROBE_MORNING:-}" ] && B_LAT=40.680000
+at_b() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b - 0.03) }'; }
+in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep "isForeground=true" > /dev/null; }
+at_c() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b + 0.0015) }'; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
@@ -129,6 +134,7 @@ for _ in $(seq 1 12); do feed_for 10; [ "$(newest_key)" != 0 ] && break; done
 [ "$(newest_key)" != 0 ] || fail "no spot reached the database in 2 minutes with Waybi open and tracking on."
 note "Waybi open: spots arriving at A."
 
+if [ -z "${PROBE_MORNING:-}" ]; then  # the probe (#2051) runs only the morning case
 # 2. Closed, power saving on, held back, moved to B.
 adb shell input keyevent KEYCODE_HOME; sleep 2
 TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
@@ -195,7 +201,6 @@ if [ "$self" = no ]; then
 fi
 adb exec-out screencap -p > "$OUT/power-save-02-after.png" 2>/dev/null || true
 counters "end"
-in_foreground() { timeout 20 adb shell dumpsys activity services "$PKG/.tracking.android.TrackingService" < /dev/null 2>/dev/null | grep "isForeground=true" > /dev/null; }
 in_foreground || fail "Waybi opened after power saving: the tracking service isn't in the foreground (no tracking notification)."
 
 # 5. Unrestricted battery, with the service left running (Nova's Mac, Dec 24): Android limits Waybi in the background
@@ -239,6 +244,13 @@ force_stop_proof() {
   fi
 }
 
+else
+  # The probe's B is A itself (B_LAT): a 22 km move with Waybi open is turned away as a jump.
+  PLACE=B
+  for _ in $(seq 1 12); do feed_for 10; at_b && break; done
+  at_b || fail "probe: no spot at B (A) with Waybi open in 2 minutes."
+  note "Probe ($MORNING_CASE): only the morning case runs, and only the spot fence may start the service."
+fi  # PROBE_MORNING
 # 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
 # Waybi last was: A would read as a 22 km jump). The
 # push must wake Waybi and bring a fresh spot, as functions/src/apps/waybi/quietPhones.ts counts on. Then the two
@@ -309,7 +321,6 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # and puts the spot fence up (SpotFence), whose event may start the service. A new spot must then reach the server
   # within 20 minutes of the mode ending: up to 15 for the check, 5 for the event, a fix and the upload. MORNING_CASE
   # is still (the phone stays where its last spot was) or moved (it moved 300 m while the mode was on).
-  MORNING_CASE=${MORNING_CASE:-still}
   note "Silent push: the server's first push, sent while Waybi is held down by the mode (spent): $(push --es kind waybi-quiet-check)"
   sleep 10
   for _ in 1 2 3; do
@@ -333,6 +344,8 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
+  # The probe: only the spot fence may start the service from here on (TrackingController, debug.waybi.fenceonly).
+  [ -n "${PROBE_MORNING:-}" ] && timeout 10 adb shell setprop debug.waybi.fenceonly 1 < /dev/null
   note "Morning ($MORNING_CASE): the mode is off, the last spot $(( age_ms / 1000 )) s old, nothing more sent."
   SELF=""
   BEFORE=$(newest_key)
@@ -392,6 +405,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   fi
   echo "Tracking after power saving: the morning case ($MORNING_CASE), with the first push spent, brought a new spot ${TOOK} s after the mode ended." >> "$OUT/proved.txt"
 
+  if [ -z "${PROBE_MORNING:-}" ]; then
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
   adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
   shade() {
@@ -420,12 +434,14 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # Does Android take Waybi's notifications away when Waybi is force stopped? Samsung's Maximum power saving may do
   # that, and then the person would never see "Your location isn't updating" (Dec 29). Reported plainly, not failed.
   force_stop_proof "the server's quiet-phone notification"
+  fi  # PROBE_MORNING
   timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
   sleep 3; reverse || fail "couldn't put back the port forwards after adb unroot."
   restore_phone
 else
   note "Silent push: skipped, this emulator gives no root to hand Waybi a push."
 fi
+if [ -z "${PROBE_MORNING:-}" ]; then  # the probe (#2051) runs only the morning case
 # 7. The phone's own quiet notification when power saving pauses sharing (Dec 29, PowerSaveNotice.kt). Waybi opened
 # so it is tracking and has told the phone the test person shares (the seeded family circle), then closed from
 # recents with the service running. Power saving on must post it, on its own channel with no sound and no buzz; off
@@ -472,6 +488,7 @@ else
   # notifications back on a fresh install (counters above: powerSave.notified or powerSave.skipped.*).
   note "Power saving notice: not posted within 20 seconds of power saving turning on (see powerSave.* above)."
 fi
+fi  # PROBE_MORNING
 restore_phone
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 < /dev/null > /dev/null 2>&1
 for _ in $(seq 1 10); do sleep 2; in_foreground && break; done
