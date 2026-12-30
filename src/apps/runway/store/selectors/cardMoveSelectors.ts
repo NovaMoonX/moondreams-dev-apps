@@ -12,7 +12,6 @@ import {
   selectCardsWithBankDue,
 } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
-import {} from '@apps/runway/utils/cardMoveRecords';
 import {
   getLandedRecordIds,
   getOwnAccountMoves,

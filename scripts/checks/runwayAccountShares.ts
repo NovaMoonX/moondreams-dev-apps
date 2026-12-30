@@ -805,6 +805,21 @@ const hop = (
     [0, [[80_000, 'RW-AB']], [30_000], [50_000], 50_000],
     'a transfer already made is whole on both accounts, and what goes on still waits',
   );
+  const sentOn = splitPassing(
+    [waiting('a', 80_000, 'RW-AB')],
+    [{ ...waiting('w', 50_000, null), isSent: true }],
+    'b',
+  );
+  assert.deepEqual(
+    [
+      sentOn.passing.length,
+      sentOn.arriving.map((move) => move.cents),
+      sentOn.leaving.map((move) => [move.cents, move.isSent]),
+      sentOn.staying.map((move) => move.cents),
+    ],
+    [0, [80_000], [[50_000, true]], [30_000]],
+    'the same holds when the second transfer is the one made first',
+  );
   assert.equal(
     splitPassing([], [waiting('w', 10_000, null)], 'b').passing.length,
     0,
@@ -1391,6 +1406,7 @@ const sinceCharges = [
           id,
           name: id,
           lastFour: null,
+          holds: id === 'c' ? ['goal'] : [],
         })),
         today: input.setup?.today ?? day(3),
         toDay: (at) => at,
@@ -1480,6 +1496,15 @@ const sinceCharges = [
     ),
     [[['b', true, RENT + CAR]], [['a', true, RENT + CAR]]],
     'and both accounts say it is on its way',
+  );
+  const [renamedGoal] = scene({
+    notes: { 'move:b': noteOf([part('goal', 50_000, 'an old name')]) },
+    readSince: [],
+  }).sentMoves;
+  assert.equal(
+    renamedGoal.parts[0].finalAccountId,
+    'c',
+    'after its last account is renamed, a goal is still followed to where it is kept',
   );
   const between = { notes, isSameBank: false, readSince: ['a', 'b'] };
   const isSentIn = (input: Scene) => scene(input).sentMoves.length === 1;
@@ -1884,7 +1909,11 @@ const sinceCharges = [
     }[];
     payFrom: string;
     isRead?: boolean;
+    /** What the two receiving accounts hold of their own. */
+    spare?: number;
+    renamed?: string;
   }) => {
+    const spare = input.spare ?? 100_000;
     const landed = (input.landed ?? []).map((entry, index) => ({
       ...entry,
       id: `l${index}`,
@@ -1923,7 +1952,12 @@ const sinceCharges = [
         coveredByBill: {},
         live: [{ id: 'card', name: 'Card' }],
         cardIds: new Set(['card']),
-        accounts: HOPS.map((id) => ({ id, name: id, lastFour: null })),
+        accounts: HOPS.map((id) => ({
+          id,
+          name: id === input.renamed ? 'New name' : id,
+          lastFour: null,
+          holds: [],
+        })),
         today: day(4),
         toDay: (at) => at,
         isReadSince: () => input.isRead ?? true,
@@ -1941,8 +1975,8 @@ const sinceCharges = [
     const result = run({
       accounts: [
         account('a', 200_000 + net('a'), { holds: ['food'] }),
-        account('b', 100_000 + net('b')),
-        account('c', 100_000 + net('c')),
+        account('b', spare + net('b')),
+        account('c', spare + net('c')),
       ],
       main: 'a',
       assigned: { food: 0 },
@@ -1961,9 +1995,15 @@ const sinceCharges = [
       tickedCardParts,
       waiting: sentMoves,
     });
-    return HOPS.map((id) =>
-      result.byId[id].cardMoney.reduce((sum, entry) => sum + entry.cents, 0),
-    );
+    return {
+      card: HOPS.map((id) =>
+        result.byId[id].cardMoney.reduce((sum, entry) => sum + entry.cents, 0),
+      ),
+      free: HOPS.map((id) => result.byId[id].freeCents),
+      sentOut: HOPS.map((id) =>
+        result.byId[id].waitingOut.reduce((sum, entry) => sum + entry.cents, 0),
+      ),
+    };
   };
   const toB = (cents = 30_000): Sent => ({
     from: 'a',
@@ -1976,7 +2016,7 @@ const sinceCharges = [
       hops: [toB()],
       payFrom: 'b',
       landed: landed.map((entry) => ({ from: 'a', to: 'b', ...entry })),
-    });
+    }).card;
   assert.deepEqual(once([]), [20_000, 30_000, 0], 'ticked');
   assert.deepEqual(once([{ cents: 30_000 }]), [20_000, 30_000, 0], 'landed');
   assert.deepEqual(
@@ -2012,7 +2052,7 @@ const sinceCharges = [
       landed: through
         .slice(0, landed)
         .map(({ from, to, cents }) => ({ from, to, cents })),
-    });
+    }).card;
   assert.deepEqual(routed(0, 0), [50_000, 0, 0]);
   assert.deepEqual(
     [routed(1, 0), routed(1, 1)],
@@ -2030,6 +2070,61 @@ const sinceCharges = [
       [20_000, 0, 30_000],
     ],
     'and after both it is where the card is paid from, landed or not',
+  );
+
+  const before = { free: [150_000, 0, 0], sentOut: [0, 0, 0] };
+  const unread = (ticked: number, renamed?: string) => {
+    const { free, sentOut } = cardScene({
+      hops: through,
+      ticked,
+      payFrom: 'c',
+      isRead: false,
+      spare: 0,
+      renamed,
+    });
+    return { free, sentOut };
+  };
+  assert.deepEqual(unread(0), before);
+  assert.deepEqual(
+    [unread(1), unread(2), unread(1, 'c'), unread(2, 'c')],
+    [
+      { ...before, sentOut: [30_000, 0, 0] },
+      { ...before, sentOut: [30_000, 30_000, 0] },
+      { ...before, sentOut: [30_000, 0, 0] },
+      { ...before, sentOut: [30_000, 30_000, 0] },
+    ],
+    'a tick no balance shows yet carries its card money on its way, so nobody is short, a renamed account included',
+  );
+
+  const off = (ticked: number, landed: [string, string, number][]) => {
+    const { card, free } = cardScene({
+      hops: through,
+      ticked,
+      payFrom: 'c',
+      spare: 0,
+      landed: landed.map(([from, to, cents]) => ({ from, to, cents })),
+    });
+    return { card, isShort: free.some((cents) => (cents ?? 0) < 0) };
+  };
+  assert.deepEqual(
+    [
+      off(2, [
+        ['a', 'b', 30_000],
+        ['b', 'c', 30_000],
+      ]),
+      off(2, [
+        ['a', 'b', 30_000],
+        ['b', 'c', 20_000],
+        ['b', 'c', 10_000],
+      ]),
+      off(1, [['a', 'b', 31_000]]),
+    ],
+    [
+      { card: [20_000, 0, 30_000], isShort: false },
+      { card: [20_000, 0, 30_000], isShort: false },
+      { card: [20_000, 30_000, 0], isShort: false },
+    ],
+    'and a hop the bank moved for another amount, or in two goes, still carries it on',
   );
 }
 

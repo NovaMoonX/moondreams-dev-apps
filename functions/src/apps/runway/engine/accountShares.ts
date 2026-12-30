@@ -1161,7 +1161,7 @@ export function applyWaitingMoves(
       }
       const items = move.parts.reduce<WaitingMove['items']>((merged, part) => {
         if (part.itemId === null) return merged;
-        const key = `${part.itemId}|${move.fromAccountId}`;
+        const key = `${part.itemId}|${move.fromAccountId}|${part.finalAccountId}`;
         const taken = state.used.get(key) ?? 0;
         const cents = Math.min(
           part.cents,

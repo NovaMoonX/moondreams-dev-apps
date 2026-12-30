@@ -142,7 +142,7 @@ export interface CarriedMovesInput {
   /** The items and cards the plan still has, by the name each goes by now. */
   live: readonly { id: string; name: string }[];
   cardIds: ReadonlySet<string>;
-  accounts: readonly Pick<OpenAccount, 'id' | 'name' | 'lastFour'>[];
+  accounts: readonly Pick<OpenAccount, 'id' | 'name' | 'lastFour' | 'holds'>[];
   today: DateOnly;
   /** The person's calendar day an instant falls on. */
   toDay: (at: number) => DateOnly;
@@ -206,16 +206,48 @@ export const getCarriedMoves = (
       (named.length === 0 || named.some((entry) => input.cardIds.has(entry.id)))
     );
   };
-  const finalOf = (entry: TickedNote, finalName: string) => {
-    const onDay = [
-      entry,
-      ...input.notes.filter((other) => other.dayKey === entry.dayKey),
-    ].find(({ note }) => note.toName === finalName);
+  const movedFrom = new Map(
+    input.moves.flatMap((move) => {
+      const entry = linked.get(move.id);
+      return entry === undefined ? [] : [[entry, move.fromAccountId] as const];
+    }),
+  );
+  const fromOf = (entry: TickedNote) =>
+    entry.note.fromAccountId ?? movedFrom.get(entry) ?? null;
+  const hopsBeside = (entry: TickedNote) =>
+    input.notes.filter(
+      (other) => other !== entry && other.dayKey === entry.dayKey,
+    );
+  // Notes name the last account as it was then, so after a rename a part is followed along the day's hops, then to where its item is kept; null for a card with no next hop yet.
+  const finalOf = (
+    entry: TickedNote,
+    part: MoveNote['parts'][number],
+    seen: readonly TickedNote[] = [],
+  ): string | null => {
+    const onDay = [entry, ...hopsBeside(entry)].find(
+      ({ note }) => note.toName === part.finalName,
+    );
     if (onDay !== undefined) return onDay.note.toAccountId;
     const named = input.accounts.filter(
-      (account) => getAccountMoveName(account, input.accounts) === finalName,
+      (account) =>
+        getAccountMoveName(account, input.accounts) === part.finalName,
     );
-    return named.length === 1 ? named[0].id : null;
+    if (named.length === 1) return named[0].id;
+    const itemId = idOf(part);
+    const next = hopsBeside(entry)
+      .filter(
+        (hop) => !seen.includes(hop) && fromOf(hop) === entry.note.toAccountId,
+      )
+      .flatMap((hop) =>
+        hop.note.parts
+          .filter((other) => itemId !== null && idOf(other) === itemId)
+          .map((other) => ({ hop, other })),
+      )[0];
+    return next === undefined
+      ? (input.accounts.find(
+          (account) => itemId !== null && account.holds.includes(itemId),
+        )?.id ?? null)
+      : finalOf(next.hop, next.other, [...seen, entry]);
   };
   const openCentsOf = (billId: string, entry: TickedNote) => {
     const open = (input.billPayments[billId] ?? []).filter(
@@ -242,12 +274,12 @@ export const getCarriedMoves = (
         movedCentsOf.get(entry) ?? entry.note.cents,
       ).flatMap((part): CarriedPart[] => {
         const itemId = idOf(part);
-        const accountId = finalOf(entry, part.finalName);
+        const accountId = finalOf(entry, part) ?? entry.note.toAccountId;
         const cents =
           itemId === null
             ? 0
             : Math.min(part.cents, openCentsOf(itemId, entry));
-        return itemId === null || accountId === null || cents <= 0
+        return itemId === null || cents <= 0
           ? []
           : [{ dayKey: entry.dayKey, itemId, accountId, cents }];
       }),
@@ -268,38 +300,45 @@ export const getCarriedMoves = (
               : other,
           );
     }, []);
-  const movedFrom = new Map(
-    input.moves.flatMap((move) => {
-      const entry = linked.get(move.id);
-      return entry === undefined ? [] : [[entry, move.fromAccountId] as const];
-    }),
-  );
-  const fromOf = (entry: TickedNote) =>
-    entry.note.fromAccountId ?? movedFrom.get(entry) ?? null;
   const isCardPart = (part: MoveNote['parts'][number]) => {
     const id = idOf(part);
     return id !== null && input.cardIds.has(id);
   };
-  const sameCardCents = (
+  const cardCentsFor = (
     entry: TickedNote,
-    part: MoveNote['parts'][number],
+    cardId: string,
+    finalAccountId: string | null,
   ): Cents =>
     entry.note.parts
       .filter(
         (other) =>
           isCardPart(other) &&
-          idOf(other) === idOf(part) &&
-          other.finalName === part.finalName,
+          idOf(other) === cardId &&
+          finalOf(entry, other) === finalAccountId,
       )
       .reduce((sum, other) => sum + other.cents, 0);
-  const hopsBeside = (entry: TickedNote) =>
-    input.notes.filter(
-      (other) => other !== entry && other.dayKey === entry.dayKey,
-    );
+  /** How much of a card's money a transfer brought to an account on the way has been ticked on from there. */
+  const wentOnOf = (
+    entry: TickedNote,
+    cardId: string,
+    finalAccountId: string | null,
+    cents: Cents,
+  ): Cents =>
+    finalAccountId === entry.note.toAccountId
+      ? 0
+      : Math.min(
+          cents,
+          hopsBeside(entry)
+            .filter((hop) => fromOf(hop) === entry.note.toAccountId)
+            .reduce(
+              (sum, hop) => sum + cardCentsFor(hop, cardId, finalAccountId),
+              0,
+            ),
+        );
   // Card money that came through this account on the same payday set out from where the first ticked hop left.
   const originsOf = (
     entry: TickedNote,
-    part: MoveNote['parts'][number],
+    part: { cardId: string; finalAccountId: string | null; cents: Cents },
     seen: readonly TickedNote[] = [],
   ): { fromAccountId: string; cents: Cents }[] => {
     const fromAccountId = fromOf(entry);
@@ -316,7 +355,10 @@ export const getCarriedMoves = (
         found: { fromAccountId: string; cents: Cents }[];
       }>(
         (state, hop) => {
-          const cents = Math.min(state.left, sameCardCents(hop, part));
+          const cents = Math.min(
+            state.left,
+            cardCentsFor(hop, part.cardId, part.finalAccountId),
+          );
           return cents === 0
             ? state
             : {
@@ -338,17 +380,13 @@ export const getCarriedMoves = (
   ): RoutedCardPart[] =>
     parts.filter(isCardPart).flatMap((part) => {
       const cardId = idOf(part) as string;
-      const finalId = finalOf(entry, part.finalName);
-      const isStop = finalId !== entry.note.toAccountId;
-      const wentOn = !isStop
-        ? 0
-        : hopsBeside(entry)
-            .filter((hop) => fromOf(hop) === entry.note.toAccountId)
-            .reduce((sum, hop) => sum + sameCardCents(hop, part), 0);
-      const cents = part.cents - wentOn;
-      return finalId === null || cents <= 0
+      const finalAccountId = finalOf(entry, part);
+      const isStop = finalAccountId !== entry.note.toAccountId;
+      const cents =
+        part.cents - wentOnOf(entry, cardId, finalAccountId, part.cents);
+      return cents <= 0
         ? []
-        : originsOf(entry, { ...part, cents }).map((origin) => ({
+        : originsOf(entry, { cardId, finalAccountId, cents }).map((origin) => ({
             ...origin,
             cardId,
             isStop,
@@ -429,8 +467,29 @@ export const getCarriedMoves = (
   ).landed;
   const partsLeftOf = (entry: TickedNote) =>
     getPartsLeft(entry.note, landedCentsOf.get(entry) ?? 0, isCardPart);
+  // An unlinked transfer counts card money itself only on a direct way into the account the card is paid from, so only that comes off.
+  const stepsLeftOf = (entry: TickedNote) =>
+    cardStepsOf(entry, entry.note.parts).reduce<{
+      landed: Cents;
+      steps: RoutedCardPart[];
+    }>(
+      ({ landed, steps }, step) => {
+        const taken =
+          !step.isStop && step.fromAccountId === fromOf(entry)
+            ? Math.min(step.cents, landed)
+            : 0;
+        return {
+          landed: landed - taken,
+          steps:
+            step.cents > taken
+              ? [...steps, { ...step, cents: step.cents - taken }]
+              : steps,
+        };
+      },
+      { landed: landedCentsOf.get(entry) ?? 0, steps: [] },
+    ).steps;
   const tickedCardParts = unreached.flatMap((entry): TickedCardPart[] =>
-    cardStepsOf(entry, partsLeftOf(entry)).map((step) => ({
+    stepsLeftOf(entry).map((step) => ({
       ...step,
       toAccountId: entry.note.toAccountId,
       on: input.toDay(entry.note.tickedAt),
@@ -465,20 +524,37 @@ export const getCarriedMoves = (
             isSent: true,
             parts: partsLeftOf(entry).flatMap((part) => {
               const itemId = idOf(part);
-              const finalAccountId = finalOf(entry, part.finalName);
-              if (itemId === null || finalAccountId === null) return [];
-              const isCard = input.cardIds.has(itemId);
-              return isCard && finalAccountId !== toAccountId
-                ? []
-                : [
-                    {
-                      itemId: isCard ? `card:${itemId}` : itemId,
-                      name: part.name,
-                      cents: part.cents,
-                      finalAccountId,
-                      ...(isCard ? { cardId: itemId } : {}),
-                    },
-                  ];
+              if (itemId === null) return [];
+              const finalAccountId = finalOf(entry, part);
+              if (!input.cardIds.has(itemId)) {
+                return [
+                  {
+                    itemId,
+                    name: part.name,
+                    cents: part.cents,
+                    finalAccountId: finalAccountId ?? toAccountId,
+                  },
+                ];
+              }
+              // Card money counts where it has reached, so a part ticked on from here is named apart from one still waiting here.
+              const wentOn = wentOnOf(
+                entry,
+                itemId,
+                finalAccountId,
+                part.cents,
+              );
+              return [
+                { at: toAccountId, cents: part.cents - wentOn },
+                { at: finalAccountId ?? toAccountId, cents: wentOn },
+              ]
+                .filter(({ cents }) => cents > 0)
+                .map(({ at, cents }) => ({
+                  itemId: `card:${itemId}`,
+                  name: part.name,
+                  cents,
+                  finalAccountId: at,
+                  cardId: itemId,
+                }));
             }),
           },
         ];

@@ -351,20 +351,22 @@ async function pairOne(
       const [[lineId, note]] = Object.entries(
         toMoveNotes([tick.transfer], ctx.input.accounts),
       );
+      const { [lineId]: oldNote, ...otherNotes } =
+        sealedNotes === null
+          ? {}
+          : openFor<MoveNotesSealed>(ctx, sealedNotes).notes;
+      const isAsAsked = note.cents === Math.abs(out.amountCents);
       transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
         doneLineIds: FieldValue.arrayUnion(tick.lineId),
-        // A move ticked before keeps the note of what it was then, and one for another amount isn't what the phone's list asked for.
+        // A move ticked before keeps the note of what it was then; one for another amount isn't what the phone's list asked for, so an earlier tick's note goes too.
         ...(freshDone.includes(tick.lineId) ||
-        note.cents !== Math.abs(out.amountCents)
+        (!isAsAsked && oldNote === undefined)
           ? {}
           : {
               moveNotes: sealFor(ctx, {
-                notes: {
-                  ...(sealedNotes === null
-                    ? {}
-                    : openFor<MoveNotesSealed>(ctx, sealedNotes).notes),
-                  [lineId]: { ...note, tickedAt: now },
-                },
+                notes: isAsAsked
+                  ? { ...otherNotes, [lineId]: { ...note, tickedAt: now } }
+                  : otherNotes,
               } satisfies MoveNotesSealed),
             }),
       });
