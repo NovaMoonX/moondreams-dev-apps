@@ -1042,7 +1042,8 @@ function PurchaseScreen({
                     isRoomy
                     label={AUTO_PAY_WORDS.itsABill}
                     title={AUTO_PAY_WORDS.billWaitsTitle}
-                    reason={AUTO_PAY_WORDS.billWaitsSub}
+                    subtitle={AUTO_PAY_WORDS.billWaitsSub}
+                    reason={AUTO_PAY_WORDS.billWaitsBody}
                   />
                 )}
               </ActionGroup>

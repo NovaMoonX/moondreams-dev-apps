@@ -32,6 +32,8 @@ export interface AutoBill {
   name: string;
   /** The first due day the app handles: never before tracking began or the day the setting was turned on. */
   since: DateOnly;
+  /** The first due day a charge can settle: `since`, or earlier for a bill already paid before it was added (one made from an older charge). */
+  matchFrom: DateOnly;
   /** Whether the app pays it; the rest are matched to a charge only once the person has picked one. */
   paysItself: boolean;
   /** Null when the bill is pulled from the bank. */
@@ -156,7 +158,7 @@ const isOpenPayment = (
   payment: AutoPayment,
   matched: ReadonlySet<string>,
 ) =>
-  payment.dueOn >= bill.since &&
+  payment.dueOn >= bill.matchFrom &&
   !bill.undoneDueOn.includes(payment.dueOn) &&
   !matched.has(getPaymentKey(bill.id, payment.dueOn)) &&
   (payment.paid === null ||
@@ -484,7 +486,7 @@ export function rankCostChargeCandidates(input: {
   return result;
 }
 
-/** The payment of each bill a charge could be, closest first: due from `pickDaysAfter` days before the charge to `pickDaysBefore` after it, on or after the bill's `since`, not matched, and unpaid or paid with no charge tied; one per bill, its nearest amount then nearest day. */
+/** The payment of each bill a charge could be, closest first: due from `pickDaysAfter` days before the charge to `pickDaysBefore` after it, on or after the bill's `matchFrom`, not matched, and unpaid or paid with no charge tied; one per bill, its nearest amount then nearest day. */
 export function rankBillPayments(input: {
   charge: Pick<OpenPurchase, 'amountCents' | 'date'>;
   bills: readonly AutoBill[];
@@ -504,7 +506,7 @@ export function rankBillPayments(input: {
           (payment) =>
             payment.dueOn >= from &&
             payment.dueOn <= to &&
-            payment.dueOn >= bill.since &&
+            payment.dueOn >= bill.matchFrom &&
             !input.matched.has(getPaymentKey(bill.id, payment.dueOn)) &&
             (payment.paid?.auto?.purchaseId ?? null) === null,
         )
@@ -619,16 +621,25 @@ export const toMatchBills = (
   const undone = getUndoneDueDays(moves);
   return bills.map(({ item, version }) => {
     const paysItself = isAutoBill(version.payload, level);
+    const addedOn = startOfUtcDay(item.createdAt);
+    const planFrom = Math.max(startDate ?? 0, recentFrom ?? 0);
+    const since = Math.max(
+      addedOn,
+      planFrom,
+      paysItself ? (paysItselfFrom[item.id] ?? 0) : 0,
+    );
+    const firstPaidOn = (payments[item.id] ?? []).find(
+      ({ paid }) => paid !== null,
+    )?.dueOn;
     return {
       id: item.id,
       name: version.payload.name,
       paysItself,
-      since: Math.max(
-        startOfUtcDay(item.createdAt),
-        startDate ?? 0,
-        recentFrom ?? 0,
-        paysItself ? (paysItselfFrom[item.id] ?? 0) : 0,
-      ),
+      since,
+      matchFrom:
+        firstPaidOn !== undefined && firstPaidOn < addedOn
+          ? Math.max(firstPaidOn, planFrom)
+          : since,
       cardId: version.payload.paidByCardId ?? null,
       accountId: resolvePayFromAccountId(version.payload.accountId, accounts),
       merchantKeys: matchKeys[item.id] ?? [],

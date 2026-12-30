@@ -42,6 +42,7 @@ import {
   selectAutoChecks,
   selectMatchBills,
 } from '@apps/runway/store/selectors/autoPaySelectors';
+import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,
@@ -343,6 +344,20 @@ const isBillTouched = (docs: NewBillDocs, result: ChargeMatchResult) => {
   );
 };
 
+/** The charge as it is now, since a sync can touch it while the form is open; throws when it is no longer the one the form showed. */
+const getLiveCharge = (shown: OpenPurchase) => {
+  const state = store.getState();
+  const live =
+    selectAllPurchases(state).find(({ id }) => id === shown.id) ?? shown;
+  if (
+    !canTakeBill(live, selectLevel(state)) ||
+    live.amountCents !== shown.amountCents ||
+    live.date !== shown.date
+  )
+    throw new Error(AUTO_PAY_WORDS.changedElsewhere);
+  return live;
+};
+
 /** Adds a bill with a charge as its first payment, in one write, with one Undo for both; throws when neither was written. */
 export function useBillFromCharge() {
   const { user } = useAuth();
@@ -393,7 +408,8 @@ export function useBillFromCharge() {
 
   const save = async (input: NewBillFromCharge) => {
     if (!user) return;
-    const { purchase, billId, bill, dueOn, keptIn } = input;
+    const { billId, bill, dueOn, keptIn } = input;
+    const purchase = getLiveCharge(input.purchase);
     if (claimedCharges.has(purchase.id))
       throw new Error(AUTO_PAY_WORDS.alreadyMatching);
     claimedCharges.add(purchase.id);

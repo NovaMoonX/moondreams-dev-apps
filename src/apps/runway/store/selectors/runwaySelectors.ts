@@ -30,6 +30,7 @@ import {
 import {
   getBillProgress,
   getCostPaid,
+  getOwedPayments,
   getRecordsSinceStart,
   getSettledKey,
   isListed,
@@ -1415,6 +1416,12 @@ export const selectBillPayments = createSelector(
     selectVersions,
   ],
   planAllBillPayments,
+);
+
+/** `selectBillPayments` without the unpaid ones due before a bill was added; for anything that says what is still owed. */
+export const selectOwedBillPayments = createSelector(
+  [selectBillPayments, selectBills],
+  getOwedPayments,
 );
 
 const CHANGEABLE_KINDS = new Set(['envelope', 'goal', 'bill']);

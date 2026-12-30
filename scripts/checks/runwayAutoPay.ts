@@ -52,6 +52,7 @@ const bill = (over: Partial<AutoBill> = {}): AutoBill => ({
   id: 'netflix',
   name: 'Netflix',
   since: at(-60),
+  matchFrom: at(-60),
   paysItself: true,
   cardId: 'venture',
   accountId: null,
@@ -654,6 +655,7 @@ const paymentRows = (dueDays: number[]) =>
   );
   const cut = bill({
     since: at(-3),
+    matchFrom: at(-3),
     payments: [pay(at(-5), 1_599), pay(at(-1), 1_599)],
   });
   assert.deepEqual(

@@ -11,6 +11,8 @@ import { useIsViewShown } from '@/hooks/useIsViewShown';
 interface ConvertLockRowProps {
   label: string;
   reason: string;
+  /** The row's own line when it is shorter than the reason. */
+  subtitle?: string;
   /** A way to fix what the reason names: a tap goes straight to it, since the subtitle already said why. */
   onFix?: () => void;
   /** Matches roomy siblings in its group. */
@@ -22,6 +24,7 @@ interface ConvertLockRowProps {
 function ConvertLockRow({
   label,
   reason,
+  subtitle = reason,
   onFix,
   isRoomy = false,
   title = CONVERT_WORDS.lockedTitle,
@@ -40,7 +43,7 @@ function ConvertLockRow({
         isRoomy={isRoomy}
         icon={<Lock />}
         label={label}
-        subtitle={reason}
+        subtitle={subtitle}
         hasChevron={onFix !== undefined}
         onClick={onFix ?? (() => setIsOpen(true))}
       />

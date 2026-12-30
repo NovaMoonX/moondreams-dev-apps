@@ -2880,7 +2880,9 @@ export const AUTO_PAY_WORDS = {
   itsABillCaption: 'Or a bill',
   itsABill: 'It\u2019s a bill',
   itsABillSub: 'Count it as a bill\u2019s payment',
-  billWaitsSub: 'You can say it\u2019s a bill once it posts',
+  billWaitsSub: 'Once it posts',
+  billWaitsBody:
+    'Come back when your bank posts it, usually in a few days, and you can say which bill it paid.',
   billWaitsTitle: 'It\u2019s still pending',
   billPickNew: 'Make a new bill',
   newBillTitle: 'New bill',
