@@ -3,6 +3,7 @@ import { ListChecks, ListPlus, Mail } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import HelpTip from '@/components/HelpTip';
 import SectionDivider from '@/components/SectionDivider';
@@ -557,6 +558,19 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
     );
   };
 
+  const keepRowsInPlace = (change: () => void) => {
+    const rows = [...(chargesRef.current?.children ?? [])];
+    const firstShown = rows.findIndex(
+      (row) => row.getBoundingClientRect().bottom > 0,
+    );
+    keepInPlace(
+      () => chargesRef.current?.children[Math.max(firstShown, 0)] ?? null,
+      change,
+    );
+  };
+
+  const cancelSelecting = () => keepRowsInPlace(selection.exit);
+
   const selectingHeader = (
     <SectionHeader
       title={NEEDS_HOME_WORDS.chargesHeading}
@@ -580,7 +594,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
             size='sm'
             rounded='full'
             className='h-7 px-3 whitespace-nowrap'
-            onClick={selection.exit}
+            onClick={cancelSelecting}
           >
             {NEEDS_HOME_WORDS.cancelSelect}
           </Button>
@@ -595,9 +609,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       variant='base'
       size='sm'
       className="bg-muted text-foreground! border-border hover:bg-accent relative h-7 min-h-0 gap-1 rounded-full border px-3 py-0 text-sm font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-[7px] after:content-['']"
-      onClick={() => {
-        selection.start();
-      }}
+      onClick={() => keepRowsInPlace(selection.start)}
     >
       <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
       {NEEDS_HOME_WORDS.select}
@@ -608,11 +620,18 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
     <Subview
       title={NEEDS_HOME_WORDS.title}
       onClose={onClose}
-      onBack={selection.isActive ? selection.exit : undefined}
+      onBack={selection.isActive ? cancelSelecting : undefined}
       headerAction={<ValuesEyeButton />}
     >
       <div className='space-y-4'>
-        {isLoaded && isPaused && !selection.isActive && <SortingPausedRow />}
+        {isLoaded && isPaused && (
+          <div
+            inert={selection.isActive}
+            className={selection.isActive ? 'opacity-50' : undefined}
+          >
+            <SortingPausedRow />
+          </div>
+        )}
         {!isLoaded ? (
           <p className='text-muted-foreground text-sm'>
             {NEEDS_HOME_WORDS.loading}
@@ -630,7 +649,10 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
           )
         ) : (
           <>
-            {!selection.isActive && (
+            <div
+              inert={selection.isActive}
+              className={join('space-y-4', selection.isActive && 'opacity-50')}
+            >
               <div>
                 <HelpTip
                   title={NEEDS_HOME_WORDS.title}
@@ -639,65 +661,65 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                   <p>{NEEDS_HOME_WORDS.intro}</p>
                 </HelpTip>
               </div>
-            )}
-            {!selection.isActive && moves.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.movesHeading}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.movesHeading}>
-                      <p>{NEEDS_HOME_WORDS.movesHelp}</p>
-                    </HelpTip>
-                  }
-                />
-                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                  {moves.map((move) => (
-                    <NeedsHomeRow
-                      key={move.purchase.id}
-                      purchase={move.purchase}
-                      sourceName={sourceNameOf(move.purchase)}
-                      name={getMoveName(move)}
-                      kind={
-                        move.others[0].kind === 'cardPayment'
-                          ? NEEDS_HOME_WORDS.cardPaymentKind
-                          : NEEDS_HOME_WORDS.moveKind
-                      }
-                      onOpen={() => setOpenId(move.purchase.id)}
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
-            {!selection.isActive && moneyIn.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.moneyIn}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.moneyIn}>
-                      <p>{NEEDS_HOME_WORDS.moneyInHelp}</p>
-                    </HelpTip>
-                  }
-                />
-                {renderRows(moneyIn)}
-              </div>
-            )}
-            {!selection.isActive && maybeTwice.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.maybeTwice}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.maybeTwice}>
-                      <p>{NEEDS_HOME_WORDS.maybeTwiceHelp}</p>
-                    </HelpTip>
-                  }
-                />
-                {renderRows(maybeTwice, true)}
-              </div>
-            )}
+              {moves.length > 0 && (
+                <div className='space-y-2'>
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.movesHeading}
+                    trailing={
+                      <HelpTip title={NEEDS_HOME_WORDS.movesHeading}>
+                        <p>{NEEDS_HOME_WORDS.movesHelp}</p>
+                      </HelpTip>
+                    }
+                  />
+                  <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                    {moves.map((move) => (
+                      <NeedsHomeRow
+                        key={move.purchase.id}
+                        purchase={move.purchase}
+                        sourceName={sourceNameOf(move.purchase)}
+                        name={getMoveName(move)}
+                        kind={
+                          move.others[0].kind === 'cardPayment'
+                            ? NEEDS_HOME_WORDS.cardPaymentKind
+                            : NEEDS_HOME_WORDS.moveKind
+                        }
+                        onOpen={() => setOpenId(move.purchase.id)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {moneyIn.length > 0 && (
+                <div className='space-y-2'>
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.moneyIn}
+                    trailing={
+                      <HelpTip title={NEEDS_HOME_WORDS.moneyIn}>
+                        <p>{NEEDS_HOME_WORDS.moneyInHelp}</p>
+                      </HelpTip>
+                    }
+                  />
+                  {renderRows(moneyIn)}
+                </div>
+              )}
+              {maybeTwice.length > 0 && (
+                <div className='space-y-2'>
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.maybeTwice}
+                    trailing={
+                      <HelpTip title={NEEDS_HOME_WORDS.maybeTwice}>
+                        <p>{NEEDS_HOME_WORDS.maybeTwiceHelp}</p>
+                      </HelpTip>
+                    }
+                  />
+                  {renderRows(maybeTwice, true)}
+                </div>
+              )}
+            </div>
             {charges.length > 0 && (
               <div className='space-y-2'>
                 {selection.isActive ? (
-                  <div className='sticky-day-bar bg-background top-14! py-2'>
+                  <div className='sticky-day-bar bg-background top-[calc(var(--site-banner-inset,0px)+3.5rem)]! py-2'>
                     {selectingHeader}
                   </div>
                 ) : (

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 
 // A list people can pick several rows from starts on press and hold as well as its Select chip
 // (docs/conventions/design-ux.md "A list that asks the same question on every row can be answered in bulk").
-// Every caller of useSelection must reach its `begin`, which starts the mode with the held row ticked.
+// Every caller of useSelection, or of an app's hook over it, must reach `selection.begin`, which starts the mode with
+// the held row ticked. It proves the call is there, not that the row fires it: a walk on a touch screen does that.
 const ROOT = 'src';
 
 // A picker that is always picking has no mode to start: the file and why.
@@ -17,15 +18,18 @@ const listFiles = (dir: string): string[] =>
   });
 
 const callsSelection = (source: string) =>
-  /(?<!function )\buseSelection\(/.test(source);
-const wiresHold = (source: string) =>
-  /\.begin\b|\{[^}]*\bbegin\b[^}]*\}\s*=\s*selection\b/.test(source);
+  /(?<!function )\buse\w*Selection\(/.test(source);
+const wiresHold = (source: string) => /\bselection\.begin\b/.test(source);
 
 const selfTest = () => {
   const cases: [string, boolean][] = [
-    ['const s = useSelection(); s.start();', false],
-    ['const s = useSelection(); onHold={() => s.begin([id])}', true],
-    ['const selection = useSelection(); const { begin } = selection;', true],
+    ['const selection = useSelection(); selection.start();', false],
+    ['const selection = useSelection(); recorder.begin();', false],
+    ['const selection = useListSelection(ids);', false],
+    [
+      'const selection = useSelection(); onHold={() => selection.begin([id])}',
+      true,
+    ],
   ];
   const wrong = cases.filter(
     ([source, expected]) =>
@@ -59,4 +63,6 @@ stale.forEach((entry) =>
   console.error(`${entry.path}: allowed here but no longer uses useSelection.`),
 );
 if (missing.length + stale.length > 0) process.exit(1);
-console.log(`Press and hold starts selecting in all ${callers.length} lists.`);
+console.log(
+  `All ${callers.length} files that select from a list call selection.begin.`,
+);

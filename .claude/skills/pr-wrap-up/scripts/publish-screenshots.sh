@@ -20,28 +20,37 @@ for file in "${files[@]}"; do
 done
 [ ${#long[@]} -eq 0 ] || { printf 'rename to 40 characters or fewer: %s\n' "${long[@]}" >&2; exit 1; }
 
-WT="$(mktemp -d)"
-trap 'git -C "$ROOT" worktree remove --force "$WT" >/dev/null 2>&1 || true' EXIT
+# A throwaway bare repo that reads only the branch's file list, never the pictures already on it.
+REPO="$(mktemp -d)"
+trap 'rm -rf "$REPO"' EXIT
+git init -q --bare "$REPO"
+git -C "$REPO" remote add origin "$(git remote get-url origin)"
+export GIT_INDEX_FILE="$REPO/screenshots-index"
+export GIT_AUTHOR_NAME="$(git log -1 --format=%an)" GIT_AUTHOR_EMAIL="$(git log -1 --format=%ae)"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 
-if git ls-remote --exit-code --heads origin pr-screenshots >/dev/null 2>&1; then
-  git fetch -q origin pr-screenshots
-  git worktree add -q --detach "$WT" origin/pr-screenshots
-else
-  git worktree add -q --detach "$WT" HEAD
-  git -C "$WT" checkout -q --orphan pr-screenshots
-  git -C "$WT" rm -rfq . >/dev/null 2>&1 || true
-fi
-
-mkdir -p "$WT/pr-$PR"
-cp "${files[@]}" "$WT/pr-$PR/"
-git -C "$WT" add "pr-$PR"
-git -C "$WT" commit -q -m "Screenshots for PR #$PR" --allow-empty
+SHA=""
 for attempt in 1 2 3; do
-  git -C "$WT" push -q origin HEAD:refs/heads/pr-screenshots && break
-  git -C "$WT" fetch -q origin pr-screenshots && git -C "$WT" rebase -q origin/pr-screenshots
+  rm -f "$GIT_INDEX_FILE"
+  parent=()
+  if git ls-remote --exit-code --heads origin pr-screenshots >/dev/null; then
+    git -C "$REPO" fetch -q --depth 1 --filter=blob:none origin pr-screenshots
+    parent=(-p "$(git -C "$REPO" rev-parse FETCH_HEAD)")
+    git -C "$REPO" read-tree FETCH_HEAD
+  fi
+  for file in "${files[@]}"; do
+    blob="$(git -C "$REPO" hash-object -w "$(realpath "$file")")"
+    git -C "$REPO" update-index --add --cacheinfo "100644,$blob,pr-$PR/$(basename "$file")"
+  done
+  tree="$(git -C "$REPO" write-tree --missing-ok)"
+  commit="$(git -C "$REPO" commit-tree "$tree" "${parent[@]}" -m "Screenshots for PR #$PR")"
+  if git -C "$REPO" push -q origin "$commit:refs/heads/pr-screenshots"; then
+    SHA="$commit"
+    break
+  fi
 done
+[ -n "$SHA" ] || { echo "the push to pr-screenshots failed three times" >&2; exit 1; }
 
-SHA="$(git -C "$WT" rev-parse HEAD)"
 for file in "${files[@]}"; do
   name="$(basename "$file")"
   echo "<img alt=\"${name%.png}\" src=\"https://raw.githubusercontent.com/$SLUG/$SHA/pr-$PR/$name\" width=\"300\">"
