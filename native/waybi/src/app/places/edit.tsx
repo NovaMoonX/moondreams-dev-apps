@@ -107,6 +107,13 @@ export default function EditPlace() {
   const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
+  const kind = kindWhileNaming({
+    picked,
+    savedKind: isNew || !params.kind ? undefined : asKind(params.kind),
+    savedName: isNew ? undefined : params.name,
+    name,
+    category: params.category,
+  });
   const isUnkind = hasBlockedWord(name);
   const isChanged =
     center.lat !== start.lat ||
@@ -146,10 +153,7 @@ export default function EditPlace() {
 
   const fields = (address: string) => ({
     name: cleanName ?? '',
-    kind:
-      params.kind && name === params.name
-        ? asKind(params.kind)
-        : kindForName(name, params.category),
+    kind,
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -163,7 +167,7 @@ export default function EditPlace() {
     const place = {
       pid: newPid,
       name: cleanName ?? '',
-      kind: kindForName(name, params.category),
+      kind,
       lat: String(center.lat),
       lng: String(center.lng),
       radiusM: String(radiusM),
