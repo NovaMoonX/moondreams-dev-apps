@@ -363,6 +363,7 @@ export async function openDay(
           parts: note.parts.map((part) => ({
             ...part,
             itemId: part.itemId ?? null,
+            finalAccountId: part.finalAccountId ?? null,
           })),
         },
       ]),
