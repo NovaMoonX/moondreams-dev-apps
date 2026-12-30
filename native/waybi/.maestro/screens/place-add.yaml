@@ -74,19 +74,17 @@ appId: dev.moondreams.waybi
     timeout: 5000
 - assertVisible:
     id: place-map-icon
-# Renamed in the name field, the picked icon stays.
+# Renamed with the Gym chip (which on its own brings the gym icon), the picked icon stays. Chips, not typing: on the
+# folded Fold the keyboard didn't always close, which left the Icon row out of reach (Dec 30).
 - scrollUntilVisible:
     element:
-      id: place-name
+      text: Gym
     direction: UP
     timeout: 10000
-- tapOn:
+- tapOn: Gym
+- assertVisible:
     id: place-name
-- eraseText: 20
-- inputText: Grandma
-- hideKeyboard
-- waitForAnimationToEnd:
-    timeout: 2000
+    text: Gym
 - scrollUntilVisible:
     element:
       id: place-icon-change
