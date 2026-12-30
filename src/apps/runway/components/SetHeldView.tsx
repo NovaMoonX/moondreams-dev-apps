@@ -525,7 +525,13 @@ function SetHeldView({
             : []),
           ...(freeChange === null
             ? []
-            : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
+            : [
+                {
+                  name: freeChange.name,
+                  text: freeIn(freeChange.spare),
+                  mark: <PriorityMark kind='free' />,
+                },
+              ]),
         ];
 
   const getFreeName = () => {

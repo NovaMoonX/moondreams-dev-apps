@@ -273,6 +273,7 @@ function MoveLeftoverView({
               {
                 name: SET_HELD_WORDS.freeInAccount(ownAccount.name),
                 text: `${formatCents(ownShare.freeCents)} → ${formatCents(ownShare.freeCents + cents)}`,
+                mark: <PriorityMark kind='free' />,
               },
             ]
           : []),
