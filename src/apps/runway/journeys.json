@@ -1323,6 +1323,45 @@
           "screen": "HomeScreen"
         }
       ]
+    },
+    {
+      "id": "newbill",
+      "name": "Make a bill from a charge",
+      "person": "The owner, who tracks",
+      "levels": ["track", "link"],
+      "issue": null,
+      "steps": [
+        {
+          "say": "The phone bill came off the card, and Runway doesn't know it as a bill yet. Open the charge.",
+          "tap": "Mint Mobile",
+          "screen": "NeedsHomeScreen"
+        },
+        {
+          "say": "Under the envelopes, say it is a bill.",
+          "tap": "It’s a bill",
+          "screen": "PurchaseScreen"
+        },
+        {
+          "say": "The bills due around that day are listed. This is none of them.",
+          "tap": "Make a new bill",
+          "screen": "BillPickView"
+        },
+        {
+          "say": "The name, amount, day and card are filled in from the charge. Only how often it repeats is asked.",
+          "tap": "Monthly",
+          "screen": "BillForm"
+        },
+        {
+          "say": "Add it. The charge is its first payment.",
+          "tap": "Add",
+          "screen": "BillForm"
+        },
+        {
+          "say": "The charge has left the list, and Undo takes back the bill and the payment together.",
+          "tap": null,
+          "screen": "NeedsHomeScreen"
+        }
+      ]
     }
   ]
 }

@@ -450,3 +450,19 @@ A change that touches a journey is walked at every level it lists, in every stat
 4. Place it.
 5. All placed. Done closes the sheet.
 6. The card is gone from Home.
+
+## `newbill` Make a bill from a charge
+
+- **For:** The owner, who tracks. A regular payment Runway has no bill for.
+- **Levels:** Track, Link
+- **Built by:** no redesign issue; it is how the app works today
+- **By level:**
+  - Track: only a purchase read from an email can be one, since nothing comes from the bank.
+  - Link: later charges like it are matched to the bill on their own.
+
+1. The phone bill came off the card, and Runway doesn't know it as a bill yet. Open the charge.
+2. Under the envelopes, say it is a bill.
+3. The bills due around that day are listed. This is none of them.
+4. The name, amount, day and card are filled in from the charge. Only how often it repeats is asked.
+5. Add it. The charge is its first payment.
+6. The charge has left the list, and Undo takes back the bill and the payment together.

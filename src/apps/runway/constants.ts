@@ -2882,7 +2882,7 @@ export const AUTO_PAY_WORDS = {
   itsABillSub: 'Count it as a bill\u2019s payment',
   billWaitsSub: 'You can say it\u2019s a bill once it posts',
   billWaitsTitle: 'It\u2019s still pending',
-  billPickNew: 'Not one of these? Make a new bill',
+  billPickNew: 'Make a new bill',
   newBillTitle: 'New bill',
   newBillFirst: 'This charge becomes its first payment.',
   newBillDueTitle: 'Which day was this payment due?',
