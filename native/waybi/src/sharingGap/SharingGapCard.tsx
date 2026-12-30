@@ -33,7 +33,11 @@ export function SharingGapCard({
     <View
       testID={`sharing-gap-${phase.kind}`}
       accessibilityLiveRegion='polite'
-      onLayout={onLayout}
+      onLayout={(event: LayoutChangeEvent) => {
+        // Test builds log when each card is on screen, to tell a late card from a phone check's slow look.
+        if (__DEV__) console.log(`[Sharing card] ${phase.kind}`);
+        onLayout?.(event);
+      }}
       className='bg-popover border-border w-full max-w-[560px] flex-row items-start gap-3 rounded-[20px] border py-3 pl-4 pr-1'
     >
       {phase.kind === 'starting' ? (

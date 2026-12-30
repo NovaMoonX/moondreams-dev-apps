@@ -14,11 +14,15 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: Kai
     timeout: 20000
+# This card's spinner never stops, so each look at the screen takes far longer here: this step took 29 seconds on the
+# OnePlus 12, where the other cards took 6 to 16, and on the unfolded Fold the card was up and 15 seconds went by
+# without a look that saw it (#2041's run, Dec 30). Waybi logs when it drew each card ("[Sharing card] starting"), so
+# the phone's log tells a late card from a slow look.
 - openLink: waybi://dev/gap?show=starting
 - extendedWaitUntil:
     visible:
       id: sharing-gap-starting
-    timeout: 15000
+    timeout: 45000
 - takeScreenshot: 01-starting-again
 - openLink: waybi://dev/gap?show=failed
 - extendedWaitUntil:
