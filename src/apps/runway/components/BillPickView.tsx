@@ -110,7 +110,11 @@ function BillPickView({
           />
         ))}
       </ul>
-      <CantFindItButton onClick={onMakeNew} isDisabled={busyId !== null}>
+      <CantFindItButton
+        isCompact
+        onClick={onMakeNew}
+        isDisabled={busyId !== null}
+      >
         {AUTO_PAY_WORDS.billPickNew}
       </CantFindItButton>
     </div>

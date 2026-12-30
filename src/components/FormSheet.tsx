@@ -9,6 +9,7 @@ import Drawer from '@/components/Drawer';
 import { useSheetHistory } from '@/hooks/useBackHistory';
 import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useDrawnBeforePaint } from '@/hooks/useDrawnBeforePaint';
 import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 const SHORT_SCREEN_MAX_HEIGHT = 599;
@@ -66,6 +67,7 @@ function FormSheet({
   viewKey,
 }: FormSheetProps) {
   const isViewShown = useIsViewShown();
+  useDrawnBeforePaint(isViewShown);
   const isOpen = isAsked && isViewShown;
   const { isBelow } = useMediaQuery();
   const isShort = useIsShortScreen(SHORT_SCREEN_MAX_HEIGHT);

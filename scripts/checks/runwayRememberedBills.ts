@@ -43,6 +43,7 @@ const bill = (over: Partial<AutoBill> = {}): AutoBill => ({
   id: 'netflix',
   name: 'Netflix',
   since: at(-60),
+  matchFrom: at(-60),
   paysItself: false,
   cardId: null,
   accountId: null,
@@ -274,6 +275,7 @@ assert.deepEqual(
     id: 'old',
     name: 'Old',
     since: at(5),
+    matchFrom: at(5),
     payments: [pay(at(0), 1_500)],
   });
   const ranked = rankBillPayments({

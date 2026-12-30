@@ -21290,6 +21290,7 @@ const checkRulePlacements = () => {
     id: 'safeway-bill',
     name: 'Safeway',
     since: planDay - 60 * LINK_DAY_MS,
+    matchFrom: planDay - 60 * LINK_DAY_MS,
     paysItself: true,
     cardId: 'c1',
     accountId: null,

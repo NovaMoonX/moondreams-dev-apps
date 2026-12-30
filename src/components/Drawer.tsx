@@ -7,6 +7,7 @@ import {
 
 import { Drawer as LibraryDrawer } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { useDrawnBeforePaint } from '@/hooks/useDrawnBeforePaint';
 import { useIsViewShown } from '@/hooks/useIsViewShown';
 
 type DrawerProps = Omit<
@@ -20,6 +21,34 @@ const FLICK_PX_PER_MS = 0.5;
 const FLICK_MIN_PX = 48;
 const SETTLE_MS = 220;
 const STILL_OPEN_CHECKS_MS = [100, 320];
+const SWAP_MS = 250;
+
+const lastTaken: { surface: HTMLElement | null; at: number } = {
+  surface: null,
+  at: 0,
+};
+
+const getDialog = (surface: HTMLElement) =>
+  surface.closest<HTMLElement>('[role="dialog"]');
+
+const noteTaken = (surface: HTMLElement) => {
+  const isUp =
+    getDialog(surface)?.dataset.drawerOpen === 'true' &&
+    !surface.style.transform;
+  if (!isUp) return;
+  lastTaken.surface = surface;
+  lastTaken.at = performance.now();
+};
+
+// A drawer that replaces one still up (a form opened from a sheet, and the way back) is already up, so nothing slides or flashes.
+const markSwappedIn = (surface: HTMLElement) => {
+  const isSwap =
+    lastTaken.surface !== null &&
+    !lastTaken.surface.isConnected &&
+    performance.now() - lastTaken.at < SWAP_MS;
+  lastTaken.surface = null;
+  if (isSwap) getDialog(surface)?.setAttribute('data-swapped-in', 'true');
+};
 
 const HANDLE =
   "[&>div]:pt-5 before:pointer-events-none before:absolute before:top-2 before:left-1/2 before:z-10 before:h-1.5 before:w-12 before:-translate-x-1/2 before:rounded-full before:bg-popover-foreground/35 before:content-['']";
@@ -183,9 +212,16 @@ function Drawer({
     closeRef.current = onClose;
   });
 
+  useDrawnBeforePaint(isViewShown);
+
   const attach = useCallback((surface: HTMLDivElement | null) => {
     if (!surface) return;
-    return attachSwipe(surface, () => closeRef.current());
+    markSwappedIn(surface);
+    const detachSwipe = attachSwipe(surface, () => closeRef.current());
+    return () => {
+      noteTaken(surface);
+      detachSwipe();
+    };
   }, []);
 
   // A closed sheet leaves the page from an effect, which a hidden view never runs.

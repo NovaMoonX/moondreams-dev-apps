@@ -21,7 +21,7 @@ import {
 } from '@apps/runway/store/selectors/historySelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
-  selectBillPayments,
+  selectOwedBillPayments,
   selectEnvelopes,
 } from '@apps/runway/store/selectors/runwaySelectors';
 import type { DateOnly } from '@apps/runway/types';
@@ -46,7 +46,9 @@ export function useMoneySeries(
   const isTrack = useAppSelector((state) =>
     isTrackingLevel(selectLevel(state)),
   );
-  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const payments = useAppSelector((state) =>
+    selectOwedBillPayments(state, today),
+  );
   const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
   const envelopeIds = useMemo(
     () => new Set(envelopes.map(({ item }) => item.id)),

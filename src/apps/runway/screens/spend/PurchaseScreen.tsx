@@ -1029,7 +1029,11 @@ function PurchaseScreen({
                     hasChevron
                     icon={<ReceiptText />}
                     label={AUTO_PAY_WORDS.itsABill}
-                    subtitle={AUTO_PAY_WORDS.itsABillSub}
+                    subtitle={
+                      billChoices.length > 0
+                        ? AUTO_PAY_WORDS.itsABillSub
+                        : AUTO_PAY_WORDS.itsANewBillSub
+                    }
                     isDisabled={isBusy}
                     onClick={() =>
                       billChoices.length > 0
@@ -1042,7 +1046,8 @@ function PurchaseScreen({
                     isRoomy
                     label={AUTO_PAY_WORDS.itsABill}
                     title={AUTO_PAY_WORDS.billWaitsTitle}
-                    reason={AUTO_PAY_WORDS.billWaitsSub}
+                    subtitle={AUTO_PAY_WORDS.billWaitsSub}
+                    reason={AUTO_PAY_WORDS.billWaitsBody}
                   />
                 )}
               </ActionGroup>
