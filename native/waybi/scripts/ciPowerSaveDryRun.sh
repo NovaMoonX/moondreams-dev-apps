@@ -76,6 +76,7 @@ case "\$args" in
       echo "\$(stamp \$(( morning + 122 )))  1000  1000 I WaybiTimeline: service running"
       echo "\$(stamp \$(( morning + 122 )))  1000  1000 I WaybiTimeline: spot fence removed: the service is back"
     fi ;;
+  *"set-test-provider-location network"*) touch "\$SIM/network-fed" ;;
   *"am stopservice"*) touch "\$SIM/stopped" ;;
   # The tracking service is still asked for, so its process keeps coming back until the script stops it (Dec 30).
   *"shell pidof"*) [ -e "\$SIM/stopped" ] || echo 5229 ;;
@@ -100,6 +101,8 @@ if [ "$rc" -ne 0 ] || grep -qE "unbound variable|command not found|syntax error"
   echo "FAIL: ciPowerSave.sh's dry run ($CASE) didn't reach its end (exit $rc)."
   exit 1
 fi
+# Geofences go by network location, so the script must feed it (Dec 30).
+[ -e "$SIM/network-fed" ] || { echo "FAIL: the dry run ($CASE): the script never fed network location, which Android's geofences use."; exit 1; }
 grep -q "Probe ($CASE): a geofence event started the tracking service" scripts/../.qa/ci/power-save/proved.txt 2>/dev/null \
   || { echo "$out" | tail -n 25; echo "FAIL: the dry run ($CASE) ended without the probe's pass line."; exit 1; }
 echo "ok: ciPowerSave.sh's morning case ($CASE) runs to its end with a stand-in phone"
