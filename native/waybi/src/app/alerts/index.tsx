@@ -9,7 +9,7 @@ import { AlertPerson, Card, CircleHeading, Note, RowLine, Toggle } from '@/alert
 import { useAuth } from '@/auth/AuthProvider';
 import { Copy, goBack, PageHeader, useAndroidBack } from '@/circles/parts';
 import { useMinuteClock, useMyCircles, useMyQuietPlaces } from '@/data/alerts';
-import { type AlertsAboutMe, alertsAboutMe, listNames, type MyAlertPlace } from '@/data/alertsModel';
+import { addedByLine, type AlertsAboutMe, alertsAboutMe, listNames, type MyAlertPlace } from '@/data/alertsModel';
 import { useMyBlocks } from '@/data/blocks';
 import { setHeardHere } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
@@ -63,7 +63,7 @@ export default function AlertsAboutYouScreen() {
           <TabButton label='By place' isOn={tab === 'place'} onPress={() => setTab('place')} />
         </View>
 
-        {view ? tab === 'person' ? <ByPerson view={view} /> : <ByPlace view={view} onFlip={flip} /> : null}
+        {view ? tab === 'person' ? <ByPerson view={view} /> : <ByPlace view={view} myUid={user?.uid ?? ''} onFlip={flip} /> : null}
 
         <Note
           icon='info'
@@ -158,7 +158,7 @@ function ByPerson({ view }: { view: AlertsAboutMe }) {
   );
 }
 
-function ByPlace({ view, onFlip }: { view: AlertsAboutMe; onFlip: (place: MyAlertPlace) => void }) {
+function ByPlace({ view, myUid, onFlip }: { view: AlertsAboutMe; myUid: string; onFlip: (place: MyAlertPlace) => void }) {
   if (view.places.length === 0)
     return (
       <Text className='text-muted-foreground font-sans text-[15px] leading-5'>
@@ -183,6 +183,13 @@ function ByPlace({ view, onFlip }: { view: AlertsAboutMe; onFlip: (place: MyAler
                     <Text numberOfLines={2} className='font-sans-extrabold text-foreground text-base'>
                       {place.name}
                     </Text>
+                    {/* Two places with one name in a circle (yours and Kai's School) say who added each, as on Kai's
+                        alerts (Dec 30). */}
+                    {addedByLine(place, places, myUid) ? (
+                      <Text className='text-muted-foreground font-sans text-[13px]'>
+                        {addedByLine(place, places, myUid)}
+                      </Text>
+                    ) : null}
                     <Text className='text-muted-foreground font-sans text-[13px]'>
                       {place.isHeard ? "People can hear when I'm here" : "Nobody hears when I'm here"}
                     </Text>

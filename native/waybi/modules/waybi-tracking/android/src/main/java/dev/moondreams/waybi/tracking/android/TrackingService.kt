@@ -284,7 +284,9 @@ class TrackingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.waybi_tracking_notification)
             .setContentTitle("Waybi is keeping an eye out")
-            .setContentText("Sharing your location with the people you picked")
+            // True also while the location isn't updating or can't be read, when the server's "Your location isn't
+            // updating" may sit right under it (Dec 30): it never says the location is being shared right now.
+            .setContentText("Shares your spot when your phone can find you")
             .setOngoing(true)
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_LOW)

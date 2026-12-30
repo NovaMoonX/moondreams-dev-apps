@@ -60,8 +60,19 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: check-in-live
 - extendedWaitUntil:
-    visible: You went Live for Kai for 1 hour.
+    visible: Kai can see you Live for 1 hour.
     timeout: 30000
 - assertNotVisible:
     id: check-in-live
+# Never a dead end (Dec 30): the title, the back button and Done stay once answered.
+- assertVisible: Check-in
+- assertVisible:
+    id: check-in-done
 - takeScreenshot: 04-check-in-answered
+# Done goes on to the map, so the page is never a dead end (Dec 30).
+- tapOn:
+    id: check-in-done
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000

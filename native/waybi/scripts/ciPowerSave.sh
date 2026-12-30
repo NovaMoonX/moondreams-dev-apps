@@ -104,13 +104,14 @@ feed() {
   local lat lon
   # C: 300 m north of B, for the morning case where the phone moved while power saving was on.
   case "$PLACE" in A) lat=40.680000; lon=-73.950000 ;; C) lat=$(awk -v b="$B_LAT" 'BEGIN{printf "%.6f", b+0.0027}'); lon=-73.950000 ;; *) lat=$B_LAT; lon=-73.950000 ;; esac
-  if [ "$feed_mode" = console ]; then
-    adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
-  else
-    timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
-  fi
-  # Network location too, as ciPlaceArrival.sh does: Android's geofences go by it, so a GPS-only feed leaves them on an
-  # old spot (Dec 30: the spot fence went up and Play services' last fix stayed at another flow's place, no event).
+  [ "$feed_mode" = console ] && { adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true; }
+  # The GPS test provider always, not only without the console: Maestro's setLocation at the flow's start leaves one
+  # at its own place, which the console's fix can't reach, so the fused fix stayed there (Dec 30, #2056's step proof:
+  # stuck from the first step, before any power saving step).
+  timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
+  # Network location too, as ciPlaceArrival.sh does: Android's geofences and Waybi's low-power and fallback requests go
+  # by it, and the flow's start leaves it at the screens' Home (Dec 30, #2051's probes: a GPS-only feed left the phone
+  # there, with no event and no fix that moved).
   timeout 15 adb shell cmd location providers set-test-provider-location network --location "$lat,$lon" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
 }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
@@ -124,8 +125,10 @@ at_c() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b + 0.0015) 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
 timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null > /dev/null 2>&1 || true
-timeout 15 adb shell cmd location providers add-test-provider network < /dev/null > /dev/null 2>&1 || true
-timeout 15 adb shell cmd location providers set-test-provider-enabled network true < /dev/null > /dev/null 2>&1 || true
+for prov in gps network; do
+  timeout 15 adb shell cmd location providers add-test-provider "$prov" < /dev/null > /dev/null 2>&1 || true
+  timeout 15 adb shell cmd location providers set-test-provider-enabled "$prov" true < /dev/null > /dev/null 2>&1 || true
+done
 feed_for 30
 # Stop within a minute when the phone's location doesn't follow the feed, rather than blame Waybi 30 minutes later
 # (#2051, Dec 30: Maestro's setLocation left the fused provider at its own place).
