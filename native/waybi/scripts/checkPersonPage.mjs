@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { directionsFrom } from '../src/lib/directions.ts';
 import { openInMapsAction } from '../src/map/openInMaps.ts';
-import { detailLine } from '../src/person/personLine.ts';
+import { detailLine, keepUnits, whereLines } from '../src/person/personLine.ts';
 import { closeFact, directionsButton, exactLine, howClose, updatedFact } from '../src/person/personSummary.ts';
 import { BREAK_TILL_BACK, breakIsOpenEnded } from '../src/data/breakTimes.ts';
 import { formatDistance } from '../src/lib/units.ts';
@@ -154,6 +154,14 @@ check('the line under a name says where they are, or why it can\'t', () => {
   assert.equal(line({ spotMs: null }), 'Nothing from their phone yet');
   assert.equal(line({ spotMs: null, loading: true }), 'Finding their spot…');
   assert.equal(line({ spotMs: null, failed: true }), "Couldn't load their spot");
+});
+
+check('the line under a name never starts a line with a dot: own lines at larger text, the dot held to the word before it otherwise', () => {
+  assert.deepEqual(whereLines('On Brooklyn Avenue, New York · 2,573 mi away', 1.3), ['On Brooklyn Avenue, New York', '2,573\u00a0mi\u00a0away']);
+  assert.deepEqual(whereLines('On Brooklyn Avenue · 2 mi away', 1), ['On Brooklyn Avenue\u00a0· 2\u00a0mi\u00a0away']);
+  assert.deepEqual(whereLines('Hidden', 1.3), ['Hidden']);
+  // person--01-kai-live, Dec 29: "3" ended one line and "mph" started the next.
+  assert.equal(keepUnits('On Brooklyn Avenue · 3 mph · 100 km/h'), 'On Brooklyn Avenue · 3\u00a0mph · 100\u00a0km/h');
 });
 
 console.log(`Person page checks: ${passed}/${passed + failed} passed`);

@@ -8,8 +8,8 @@ member the owner shares On the map or Live with and isn't on a break from), `way
 the same, but only through a circle the owner keeps on Live), `waybi/points/$uid` (the owner only), circles and their
 members, each person's circle list, direct shares, and the function-written `waybi/access` and `waybi/directTo`
 (`waybi/circleTombstones` has no client read or write: it retires a removed circle's id; nor have `waybi/invites`,
-`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports` and
-`waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/deletions/$uid`
+`waybi/circleInvites` and `waybi/inviteMisses`, which only the invite callables use, nor `waybi/problemReports`,
+`waybi/personReports` and `waybi/reportSends`, which only the report functions use), `waybi/myReports/$uid` (a person's own reports, read by them), `waybi/rulesOk/$uid` (which rules they agreed to, theirs alone), `waybi/deletions/$uid`
 (a pending account deletion: its owner reads it, only the deletion callables write it, and while it stands nobody
 else reads the person's spot and their phone adds no spot or day history), and places: each
 person's own (`waybi/userPlaces/$uid`), a circle's (`waybi/circlePlaces/$cid`, its members; changed by its maker, or by
@@ -55,7 +55,7 @@ def seed_sharing(me, live, point, stream):
     seconds before the trigger catches up, and must never let a read through on its own."""
     s = {k: f'{k}-{NOW}' for k in ('blockedMe', 'blockedDirect', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                    'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
-                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending')}
+                                   'ownerLeft', 'direct', 'expired', 'stranger', 'leave', 'breakOne', 'pending', 'clearing')}
     c = {k: f'c-{k}-{NOW}' for k in ('blockedMe', 'live', 'stream', 'streamBreak', 'goLive', 'goLiveOver', 'goLiveNothing',
                                      'goLiveBreak', 'goLiveBreakOver', 'places', 'nothing', 'onBreak', 'breakOver', 'removedMe',
                                      'ownerLeft', 'leave', 'pending')}
@@ -110,8 +110,10 @@ def seed_sharing(me, live, point, stream):
     call('PUT', f'waybi/direct/{s["blockedDirect"]}/{me}', {'until': NOW + hour, 'createdAt': NOW}, 'owner')
     for k in ('blockedMe', 'blockedDirect'):
         call('PUT', f'waybi/blocks/{s[k]}/{me}', {'at': NOW, 'name': 'Me'}, 'owner')
+    call('PUT', 'waybi/personReports/WP-1', {'uid': me, 'about': {'uid': s['live'], 'reason': 'other'}, 'words': 'hi'}, 'owner')
     # Only the deletion callable writes this; the rules hide the person while it stands.
     call('PUT', f'waybi/deletions/{s["pending"]}', {'requestedAt': NOW, 'deleteAt': NOW + 14 * 86400000}, 'owner')
+    call('PUT', f'waybi/deletions/{s["clearing"]}', {'requestedAt': NOW, 'deleteAt': NOW, 'startedAt': NOW}, 'owner')
     # A circle the sharing trigger removed once nobody was left in it: only its tombstone remains.
     c['removed'] = f'c-removed-{NOW}'
     call('PUT', f'waybi/circleTombstones/{c["removed"]}', True, 'owner')
@@ -281,6 +283,16 @@ def sharing_cases(me, me_tok, sharing):
         ('invites: someone gives an invite more uses', 'PATCH', 'waybi/invites/K7Q4MD', {'usesLeft': 99}, me_tok, 'deny'),
         ('invites: a member reads their circle\'s current code', 'GET', f'waybi/circleInvites/{c["live"]}', None, me_tok, 'deny'),
         ('invites: someone clears their own wrong guesses', 'DELETE', f'waybi/inviteMisses/{me}', None, me_tok, 'deny'),
+        # Waybi's rules: only the person says they agreed, on the server's clock, and only they can read it.
+        ('rules: a person agrees', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('rules: a person reads their own yes', 'GET', f'waybi/rulesOk/{me}', None, me_tok, 'allow'),
+        ('rules: someone in their circle reads it', 'GET', f'waybi/rulesOk/{me}', None, tok['live'], 'deny'),
+        ('rules: someone agrees for another person', 'PUT', f'waybi/rulesOk/{s["live"]}', {'version': 1, 'at': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('rules: a person writes their own date', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': 1000}, me_tok, 'deny'),
+        ('rules: a person agrees to no version', 'PUT', f'waybi/rulesOk/{me}', {'at': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('rules: a yes with something more in it', 'PUT', f'waybi/rulesOk/{me}', {'version': 1, 'at': {'.sv': 'timestamp'}, 'note': 'hi'}, me_tok, 'deny'),
+        ('rules: someone who has asked to delete their account agrees', 'PUT', f'waybi/rulesOk/{s["pending"]}', {'version': 1, 'at': {'.sv': 'timestamp'}}, tok['pending'], 'allow'),
+        ('rules: a phone writes a yes back while the account is being cleared', 'PUT', f'waybi/rulesOk/{s["clearing"]}', {'version': 1, 'at': {'.sv': 'timestamp'}}, tok['clearing'], 'deny'),
         # Problem reports: the server keeps them; a person reads only their own list.
         ('reports: a person reads their own list', 'GET', f'waybi/myReports/{me}', None, me_tok, 'allow'),
         ('reports: someone else in the circle reads a person\'s list', 'GET', f'waybi/myReports/{me}', None, tok['live'], 'deny'),
@@ -289,6 +301,12 @@ def sharing_cases(me, me_tok, sharing):
         ('reports: the person who made a report reads what the server keeps', 'GET', 'waybi/problemReports/WB-1', None, me_tok, 'deny'),
         ('reports: someone lists every report', 'GET', 'waybi/problemReports', None, me_tok, 'deny'),
         ('reports: someone writes a report themselves', 'PUT', 'waybi/problemReports/WB-9', {'uid': me, 'words': 'hi'}, me_tok, 'deny'),
+        ('reports: the person who reported someone reads what the server keeps', 'GET', 'waybi/personReports/WP-1', None, me_tok, 'deny'),
+        ('reports: the person a report is about reads it', 'GET', 'waybi/personReports/WP-1', None, tok['live'], 'deny'),
+        ('reports: someone lists every report about a person', 'GET', 'waybi/personReports', None, me_tok, 'deny'),
+        ('reports: someone looks for reports about themselves', 'GET', 'waybi/personReports/WP-1/about/uid', None, tok['live'], 'deny'),
+        ('reports: someone writes a report about a person themselves', 'PUT', 'waybi/personReports/WP-9', {'uid': me, 'about': {'uid': s['live'], 'reason': 'other'}, 'words': 'hi'}, me_tok, 'deny'),
+        ('reports: someone deletes a report about themselves', 'DELETE', 'waybi/personReports/WP-1', None, tok['live'], 'deny'),
         ('reports: someone clears how many they sent today', 'DELETE', f'waybi/reportSends/{me}', None, me_tok, 'deny'),
         ('circles: someone makes a circle with only themselves in it, named', 'PATCH', 'waybi',
          {f'circles/{new_cid}n/meta': meta, f'circles/{new_cid}n/members/{me}': {**mine, 'name': 'Nova'}, f'userCircles/{me}/{new_cid}n': True}, me_tok, 'allow'),
@@ -564,6 +582,9 @@ def main():
         ('waybi writes a latest spot with a latitude past 90', 'PUT', f'waybi/live/{me}', {**live, 'lat': 91}, me_tok, 'deny'),
         ('waybi writes a latest spot with an extra field', 'PUT', f'waybi/live/{me}', {**live, 'note': 'x'}, me_tok, 'deny'),
         ('waybi writes a latest spot with a made-up update time', 'PUT', f'waybi/live/{me}', {**live, 'updatedAt': 1}, me_tok, 'deny'),
+        # Power saving on (Dec 29): the server's time, nothing the phone makes up; read under the spot's own rule.
+        ('waybi writes a latest spot saying power saving is on', 'PUT', f'waybi/live/{me}', {**live, 'saverAtMs': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi writes a latest spot with a made-up power saving time', 'PUT', f'waybi/live/{me}', {**live, 'saverAtMs': 1}, me_tok, 'deny'),
         ('waybi writes a point under a key that is not a time', 'PUT', f'waybi/points/{me}/abc', point, me_tok, 'deny'),
         # A phone whose clock runs fast still uploads: its fix times come from its own clock.
         ('waybi writes a latest spot measured by a clock an hour fast', 'PUT', f'waybi/live/{me}', {**live, 'atMs': NOW + 3600000}, me_tok, 'allow'),
@@ -598,6 +619,12 @@ def main():
         # token was refused, and no push reached them (seen on the emulator, Dec 24).
         ('waybi devices: saves this phone\'s Waybi version beside its token', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'appVersion': '0.1.7', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi devices: refuses a version that is not three numbers', 'PUT', f'waybi/devices/{me}/install-abc123', {'token': 'fcm-token', 'platform': 'android', 'appVersion': '0.1.7; x', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        # This phone already notified its person that power saving may pause sharing (Dec 29, Nova's yes): the owner
+        # and the server only, a server time, cleared with the next spot sent with power saving off.
+        ('waybi devices: saves that this phone notified its person about power saving', 'PUT', f'waybi/devices/{me}/install-abc123/powerSaveAt', {'.sv': 'timestamp'}, me_tok, 'allow'),
+        ('waybi devices: refuses a made-up power saving time', 'PUT', f'waybi/devices/{me}/install-abc123/powerSaveAt', 12345, me_tok, 'deny'),
+        ('waybi devices: another member reads this phone\'s power saving notice', 'GET', f'waybi/devices/{me}/install-abc123/powerSaveAt', None, other_tok, 'deny'),
+        ('waybi devices: clears its own power saving notice', 'DELETE', f'waybi/devices/{me}/install-abc123/powerSaveAt', None, me_tok, 'allow'),
         ('waybi devices: saves a token under an installation ID with an underscore', 'PUT', f'waybi/devices/{me}/cA1b_C2d-E3f_G4h5I6j7K', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi devices: an installation ID too short to be one', 'PUT', f'waybi/devices/{me}/c_1', {'token': 'fcm-token', 'platform': 'android', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi devices: reads own devices', 'GET', f'waybi/devices/{me}', None, me_tok, 'allow'),
@@ -618,6 +645,13 @@ def main():
         ('waybi check-ins: reads every ask to a person', 'GET', f'waybi/checkIns/{other}', None, me_tok, 'deny'),
         ('waybi check-ins: the app writes an ask', 'PUT', f'waybi/checkIns/{other}/{me}', {'askedAt': 1}, me_tok, 'deny'),
         ('waybi check-ins: the app answers an ask', 'PUT', f'waybi/checkIns/{me}/{other}', {'askedAt': 1, 'answer': 'ok'}, me_tok, 'deny'),
+        # The last day's ask times (`asks`) sit on the same record: read by the same two people, written by functions alone.
+        ('waybi check-ins: the asker reads their ask times', 'GET', f'waybi/checkIns/{other}/{me}/asks', None, me_tok, 'allow'),
+        ('waybi check-ins: the asked person reads one asker\'s ask times', 'GET', f'waybi/checkIns/{me}/{other}/asks', None, me_tok, 'allow'),
+        ('waybi check-ins: someone else reads ask times', 'GET', f'waybi/checkIns/{other}/someone-else/asks', None, me_tok, 'deny'),
+        ('waybi check-ins: the asker adds an ask time', 'PUT', f'waybi/checkIns/{other}/{me}/asks/1766444400000', True, me_tok, 'deny'),
+        ('waybi check-ins: the asker clears their ask times', 'DELETE', f'waybi/checkIns/{other}/{me}/asks', None, me_tok, 'deny'),
+        ('waybi check-ins: the asked person clears an asker\'s ask times', 'DELETE', f'waybi/checkIns/{me}/{other}/asks', None, me_tok, 'deny'),
         # Alerts (#1606): what a viewer asked to hear about someone's place; only that viewer reads or writes it.
         ('waybi alerts: turns on arrive alerts for someone\'s place', 'PUT', f'waybi/alertsFor/{me}/{other}/place-home-1', {'arrive': True, 'leave': False, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi alerts: reads own alert choices', 'GET', f'waybi/alertsFor/{me}', None, me_tok, 'allow'),

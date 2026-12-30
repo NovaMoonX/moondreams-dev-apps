@@ -2,9 +2,9 @@ import { Button, Screen } from '@moondreams/native-ui';
 import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
+import { BreakFromAll } from '@/circles/BreakFromAll';
 import { useShowError } from '@/debug/DebugDetails';
 
-import { BreakWhileUpdating } from './BreakWhileUpdating';
 import { openStore, type Store } from './versionGate';
 
 /** Shown in place of the app when this install is older than the version gate allows. */
@@ -27,7 +27,7 @@ export function UpdateRequired({ installed, minimum, store }: { installed: strin
             Update Waybi
           </Button>
           {/* Until Waybi is updated, the phone may keep sharing where it is: a way to stop that (#1912). */}
-          <BreakWhileUpdating />
+          <BreakFromAll after='After you update' testID='update-break' />
         </View>
       }
     >

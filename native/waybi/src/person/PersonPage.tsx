@@ -7,12 +7,14 @@ import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
 import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
-import { formatAge, formatSeenAt } from '@/data/freshness';
+import { formatSeenAt } from '@/data/clock';
+import { formatAge } from '@/data/freshness';
+import { CheckInAsk } from '@/checkIn/CheckInAsk';
 import { useShowError } from '@/debug/DebugDetails';
 import { directionsFrom } from '@/lib/directions';
 import { formatDistance, type Units } from '@/lib/units';
 import { openInMapsAction } from '@/map/openInMaps';
-import type { PersonStatus } from '@/person/personLine';
+import { keepUnits, type PersonStatus } from '@/person/personLine';
 import { closeFact, directionsButton, exactLine, type MySpot, updatedFact } from '@/person/personSummary';
 import type { StoredPhoto } from '@/photos/photoModel';
 
@@ -136,12 +138,12 @@ export function PersonPage({
             accessibilityLabel={spokenLine(line)}
             className='font-sans text-muted-foreground text-[15px]'
           >
-            {line}
+            {keepUnits(line)}
           </Text>
           {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
           {liveLine && whereLine ? (
             <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
-              {whereLine}
+              {keepUnits(whereLine)}
             </Text>
           ) : null}
           {/* How exact the spot is, small, under where they are (Nova, Dec 28: helpful, but quieter). */}
@@ -203,6 +205,8 @@ export function PersonPage({
         >
           Alerts
         </Button>
+        {/* Ask how they are (#1679): only their own tap on the answer shares anything. */}
+        <CheckInAsk uid={uid} name={shownName} />
       </View>
 
       {/* "{name}'s day" (day history, #1607) goes here, under Alerts, once others can see it. */}

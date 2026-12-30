@@ -3,7 +3,12 @@ import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router';
 
 import { WAYBI_PATHS } from '@shared/waybi/copy';
-import { WaybiDeleteAccount, WaybiHome, WaybiPrivacy } from '@screens/waybi';
+import {
+  WaybiDeleteAccount,
+  WaybiHome,
+  WaybiPrivacy,
+  WaybiRules,
+} from '@screens/waybi';
 
 import { PRERENDERED_PAGES, type PrerenderedPage } from './pages';
 
@@ -11,6 +16,7 @@ import { PRERENDERED_PAGES, type PrerenderedPage } from './pages';
 const SCREENS: Record<string, ComponentType> = {
   [WAYBI_PATHS.home]: WaybiHome,
   [WAYBI_PATHS.privacy]: WaybiPrivacy,
+  [WAYBI_PATHS.rules]: WaybiRules,
   [WAYBI_PATHS.deleteAccount]: WaybiDeleteAccount,
 };
 

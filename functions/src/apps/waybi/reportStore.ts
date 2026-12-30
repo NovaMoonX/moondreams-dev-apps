@@ -1,8 +1,13 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getDatabase } from 'firebase-admin/database';
+import { getAuth } from 'firebase-admin/auth';
+import {
+  getDatabase,
+  type Query,
+  type Reference,
+} from 'firebase-admin/database';
 import { getStorage } from 'firebase-admin/storage';
 
-import type { ReportStore } from './problemReports.js';
+import { REPORT_NODES, type ReportStore } from './problemReports.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -14,10 +19,18 @@ const MOST_AT_ONCE = 200;
 const keysOf = (value: unknown) =>
   typeof value === 'object' && value !== null ? Object.keys(value) : [];
 
-/** Problem reports on the real database and Storage. */
+/** Reports of both kinds on the real database and Storage. */
 export function reportStore(): ReportStore {
   const root = getDatabase().ref();
-  const reports = root.child('waybi/problemReports');
+  const both = REPORT_NODES.map((node) => root.child(`waybi/${node}`));
+  const about = root.child('waybi/personReports').orderByChild('about/uid');
+  /** The numbers a query gives in either place. */
+  const numbers = async (query: (reports: Reference) => Query) =>
+    (
+      await Promise.all(
+        both.map(async (reports) => keysOf((await query(reports).get()).val())),
+      )
+    ).flat();
   return {
     read: async (path) => (await root.child(path).get()).val(),
     update: async (values) => {
@@ -43,18 +56,27 @@ export function reportStore(): ReportStore {
       const [exists] = await file.exists();
       return exists ? (await file.download())[0].toString('base64') : null;
     },
-    reportsWhere: async (field, upTo) =>
-      keysOf(
-        (
-          await reports
-            .orderByChild(field)
-            .startAt(1)
-            .endAt(upTo)
-            .limitToFirst(MOST_AT_ONCE)
-            .get()
-        ).val(),
+    reportsWhere: (field, upTo) =>
+      numbers((reports) =>
+        reports
+          .orderByChild(field)
+          .startAt(1)
+          .endAt(upTo)
+          .limitToFirst(MOST_AT_ONCE),
       ),
-    reportsOf: async (uid) =>
-      keysOf((await reports.orderByChild('uid').equalTo(uid).get()).val()),
+    reportsOf: (uid) =>
+      numbers((reports) => reports.orderByChild('uid').equalTo(uid)),
+    reportsAbout: async (uid) => keysOf((await about.equalTo(uid).get()).val()),
+    hasSignIn: (uid) =>
+      getAuth()
+        .getUser(uid)
+        .then(
+          () => true,
+          (error: unknown) => {
+            if ((error as { code?: unknown }).code === 'auth/user-not-found')
+              return false;
+            throw error;
+          },
+        ),
   };
 }

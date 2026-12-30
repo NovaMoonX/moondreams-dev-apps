@@ -62,7 +62,8 @@ export function RequiredBanner({
   const { user } = useAuth();
   const watching = useWatchOnly(user?.uid ?? null) && !preview;
   const missing = state ? requiredMissing(state) : null;
-  // Only watching is a choice, not a problem: a calm note with a way to start, in place of the warning.
+  // Only watching is a choice, not a problem: a calm note with a way to start, in place of the warning. It speaks of
+  // their circles only: someone they share with one to one still sees them, and Sharing lists that person as Live.
   if (watching)
     return (
       <View
@@ -70,10 +71,10 @@ export function RequiredBanner({
         className={cn('bg-muted gap-2 rounded-[18px] px-4 py-3', className)}
       >
         <Text className='font-sans-extrabold text-foreground text-base'>
-          {"You're only watching"}
+          {"You're hidden from your circles"}
         </Text>
         <Text className='text-muted-foreground font-sans text-sm leading-5'>
-          {"Your circles don't see where you are. You still see them."}
+          You still see them.
         </Text>
         <Button
           testID='watch-only-start'

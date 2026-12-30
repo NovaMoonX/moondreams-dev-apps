@@ -6,7 +6,8 @@ import { useCSSVariable } from 'uniwind';
 
 import { PageHeader } from '@/circles/parts';
 
-import { type ReportStatus, STATUS_LOOK } from './reportModel';
+import { type MyReport, statusLook } from './reportModel';
+import type { SentRow } from './sentCopy';
 
 // The pieces the report screens share, as drawn for the owner on Dec 27: Back and the title on one row, 24 between
 // groups and 8 inside one, no lines between things.
@@ -70,7 +71,7 @@ export function Chip({ label, tone = 'plain' }: { label: string; tone?: keyof ty
   );
 }
 
-export const StatusChip = ({ status }: { status: ReportStatus }) => <Chip {...STATUS_LOOK[status]} />;
+export const StatusChip = ({ report }: { report: MyReport }) => <Chip {...statusLook(report)} />;
 
 /** A tinted line with an icon: thanks once a report arrived, or that it is still on the phone. */
 export function Banner({ icon: Icon, tone, children }: { icon: LucideIcon; tone: 'plain' | 'done'; children: string }) {
@@ -85,6 +86,30 @@ export function Banner({ icon: Icon, tone, children }: { icon: LucideIcon; tone:
       <Text className={cn('font-sans-bold min-w-0 flex-1 text-[15px]', isDone ? 'text-foreground' : 'text-secondary-foreground')}>
         {children}
       </Text>
+    </View>
+  );
+}
+
+/** Everything in a report, a label and its value on each row. */
+export function SentRows({ rows }: { rows: SentRow[] }) {
+  return (
+    <View className='gap-2.5'>
+      {rows.map(({ label, value }) => (
+        <View key={label} accessible className='flex-row items-baseline justify-between gap-4'>
+          <Text className='text-muted-foreground font-sans max-w-[60%] text-[15px]'>{label}</Text>
+          <Text className='font-sans-bold text-foreground min-w-0 shrink text-right text-[15px]'>{value}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What Waybi leaves out of a report. */
+export function StaysOut({ title, body }: { title: string; body: string }) {
+  return (
+    <View className='bg-secondary gap-1 rounded-[18px] p-3.5'>
+      <Text className='font-sans-extrabold text-secondary-foreground text-[15px]'>{title}</Text>
+      <Text className='text-secondary-foreground font-sans text-sm'>{body}</Text>
     </View>
   );
 }

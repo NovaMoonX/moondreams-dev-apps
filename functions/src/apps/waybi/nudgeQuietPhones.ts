@@ -27,18 +27,24 @@ const keysOf = (value: unknown) => (value && typeof value === 'object' ? Object.
 
 /** One sharer: works out the plan from what the database holds, then carries it out. */
 async function checkOne(root: Reference, uid: string, live: unknown, nowMs: number) {
-  const record = live as { atMs?: unknown; stopped?: unknown } | null;
+  const record = live as { atMs?: unknown; stopped?: unknown; saverAtMs?: unknown } | null;
   const spot =
     record && typeof record.atMs === 'number'
-      ? { atMs: record.atMs, stopped: typeof record.stopped === 'string' ? record.stopped : null }
+      ? {
+          atMs: record.atMs,
+          stopped: typeof record.stopped === 'string' ? record.stopped : null,
+          saverAtMs: typeof record.saverAtMs === 'number' ? record.saverAtMs : null,
+        }
       : null;
-  const [circles, direct, devicesRaw, setting, stateRaw, deletion] = await Promise.all([
+  const [circles, direct, devicesRaw, setting, stateRaw, deletion, zoneRaw] = await Promise.all([
     root.child(`waybi/userCircles/${uid}`).get(),
     root.child(`waybi/direct/${uid}`).get(),
     root.child(`waybi/devices/${uid}`).get(),
     root.child(`waybi/settings/${uid}/quietAlerts`).get(),
     root.child(`waybi/quietPhones/${uid}`).get(),
     root.child(`waybi/deletions/${uid}`).get(),
+    // Already saved by the app for day history (native/waybi/src/history/timeZone.ts); nothing new is kept.
+    root.child(`waybi/history/${uid}/zone`).get(),
   ]);
   const members = await Promise.all(
     keysOf(circles.val()).map(async (cid) => (await root.child(`waybi/circles/${cid}/members/${uid}`).get()).val()),
@@ -49,6 +55,11 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   // can't answer, so its owner would be notified for nothing (Nova, Dec 28: "Yes to all").
   const answering = devices.filter((d) => d.platform === 'ios' || versionAtLeast(d.appVersion));
   const state = stateRaw.val() as QuietState | null;
+  // When a phone said it notified its person that power saving paused sharing (`powerSaveAt` on its device row).
+  // Only the person and our server read it; the phone clears it with its next spot sent with power saving off.
+  const announcedAt = Object.values((devicesRaw.val() ?? {}) as Record<string, { powerSaveAt?: unknown } | null>).reduce<
+    number | null
+  >((at, row) => (typeof row?.powerSaveAt === 'number' && row.powerSaveAt > (at ?? 0) ? row.powerSaveAt : at), null);
   const plan = planQuiet({
     nowMs,
     spot,
@@ -56,17 +67,22 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
     platforms: answering.map((d) => d.platform),
     allPlatforms: devices.map((d) => d.platform),
     alertsOn: setting.val() !== false,
+    announcedAt,
+    zone: typeof zoneRaw.val() === 'string' ? (zoneRaw.val() as string) : null,
     state: state && typeof state.spotAt === 'number' ? state : null,
   });
   if (plan.silent) {
     const tokens = answering.filter((d) => d.platform === 'android').map((d) => d.token);
-    // Data only, high priority: Android wakes Waybi for it and may let it start its tracking service. Nothing shows.
+    // Data only: Android wakes Waybi for it and may let it start its tracking service. Nothing shows. The first is high
+    // priority; the retries are normal, sent every hour for a day, each kept for an hour, so they keep a
+    // longer life to wait for that.
+    const priority = plan.priority ?? 'high';
     const answer = await getMessaging().sendEachForMulticast({
       tokens,
       data: { kind: 'waybi-quiet-check' },
-      android: { priority: 'high', ttl: 15 * 60 * 1000, collapseKey: 'waybi-quiet-check' },
+      android: { priority, ttl: (priority === 'high' ? 15 : 60) * 60 * 1000, collapseKey: 'waybi-quiet-check' },
     });
-    logger.info('waybi.quiet.silent', { sent: answer.successCount, failed: answer.failureCount });
+    logger.info('waybi.quiet.silent', { priority, sent: answer.successCount, failed: answer.failureCount });
   }
   if (plan.notify) {
     await pushToWaybi(root, [uid], quietPush(plan.notify, showsSpot(members, directUntils, nowMs)));
@@ -80,7 +96,10 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
   }
 }
 
-/** Every 15 minutes: a silent push to a sharer's quiet phone, then a notification only if no spot follows (quietPhones.ts). */
+/**
+ * Every 15 minutes: a silent push to a sharer's quiet phone, sent again now and then while it stays quiet, and a
+ * notification only if no spot follows (quietPhones.ts).
+ */
 export const nudgeQuietWaybiPhones = onSchedule(
   { schedule: 'every 15 minutes', region: 'us-central1', timeoutSeconds: 300 },
   async () => {

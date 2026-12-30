@@ -1,6 +1,7 @@
 import {
   WAYBI_APP_LABELS,
   WAYBI_PATHS,
+  WAYBI_RULES_INTRO,
   WAYBI_SUBHEADLINE,
   WAYBI_TAGLINE,
 } from '../../packages/shared/src/waybi/copy';
@@ -35,6 +36,13 @@ export const PRERENDERED_PAGES: PrerenderedPage[] = [
     title: 'Waybi privacy policy',
     description: 'What Waybi collects, who sees it, and how to remove it.',
     mustSay: ['Privacy policy', 'What Waybi collects', 'Keeping and deleting'],
+  },
+  {
+    path: WAYBI_PATHS.rules,
+    file: 'prerendered/waybi-rules.html',
+    title: "Waybi's rules",
+    description: 'What everyone in Waybi agrees to, to keep it kind and safe.',
+    mustSay: [WAYBI_RULES_INTRO, 'Keep it kind.', 'We read every report.'],
   },
   {
     path: WAYBI_PATHS.deleteAccount,

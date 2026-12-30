@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { CirclePicture } from '@/circles/CirclePicture';
 import { Copy } from '@/circles/parts';
 import { PersonAvatar } from '@/components/PersonRow';
 import { useCirclePhotos } from '@/data/photos';
@@ -124,4 +125,19 @@ export function RowLine() {
 export function AlertPerson({ uid, name, cid }: { uid: string; name: string | null; cid: string | null }) {
   const photos = useCirclePhotos(cid);
   return <PersonAvatar uid={uid} name={name} freshness='recent' photo={photos[uid] ?? null} />;
+}
+
+/**
+ * A circle's name over its places, with the circle's own picture (CirclePicture), on Alerts about you and on Alerts
+ * about someone you share more than one circle with. `cid` null: the name alone.
+ */
+export function CircleHeading({ cid, name }: { cid: string | null; name: string }) {
+  return (
+    <View className='mt-2 flex-row items-center gap-2'>
+      {cid ? <CirclePicture cid={cid} name={name} size={24} /> : null}
+      <Text accessibilityRole='header' className='font-sans-extrabold text-muted-foreground min-w-0 flex-1 text-[13px]'>
+        {name.toUpperCase()}
+      </Text>
+    </View>
+  );
 }

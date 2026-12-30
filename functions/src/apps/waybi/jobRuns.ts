@@ -13,6 +13,8 @@ export const WAYBI_JOBS = [
   'matchWaybiReportDrive', // daily: matches reports to the Drive sheet again
   'deleteDueWaybiAccounts', // hourly: deletes accounts whose 14 days are up
   'sendWaybiReportAnswers', // every 10 minutes: sends the answers ticked in the sheet
+  'sendWaybiPersonReportAnswers', // every 10 minutes: sends the answers ticked in the sheet of reports about people
+  'matchWaybiPersonReportDrive', // daily: matches reports about people to their Drive sheet again
   'nudgeQuietWaybiPhones', // every 15 minutes: asks a quiet phone for a spot
 ] as const;
 

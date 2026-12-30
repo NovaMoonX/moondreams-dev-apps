@@ -50,7 +50,8 @@ export type CircleRead = {
   cid: string;
   name: string;
   members: CircleMember[];
-  places: { pid: string; name: string; kind: string }[];
+  /** Who added each one (`createdBy`, `addedByName`), so two places with one name can be told apart. */
+  places: { pid: string; name: string; kind: string; createdBy?: string; addedByName?: string | null }[];
 };
 
 /** Whether a member's circle hears when they come and go now: why not, if it doesn't. */
@@ -69,6 +70,9 @@ export type AlertPlace = {
   pid: string;
   name: string;
   kind: string;
+  /** Who added it, as the circle's copy says: their uid and name. */
+  createdBy: string | null;
+  addedByName: string | null;
   circleNames: string[];
   /** Some circle holding it hears the person now; else nothing is sent until one does. */
   heard: boolean;
@@ -115,6 +119,8 @@ export function alertsFor(
         pid: place.pid,
         name: place.name,
         kind: place.kind,
+        createdBy: place.createdBy ?? null,
+        addedByName: place.addedByName ?? null,
         circleNames: [circle.name],
         heard: state === 'hears',
         quietBecause: null,
@@ -131,6 +137,53 @@ export function alertsFor(
     circles: shared.map(({ circle, state }) => ({ cid: circle.cid, name: circle.name, state })),
     places: places.sort((a, b) => a.name.localeCompare(b.name)),
   };
+}
+
+/** One heading's places on Alerts about someone: the circle(s) they come from, or none with one shared circle. */
+export type AlertPlaceGroup = { key: string; heading: string | null; cid: string | null; places: AlertPlace[] };
+
+/**
+ * The places grouped by the circle they come from when you share more than one circle with the person, so two places
+ * called Home, one in each circle, can be told apart (build lane, #2020's review). A place both circles hold sits under
+ * both names together ("Family and Friends"), once, since its alert is one switch. With one shared circle there is one
+ * group and no heading, as before.
+ */
+export function placeGroups(view: AlertsFor): AlertPlaceGroup[] {
+  if (view.circles.length <= 1) return [{ key: 'all', heading: null, cid: null, places: view.places }];
+  const order = view.circles.map((circle) => circle.name);
+  const groups = new Map<string, AlertPlaceGroup>();
+  for (const place of view.places) {
+    const names = [...place.circleNames].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const key = names.join('\u0000');
+    const group = groups.get(key) ?? {
+      key,
+      heading: listNames(names),
+      cid: view.circles.find((circle) => circle.name === names[0])?.cid ?? null,
+      places: [],
+    };
+    group.places.push(place);
+    groups.set(key, group);
+  }
+  // One circle's own places first, in the circles' order, then places held by more than one.
+  return [...groups.values()].sort((a, b) => {
+    const as = a.key.split('\u0000');
+    const bs = b.key.split('\u0000');
+    return as.length - bs.length || order.indexOf(as[0]) - order.indexOf(bs[0]);
+  });
+}
+
+/**
+ * The line under a place's name when another place in the same list has the same name: who added it ("Added by Kai",
+ * "Added by you"), so two Homes in one circle can be told apart (#2022's alerts pictures). Null when the name is unique.
+ */
+export function addedByLine(
+  place: Pick<AlertPlace, 'name' | 'createdBy' | 'addedByName'>,
+  list: readonly Pick<AlertPlace, 'name'>[],
+  myUid: string,
+): string | null {
+  if (list.filter((other) => other.name === place.name).length < 2) return null;
+  if (place.createdBy === myUid) return 'Added by you';
+  return place.addedByName ? `Added by ${place.addedByName}` : null;
 }
 
 /** "Family and Friends", "Family, Friends and Work". */
@@ -183,6 +236,9 @@ export type MyAlertPlace = {
   pid: string;
   name: string;
   kind: string;
+  /** Who added it, so two places with one name in a circle can be told apart (addedByLine; Dec 30). */
+  createdBy: string | null;
+  addedByName: string | null;
   /** The person's own "People can hear when I'm here" switch for it (on unless `waybi/placeQuiet` holds it). */
   isHeard: boolean;
   /** The circle hears when they come and go now (not on a break, not at Nothing). */
@@ -236,6 +292,8 @@ export function alertsAboutMe(
       pid: place.pid,
       name: place.name,
       kind: place.kind,
+      createdBy: place.createdBy ?? null,
+      addedByName: place.addedByName ?? null,
       isHeard: !quietHere.has(place.pid),
       circleState,
     }));

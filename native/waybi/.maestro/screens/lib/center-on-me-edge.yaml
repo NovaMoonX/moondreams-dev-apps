@@ -1,0 +1,22 @@
+# Center on me takes only taps on itself: a tap just outside its box reaches the map (the coordinator, Dec 28: after
+# someone moves the map, a pin can end up under the button, and the button may win there, but no wider).
+appId: dev.moondreams.waybi
+---
+- tapOn:
+    id: dev-read-pin-points
+- extendedWaitUntil:
+    visible:
+      id: map-pin-points
+      text: '.*center-box@[0-9]+,[0-9]+,[0-9]+,[0-9]+.*'
+    timeout: 5000
+- copyTextFrom:
+    id: map-pin-points
+# A point 8 px above the box, in line with its middle (to its left sits the map credit, a link).
+- evalScript: ${const b = maestro.copiedText.match(/center-box@([0-9]+),([0-9]+),([0-9]+),([0-9]+)/); output.outside = Math.round((Number(b[1]) + Number(b[3])) / 2) + ',' + (Number(b[2]) - 8)}
+- tapOn:
+    point: ${output.outside}
+- extendedWaitUntil:
+    visible:
+      id: map-last-press
+      text: 'map at .*'
+    timeout: 5000

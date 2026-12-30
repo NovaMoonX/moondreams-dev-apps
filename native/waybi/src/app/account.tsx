@@ -11,13 +11,24 @@ import {
 import { getApp } from '@react-native-firebase/app';
 import { getAuth, reload } from '@react-native-firebase/auth';
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, Mail, Phone, ShieldBan, Sparkles, Trash2 } from 'lucide-react-native';
+import { WAYBI_URLS } from '@shared/waybi/copy';
+import {
+  ChevronRight,
+  ExternalLink,
+  Mail,
+  Phone,
+  ScrollText,
+  ShieldBan,
+  Sparkles,
+  Trash2,
+} from 'lucide-react-native';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { isAccountGoneCode } from '@/account/accountGone';
 import { QuietAlertsRow } from '@/account/QuietAlertsRow';
+import { PlaceIdeasRow } from '@/places/PlaceIdeasRow';
 import {
   PendingDeletionCard,
   usePendingDeletion,
@@ -36,6 +47,7 @@ import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
 import { BottomBarsRows } from '@/debug/BottomBarsRows';
 import { DebugBlock } from '@/debug/DebugBlock';
+import { PlaceIdeasDebug } from '@/places/PlaceIdeasDebug';
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { setUnits, useUnits } from '@/lib/useUnits';
@@ -288,6 +300,13 @@ export default function Account() {
         <QuietAlertsRow uid={user.uid} />
       </View>
 
+      <View className='gap-2'>
+        <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
+          PLACES
+        </Text>
+        <PlaceIdeasRow uid={user.uid} />
+      </View>
+
       <View accessibilityRole='radiogroup' className='gap-2'>
         <Text className='font-sans-extrabold text-muted-foreground text-xs tracking-wide'>
           DISTANCES
@@ -410,6 +429,24 @@ export default function Account() {
         <ChevronRight size={16} color={muted} strokeWidth={2.5} />
       </Pressable>
 
+      <Pressable
+        testID='account-rules'
+        accessibilityRole='link'
+        onPress={() =>
+          void Linking.openURL(WAYBI_URLS.rules).catch((error: unknown) =>
+            showError(
+              'Couldn’t open the rules. Check your connection and try again.',
+              error,
+            ),
+          )
+        }
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <ScrollText size={20} color={foreground} strokeWidth={2} />
+        <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>Waybi’s rules</Text>
+        <ExternalLink size={16} color={muted} strokeWidth={2.5} />
+      </Pressable>
+
       {deletion.loaded && !deletion.pending ? (
         <Pressable
           accessibilityRole='button'
@@ -426,6 +463,7 @@ export default function Account() {
       <DebugBlock title='What the phone reports at the bottom of the screen'>
         <BottomBarsRows />
       </DebugBlock>
+      <PlaceIdeasDebug />
     </Screen>
   );
 }

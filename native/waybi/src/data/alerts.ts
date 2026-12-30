@@ -81,7 +81,10 @@ export function useMyCircles(uid: string): { circles: CircleRead[] | null; error
       watchCircleMembers(cid, (members) => change(cid, { members }), failed(cid)),
       watchCirclePlaces(
         cid,
-        (places) => change(cid, { places: places.map(({ pid, name, kind }) => ({ pid, name, kind })) }),
+        (places) =>
+          change(cid, {
+            places: places.map(({ pid, name, kind, createdBy, addedByName }) => ({ pid, name, kind, createdBy, addedByName })),
+          }),
         failed(cid),
       ),
     ]);

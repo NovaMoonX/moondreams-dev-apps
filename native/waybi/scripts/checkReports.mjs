@@ -9,14 +9,17 @@ import { fileURLToPath } from 'node:url';
 import { cleanErrorCode, healthLog, reportDetails } from '../../../packages/shared/src/reports/details.ts';
 import { addWaiting, afterTry, isStuck, looksOffline, MAX_TRIES, MAX_WAITING, nextToSend, tryAgain } from '../../../packages/shared/src/reports/outbox.ts';
 import { createShakeDetector, SHAKE_READ_MS } from '../../../packages/shared/src/reports/shake.ts';
+import { AFTER_SEND, PERSON_GONE, personLeftOut, personSentRows, REASONS, reportTitle } from '../src/reports/personReport.ts';
 import {
   conversation,
   MAX_WORDS,
   questionsWaiting,
   readMyReports,
+  reportLine,
   reportPathOf,
   reportsLine,
   STATUS_LOOK,
+  statusLook,
   thanksLine,
   whenLine,
 } from '../src/reports/reportModel.ts';
@@ -392,6 +395,7 @@ check('thanks uses the first name only, and a notification opens only a report',
   assert.equal(thanksLine('Sam Rivera'), 'Thanks, Sam. We got it.');
   assert.equal(thanksLine('  '), 'Thanks. We got it.');
   assert.equal(reportPathOf('/reports/WB-12'), '/reports/WB-12');
+  assert.equal(reportPathOf('/reports/WP-3'), '/reports/WP-3');
   for (const other of ['/reports/WB-12/../../account', '/person/abc', 'https://example.com/reports/WB-1', '/reports/', null, 7])
     assert.equal(reportPathOf(other), null);
 });
@@ -413,6 +417,16 @@ check('Report a problem is a round button on the map only, and a row in words on
   assert.match(group, /title='Report a problem' onPress=\{\(\) => void openReport\(\)\}/);
   assert.ok(!/^\s*Report a problem\s*$/m.test(button), 'it shows its words');
   assert.ok(/accessibilityLabel=\{[^}]*'Report a problem'\}/s.test(button.replace(/\$\{[^}]*\}/g, '')), 'a screen reader hears no name');
+});
+
+check('no tab explains itself under its title, and the map has no line that says to tap someone', () => {
+  // Nova, Dec 28: no helper text for what the screen already shows.
+  const src = join(ROOT, 'native/waybi/src');
+  const top = readFileSync(join(src, 'reports/TabTop.tsx'), 'utf8');
+  assert.equal(top.match(/<Text\b/g)?.length, 1, 'something is written under the title');
+  for (const tab of ['places', 'sharing'])
+    assert.ok(!/<TabTop\b[^>]*\bline=/.test(readFileSync(join(src, `app/(tabs)/${tab}.tsx`), 'utf8')), tab);
+  assert.ok(!/Tap someone/i.test(readFileSync(join(src, 'app/(tabs)/map.tsx'), 'utf8')), 'the map says to tap someone');
 });
 
 check('every tab has your picture in its corner, the one way to Your account', () => {
@@ -445,6 +459,51 @@ check('on an unfolded phone the top of Places reaches the same corners as Sharin
   // A readable column of 600, centred, with 20 inside it, against Sharing's 32 from the edge.
   for (const width of [731, 800, 840]) assert.equal((width - 600) / 2 + 20 - topOutset(width, 600), 32, `${width}`);
   for (const width of [360, 412, 600, 690]) assert.equal(topOutset(width, 600), 0, `${width}`);
+});
+
+check('a report about a person is listed with no name and no words, and is answered, never fixed', () => {
+  const [about] = readMyReports({ 'WP-5': mine('same', { words: '', reason: 'scared' }) });
+  assert.equal(reportLine(about), 'About a person');
+  assert.equal(reportLine({ words: 'They follow me', reason: 'scared' }), 'About a person');
+  assert.equal(statusLook(about).label, 'Answered');
+  assert.equal(statusLook(readMyReports({ 'WB-6': mine('same') })[0]).label, 'Staying the same');
+  assert.deepEqual(conversation(about, true).map(({ text }) => text), [
+    'They scare me or follow me',
+    'Thanks for telling us. We looked into it.',
+  ]);
+  const [typed] = readMyReports({ 'WP-7': mine('new', { words: 'Every day', reason: 'other' }) });
+  assert.equal(conversation(typed, true)[0].text, 'Something else\n\nEvery day');
+  assert.equal(readMyReports({ 'WP-8': mine('new', { reason: 'later one' }) })[0].reason, null);
+});
+check('a report about a person is said to be read by one person and no AI, in the app and on the privacy page', () => {
+  const sent = readFileSync(join(ROOT, 'native/waybi/src/app/report/person-sent.tsx'), 'utf8');
+  assert.match(sent, /Only Waybi’s maker reads a report about a person, never AI\./);
+  const privacy = readFileSync(join(ROOT, 'src/screens/waybi/WaybiPrivacy.tsx'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(privacy, /A report about a person is read only by Waybi&apos;s maker, never by AI/);
+});
+
+check('the app and the server offer the same reasons in the same words', () => {
+  const server = readFileSync(join(ROOT, 'functions/src/apps/waybi/personReports.ts'), 'utf8');
+  const listed = /PERSON_REASONS = \{([^}]+)\}/.exec(server)?.[1] ?? '';
+  const reasons = [...listed.matchAll(/(\w+): '([^']+)'/g)].map(([, reason, label]) => ({ reason, label }));
+  assert.deepEqual(reasons, REASONS);
+});
+check('What’s sent about a person has a row for all of it, and thanks shows only once it has arrived', () => {
+  const rows = personSentRows('Nia Rivera', 'Alex', 'scared', true);
+  assert.deepEqual(rows.map(({ label }) => label), ['From', 'About', 'What’s wrong', 'Your words', 'Alex’s name and picture']);
+  assert.equal(rows[2].value, 'They scare me or follow me');
+  assert.match(personLeftOut('Alex'), /where you are, where Alex is, or who else is in your circles/);
+  assert.equal(reportTitle(null), 'Report this person');
+  // Someone hurt by a person who has since deleted their account still gets a way to reach Waybi, and time to read it.
+  const gone = `${PERSON_GONE.title} ${PERSON_GONE.description('help@example.com')}`;
+  assert.match(gone, /can’t take a report.*serious.*write to us at help@example\.com/);
+  assert.doesNotMatch(gone, /nothing left/);
+  const sending = readFileSync(join(ROOT, 'native/waybi/src/reports/outbox.ts'), 'utf8');
+  assert.match(sending, /reason === 'person-gone'\)[^}]*tellPersonGone\(error\)/);
+  assert.match(sending, /mailto:\$\{WAYBI_SUPPORT_EMAIL\}/);
+  assert.deepEqual(Object.entries(AFTER_SEND).filter(([, { title }]) => /got it/.test(title)).map(([arrival]) => arrival), ['here']);
+  const outbox = readFileSync(join(ROOT, 'native/waybi/src/reports/outbox.ts'), 'utf8');
+  assert.match(outbox, /about \? \{ key, words, about \} :/, 'nothing about the phone goes with a report about a person');
 });
 
 console.log(`${passed} passed, ${failed} failed`);
