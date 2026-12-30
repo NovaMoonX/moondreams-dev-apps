@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { get, getDatabase, onValue, ref, update } from '@react-native-firebase/database';
 import { useSyncExternalStore } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 
 import { holdTrackingUploads } from '../../modules/waybi-tracking';
 import { isRefusal } from './patientWatch';
@@ -115,14 +116,29 @@ async function sendWaiting(uid: string, onRefused: Refused) {
 
 /** While signed in: sends the waiting picks each time the database connects. */
 export function watchWaitingChoices(uid: string, onRefused: Refused): () => void {
+  // Probe for #2059 only: when each database event reaches JavaScript, and a 1 s heartbeat to see if JavaScript is busy.
+  let probeStop = () => {};
+  if (__DEV__) {
+    const sub = DeviceEventEmitter.addListener('rnfb_database_sync_event', (e: { body?: { key?: string; eventType?: string } }) =>
+      console.info(`[Probe2059] rnfb event reached JS at ${new Date().toISOString()} ${e?.body?.eventType ?? ''}`),
+    );
+    let last = Date.now();
+    const beat = setInterval(() => {
+      const now = Date.now();
+      if (now - last > 1500) console.info(`[Probe2059] JS heartbeat late by ${now - last - 1000} ms at ${new Date(now).toISOString()}`);
+      last = now;
+    }, 1000);
+    probeStop = () => { sub.remove(); clearInterval(beat); };
+  }
   void load(uid).then((all) => {
     if (Object.keys(all).length === 0) holdTrackingUploads(false);
   });
-  return onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
+  const stopConnected = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
     // In the phone checks' log, so a check that finds Waybi out of touch shows when it dropped.
     if (__DEV__) console.info(`Waybi's database: ${snapshot.val() === true ? 'connected' : 'not connected'}`);
     if (snapshot.val() === true) void sendWaiting(uid, onRefused);
   });
+  return () => { stopConnected(); probeStop(); };
 }
 
 /** Forgets every waiting pick: signing out, or asking for the account to be deleted. */

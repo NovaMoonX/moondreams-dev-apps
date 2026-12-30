@@ -121,7 +121,7 @@ if [ -n "${PROBE_SEND:-}" ]; then
   adb logcat -c < /dev/null 2>/dev/null || true
   # The database's own connection lines (PersistentConnection, Connection, WebSocket, RepoOperation; development builds
   # log them), to see each reconnect's wait and which connection a pick waits on (#2059).
-  adb logcat -v time WaybiNet:I ReactNativeJS:I PersistentConnection:D Connection:D WebSocket:D RepoOperation:D '*:S' > "$P/log.txt" 2>/dev/null < /dev/null &
+  adb logcat -v time WaybiNet:I ReactNativeJS:I PersistentConnection:D Connection:D WebSocket:D RepoOperation:D RNFB_EMITTER:V ReactHost:V ReactNative:V '*:S' > "$P/log.txt" 2>/dev/null < /dev/null &
   LOGCAT_PID=$!
   (cd "$ROOT/.maestro/screens" && mtest "Send after signal probe" send-probe.yaml --test-output-dir "$P" > "$P/maestro.log" 2>&1)
   rc=$?
