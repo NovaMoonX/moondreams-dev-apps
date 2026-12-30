@@ -49,6 +49,17 @@ c2022="account alerts check-in last-seen level live-dot map-open map-zooms my-pi
 s2022=""; for f in $c2022; do s2022+=" native/waybi/.maestro/screens/$f.yaml"; done
 check "#2022's counting run" ALL_SCREENS=true SCREENS_CHANGED="$s2022"
 warn="$(ALL_SCREENS=true SCREENS_CHANGED="$s2022" python3 "$plan" --count 2>&1 >/dev/null)"
-[ -z "$warn" ] || { echo "FAIL #2022's counting run doesn't end by minute 55 on its runners: $warn"; fails=$((fails + 1)); }
+[ -z "$warn" ] || { echo "FAIL #2022's counting run doesn't fit its runners with a slow one among them: $warn"; fails=$((fails + 1)); }
+# The plan sizes each share for a runner 1.4 times slower than the times (Dec 30: one ran 1.35 times slower), so it
+# still ends by ciFlows.sh's deadline, 6 minutes before the 70-minute limit.
+python3 -c "import sys; sys.path.insert(0, '$here'); import ciScreensPlan as p; sys.exit(0 if p.SETUP_MIN + p.BUDGET_MIN * p.SLOW_FACTOR <= p.DEADLINE_MIN <= 64 else 1)" ||
+  { echo "FAIL: a share sized by the plan doesn't fit a runner 1.4 times slower before ciFlows.sh's deadline"; fails=$((fails + 1)); }
+# Every part the plan can name runs its flows in ciFlows.sh: its list of screens parts once stopped at screens-6, and
+# screens-7 and screens-8 ran nothing and passed (#2022, Dec 30).
+pattern="$(grep -m1 -oE 'case "\$PART" in all\|screens\|[^)]*\)' "$here/ciFlows.sh" | sed -E 's/^case "\$PART" in //; s/\)$//')"
+[ -n "$pattern" ] || { echo "FAIL: ciFlows.sh's list of screens parts wasn't found"; fails=$((fails + 1)); }
+for part in $(python3 -c "import sys; sys.path.insert(0, '$here'); import ciScreensPlan as p; print(' '.join(p.PARTS))"); do
+  eval "case \"\$part\" in $pattern) ;; *) echo \"FAIL: ciFlows.sh runs no screens flows on \$part, which the plan can give runs\"; fails=\$((fails + 1)) ;; esac"
+done
 [ "$(SCREENS_CHANGED= python3 "$plan" --count)" = 0 ] || { echo "FAIL: no changed flow still asks for runners"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ] && echo "ciScreensPlan: all cases pass." || { echo "ciScreensPlan: $fails failed."; exit 1; }

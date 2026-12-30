@@ -12,6 +12,11 @@
 # The phone's clock isn't moved any more: with only the phone's clock moved and the test servers on real time, the
 # phone stopped writing to the test database at the first move (Dec 24), so that couldn't show a day passing.
 # Called by ciFlows.sh for a release (app.config.js changes), the live-closed label, or a change to tracking or Live code.
+# LIVE_STAGES picks what runs after Waybi is closed, so the stages fit two runners' limits (Dec 30: all of them took
+# about 52 minutes, past the live part's 65 with setup): closed (2 and 2b, in the live part), doze (3 only, after a
+# 3-minute check that Live goes on with Waybi closed, in the live-doze part), or all (every stage, as before).
+LIVE_STAGES=${LIVE_STAGES:-all}
+case "$LIVE_STAGES" in all | closed | doze) ;; *) echo "::error::Live with Waybi closed: LIVE_STAGES is '$LIVE_STAGES', not all, closed or doze."; exit 1 ;; esac
 set -uo pipefail
 cd "$(dirname "$0")/.."
 OUT=.qa/ci/live-closed
@@ -221,6 +226,12 @@ note "Waybi's task $TASK removed from recents. Process $PID_BEFORE before, $(adb
 [ "$ACTIVITIES" -eq 0 ] || note "Waybi's screen was still there 5 seconds after its task was removed."
 adb exec-out screencap -p > "$OUT/live-closed-03-closed.png" 2>/dev/null || true
 counters "with Waybi open"
+if [ "$LIVE_STAGES" = doze ]; then
+  # The doze part: Live going on with Waybi closed for 3 minutes, moving, before Doze; the live part checks the 13
+  # minutes, the renewals and no new fix.
+  holding=0
+  watch_live 180 "Closed, before Doze"
+else
 # Still first, then moving, with Waybi closed: what brings Live back from still is the case people hit (a phone left on
 # a desk, then a drive). 3 minutes in one spot, then the spots move again for the rest of the 13 minutes.
 holding=1
@@ -240,6 +251,8 @@ note "Live kept going with Waybi closed: past 10 minutes and past several 5-minu
 # for 15 minutes. Live's still-here must still come every minute or so: without the in-process timer, nothing woke
 # the core once the fixes stopped, and Live went quiet (CI on #1917 and #1698, no alarm wake in 12 minutes).
 watch_live 900 "No new fix" 150 off
+fi
+[ "$LIVE_STAGES" = closed ] && { counters "end"; note "Live with Waybi closed: stages 2 and 2b passed; Doze runs in the live-doze part."; exit 0; }
 
 # 3. Doze, forced (Dec 25: Live went quiet with no new fix once nothing woke the core). A phone lying still with the
 # screen off goes into Doze: Android ignores wake locks, holds network back between short windows, and lets an app's

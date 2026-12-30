@@ -35,6 +35,8 @@ source scripts/ciPhoneLog.sh
 # In core and screens, the runner's and the phone's CPU every 5 seconds, printed around each failed flow and crash
 # (scripts/ciCpuSampler.sh). It only explains; it never fails a part or excuses a crash.
 source scripts/ciCpuSampler.sh
+# Every part holds what it ran to what it was given to run (scripts/ciPlanned.sh, at the end).
+source scripts/ciPlanned.sh
 cpu_sampler_start
 trap 'cpu_sampler_stop; net_restore >/dev/null 2>&1 || true; kill "${NET_HELPER_PID:-0}" 2>/dev/null || true' EXIT
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
@@ -80,6 +82,7 @@ mtest() {
   metro_ready "$name" || return 1
   rc=0
   local since; since="$(phone_clock)"
+  flow_started "$name"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
   # A fresh start that couldn't load the app is Metro's failure, not Waybi's: say so, with what Metro last logged.
   if [ "$rc" -ne 0 ] && adb shell uiautomator dump /sdcard/metro-check.xml >/dev/null 2>&1 &&
@@ -243,9 +246,11 @@ else
   done
 fi
 # The screens runs are shared over one to ten screens runners (scripts/ciScreensPlan.py, below); a part with none runs none.
-case "$PART" in all|screens|screens-[2-6]) ;; *) screens=() ;; esac
+# Any screens-<n>: listing 2 to 6 here left screens-7 and screens-8 running no flows and passing on #2022's run of Dec 30
+# (52687184154), when the plan had given them 37 runs (ciScreensPlanTest checks every part the plan can name).
+case "$PART" in all|screens|screens-[1-9]|screens-[1-9][0-9]) ;; *) screens=() ;; esac
 # Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
-FAILS_NAME=failures.txt; case "$PART" in screens-[2-6]) FAILS_NAME="failures-${PART#screens-}.txt" ;; esac
+FAILS_NAME=failures.txt; case "$PART" in screens-[1-9]|screens-[1-9][0-9]) FAILS_NAME="failures-${PART#screens-}.txt" ;; esac
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)
@@ -602,8 +607,8 @@ if [ ${#screens[@]} -gt 0 ]; then
   fi
 fi
 # Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
-# POWER_SAVE), in the live part, before Live with Waybi closed.
-if runs live && [ "${POWER_SAVE:-false}" = true ]; then
+# POWER_SAVE), in its own part, power-save (with Live with Waybi closed it took the live part past 87 minutes, #2053).
+if runs power-save && [ "${POWER_SAVE:-false}" = true ]; then
   mkdir -p "$OUT/power-save"
   echo "::group::Tracking after power saving: with Waybi open"
   (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
@@ -774,7 +779,10 @@ if runs places; then
 fi
 # Live with Waybi closed (#1805), about 20 minutes, so only for releases (a version change in app.config.js), the live-closed label
 # and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last.
-if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
+# In two parts, so each fits its limit: live (Waybi closed for 13 minutes, the renewals, no new fix) and live-doze
+# (Doze, 20 minutes). Run as one (PART=all, by hand), every stage runs.
+if { runs live || runs live-doze; } && [ "${LIVE_CLOSED:-false}" = true ]; then
+  case "$PART" in live) export LIVE_STAGES=closed ;; live-doze) export LIVE_STAGES=doze ;; *) export LIVE_STAGES=all ;; esac
   mkdir -p "$OUT/live-closed"
   echo "::group::Live with Waybi closed: with Waybi open"
   (cd .maestro/ci && mtest "Live with Waybi closed" live-closed.yaml --test-output-dir "../../$OUT/live-closed" > "../../$OUT/live-closed/maestro.log" 2>&1)
@@ -793,6 +801,7 @@ if runs live && [ "${LIVE_CLOSED:-false}" = true ]; then
     status=1
   fi
 fi
+check_planned
 report_not_run
 report_app_closed
 exit "$status"

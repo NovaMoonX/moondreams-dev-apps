@@ -13,8 +13,10 @@ CPU_PID=""
 cpu_sample() {
   local now; now=$(date +%s)
   echo "== $now $(date -u +%H:%M:%S) runner load $(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)"
-  { timeout 3 ps -eo pcpu=,comm= --sort=-pcpu 2>/dev/null | head -n 4 | awk -v t="$now" '{ printf "== %s   runner %5s%% %s\n", t, $1, $2 }'; } || true
-  { timeout -k 1 4 adb shell 'echo "load $(cut -d" " -f1-3 /proc/loadavg)"; top -b -n 1 -m 4 -o %CPU,ARGS 2>/dev/null | tail -n 4' 2>/dev/null |
+  # top for both, sorted by CPU now: ps's figure is each process's average since it started (qemu read 170% all run on
+  # #2054, Dec 30), and the phone's top lost its sort with -o (every row 0.0).
+  { timeout 3 top -b -n 1 -o %CPU 2>/dev/null | awk -v t="$now" 'f && n < 4 { printf "== %s   runner %5s%% %s\n", t, $9, $12; n++ } /^ *PID/ { f = 1 }'; } || true
+  { timeout -k 1 4 adb shell 'echo "load $(cut -d" " -f1-3 /proc/loadavg)"; top -b -n 1 -m 4 2>/dev/null | tail -n 4' 2>/dev/null |
     tr -d '\r' | awk -v t="$now" 'NF { printf "== %s   phone %s\n", t, $0 }'; } || true
   return 0
 }
@@ -25,8 +27,15 @@ cpu_sampler_start() {
   mkdir -p "$OUT_ABS/cpu" 2>/dev/null || return 0
   CPU_FILE="$OUT_ABS/cpu/samples.txt"
   : > "$CPU_FILE" 2>/dev/null || { CPU_FILE=""; return 0; }
-  ( set +e +u +o pipefail; trap - EXIT; while :; do cpu_sample >> "$CPU_FILE" 2>/dev/null; sleep "$CPU_EVERY"; done ) > /dev/null 2>&1 &
+  # Started with the caller's EXIT trap set aside: a background job stopped before it began inherits that trap and runs
+  # it (ciCpuSamplerTest.sh, Dec 30: a sampler stopped as soon as it started deleted the test's folder); in ciFlows.sh
+  # that trap restores the network and stops the network helper, which only ciFlows.sh itself should do.
+  local old_trap; old_trap="$(trap -p EXIT)"
+  trap - EXIT
+  export -f cpu_sample
+  CPU_FILE="$CPU_FILE" CPU_EVERY="$CPU_EVERY" bash -c 'while :; do cpu_sample >> "$CPU_FILE" 2>/dev/null; sleep "$CPU_EVERY"; done' > /dev/null 2>&1 &
   CPU_PID=$!
+  [ -n "$old_trap" ] && eval "$old_trap"
   return 0
 }
 
