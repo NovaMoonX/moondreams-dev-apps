@@ -608,7 +608,9 @@ if [ ${#screens[@]} -gt 0 ]; then
 fi
 # Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
 # POWER_SAVE), in its own part, power-save (with Live with Waybi closed it took the live part past 87 minutes, #2053).
-if runs power-save && [ "${POWER_SAVE:-false}" = true ]; then
+if { runs power-save || runs power-save-moved; } && [ "${POWER_SAVE:-false}" = true ]; then
+  # power-save-moved: the morning case with the phone moved while the mode was on (#2053); power-save: still.
+  [ "$PART" = power-save-moved ] && export MORNING_CASE=moved
   mkdir -p "$OUT/power-save"
   # Maestro's setLocation would leave a test provider at its own place that the feed can't move (Dec 30, #2051's
   # step proof), so the flow skips it (PHONE_SET) and the phone is checked to follow the feed first.
@@ -803,8 +805,15 @@ if { runs live || runs live-doze; } && [ "${LIVE_CLOSED:-false}" = true ]; then
     adb exec-out screencap -p > "$OUT/live-closed/stopped-open.png"
     echo "::group::Live with Waybi closed: on screen when it stopped"; on_screen; echo "::endgroup::"
     crash_log "Live with Waybi closed"
+  elif [ -n "${PROBE_MORNING:-}" ]; then
+    echo "Probe (#2051): Live with Waybi closed is left out."
   elif ! bash scripts/ciLiveClosed.sh; then
     status=1
+    # Where Live stopped: the tracking service's own lines (development builds), each event with its mode and Live,
+    # each wake planned and fired, each Live send asked and written (Dec 30, #2022's unexplained stop).
+    echo "::group::Live with Waybi closed: the tracking service's trace (newest 400 lines)"
+    timeout 30 adb logcat -d -s WaybiTracking:I < /dev/null 2>/dev/null | grep " trace " | cut -c1-300 | tail -n 400
+    echo "::endgroup::"
   fi
 fi
 check_planned

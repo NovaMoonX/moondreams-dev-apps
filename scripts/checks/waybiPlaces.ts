@@ -15,11 +15,10 @@ import {
   PLACE_SIZE_STOPS,
   distanceM,
   kindForCategory,
+  addedPlaceKeyOf,
   mapPlacesFor,
   placeHolding,
   kindForName,
-  kindWhileNaming,
-  KIND_NAMES,
   leavePlacesWrites,
   MIN_PLACE_RADIUS_M,
   OLDEST_MIN_PLACE_RADIUS_M,
@@ -544,59 +543,6 @@ check(
   },
 );
 
-check(
-  'a picked icon stays when the name changes, and an automatic one follows the name',
-  () => {
-    // A new place: the icon follows the name until the person picks one, then stays.
-    assert.equal(
-      kindWhileNaming({ picked: null, name: 'Corner Market' }),
-      'store',
-    );
-    assert.equal(
-      kindWhileNaming({ picked: 'cafe', name: 'Corner Market' }),
-      'cafe',
-    );
-    assert.equal(kindWhileNaming({ picked: 'cafe', name: 'Grandma' }), 'cafe');
-    // A saved place whose icon came from its name follows a new name.
-    const auto = { savedKind: 'store' as const, savedName: 'Corner Market' };
-    assert.equal(
-      kindWhileNaming({ picked: null, ...auto, name: 'Corner Market' }),
-      'store',
-    );
-    assert.equal(
-      kindWhileNaming({ picked: null, ...auto, name: 'Lincoln Elementary' }),
-      'school',
-    );
-    // A saved place whose icon was picked keeps it through a rename.
-    const chosen = { savedKind: 'park' as const, savedName: 'Grandma' };
-    assert.equal(
-      kindWhileNaming({ picked: null, ...chosen, name: "Grandma's house" }),
-      'park',
-    );
-    assert.equal(
-      kindWhileNaming({ picked: null, ...chosen, name: 'Gym' }),
-      'park',
-    );
-    // The search's kind counts as automatic too.
-    assert.equal(
-      kindWhileNaming({
-        picked: null,
-        savedKind: 'store',
-        savedName: 'Target',
-        name: 'Target South',
-        category: 'commercial',
-      }),
-      'store',
-    );
-    // Every picture has a name for its row.
-    assert.ok(
-      Object.values(KIND_NAMES).every(
-        (label) => label.length > 0 && label.length <= 8,
-      ),
-    );
-  },
-);
-
 check('someone inside two places shows with the smaller one', () => {
   const big = {
     name: 'Park',
@@ -710,5 +656,46 @@ check(
     );
   },
 );
+
+check(
+  "the map names a place only with its own circle on show, even for a viewer who is in both (Nova, Dec 29)",
+  () => {
+    const gym = {
+      pid: 'gym',
+      name: 'Gym',
+      kind: 'gym' as const,
+      lat: 40.7,
+      lng: -74,
+      radiusM: 150,
+      address: '',
+      createdAt: 1,
+      updatedAt: 1,
+      key: 'sam/gym',
+      createdBy: 'sam',
+      addedByName: 'Sam',
+      circleIds: ['friends'],
+      isMine: false,
+      isLeft: false,
+    };
+    const here = { lat: 40.7, lng: -74 };
+    assert.equal(placeHolding(here, mapPlacesFor([gym], 'family')), null);
+    assert.equal(placeHolding(here, mapPlacesFor([gym], 'friends'))?.name, 'Gym');
+    // The line under a name reads the places of the circle on show alone.
+    const map = readFileSync('native/waybi/src/app/(tabs)/map.tsx', 'utf8');
+    assert.ok(map.includes('const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);'));
+    assert.ok(map.includes('mapPlacesFor(places, circle?.cid ?? null)'));
+  },
+);
+
+check("a tap on the notification opens that place's own page, and nothing else", () => {
+  assert.equal(addedPlaceKeyOf('/places/added/sam/place-gym-1'), 'sam/place-gym-1');
+  for (const path of ['/places/added/sam', '/places/added/../account', '/places/added/sam/place-gym-1/x', '/person/sam', undefined])
+    assert.equal(addedPlaceKeyOf(path), null);
+  const news = readFileSync('native/waybi/src/reports/useReportNews.ts', 'utf8');
+  assert.ok(news.includes("router.push({ pathname: '/places/[key]', params: { key } })"));
+  // Its page has their own switch, and marks the place as seen so the map's card doesn't tell them again.
+  const page = readFileSync('native/waybi/src/app/places/[key].tsx', 'utf8');
+  assert.ok(page.includes("testID='heard-here'") && page.includes('rememberNewPlaceShown(seenKey)'));
+});
 
 console.log(`waybi places: ${passed} checks passed`);

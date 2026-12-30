@@ -29,6 +29,7 @@ export { removeWaybiMember } from './apps/waybi/inviteCallables.js';
 export { claimWaybiDevice } from './apps/waybi/waybiDevices.js';
 export { askWaybiCheckIn } from './apps/waybi/checkInCallables.js';
 export { answerWaybiCheckIn } from './apps/waybi/checkInCallables.js';
+export { addWaybiPlaceFromSpot } from './apps/waybi/placeFromSpotCallable.js';
 export { sendWaybiVisitAlerts } from './apps/waybi/sendVisitAlerts.js';
 export { nudgeQuietWaybiPhones } from './apps/waybi/nudgeQuietPhones.js';
 export { updateWaybiHistoryOnUpload } from './apps/waybi/syncHistory.js';

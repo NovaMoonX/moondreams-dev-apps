@@ -65,6 +65,9 @@ type Params = {
   category?: string;
   /** The place's address so far: what the search found, or the street a pin is near. */
   address?: string;
+  /** A new place where someone else is now: them, and the one circle it goes in (`circles` isn't asked then). */
+  forUid?: string;
+  forCid?: string;
   /** Waybi had no spot for the person, so the pin starts on a map of the whole country. */
   noSpot?: string;
 };
@@ -104,13 +107,6 @@ export default function EditPlace() {
   const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
-  const kind = kindWhileNaming({
-    picked,
-    savedKind: isNew || !params.kind ? undefined : asKind(params.kind),
-    savedName: isNew ? undefined : params.name,
-    name,
-    category: params.category,
-  });
   const isUnkind = hasBlockedWord(name);
   const isChanged =
     center.lat !== start.lat ||
@@ -150,7 +146,10 @@ export default function EditPlace() {
 
   const fields = (address: string) => ({
     name: cleanName ?? '',
-    kind,
+    kind:
+      params.kind && name === params.name
+        ? asKind(params.kind)
+        : kindForName(name, params.category),
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -161,18 +160,21 @@ export default function EditPlace() {
     setIsSaving(true);
     const address = await addressNow();
     setIsSaving(false);
-    router.push({
-      pathname: '/places/circles',
-      params: {
-        pid: newPid,
-        name: cleanName ?? '',
-        kind,
-        lat: String(center.lat),
-        lng: String(center.lng),
-        radiusM: String(radiusM),
-        address,
-      },
-    });
+    const place = {
+      pid: newPid,
+      name: cleanName ?? '',
+      kind: kindForName(name, params.category),
+      lat: String(center.lat),
+      lng: String(center.lng),
+      radiusM: String(radiusM),
+      address,
+    };
+    if (params.forUid && params.forCid)
+      router.push({
+        pathname: '/places/from-spot',
+        params: { ...place, uid: params.forUid, cid: params.forCid },
+      });
+    else router.push({ pathname: '/places/circles', params: place });
   };
 
   const save = async () => {

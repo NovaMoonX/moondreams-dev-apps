@@ -42,6 +42,20 @@ export const PLACE_NAME_LIMIT = 40;
 export const MAX_PLACES_PER_CIRCLE = 25;
 export const MAX_OWN_PLACES = 50;
 
+/**
+ * Where a tap on "Gym is a place in Family now" goes: the place's own page, with **People can hear when I'm here** on
+ * it. The function sends `/places/added/{who added it}/{pid}` (placeFromSpot.ts); a place's key here is those two.
+ */
+export function addedPlaceKeyOf(path: unknown): string | null {
+  const parts =
+    typeof path === 'string'
+      ? /^\/places\/added\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{8,64})$/.exec(
+          path,
+        )
+      : null;
+  return parts ? `${parts[1]}/${parts[2]}` : null;
+}
+
 /** The picture a place's row shows. */
 export const PLACE_KINDS = [
   'home',
@@ -275,52 +289,6 @@ export const kindForName = (name: string, category?: string): PlaceKind =>
   kindForCategory(category) ??
   NAME_KINDS.find(([words]) => words.test(name))?.[1] ??
   'pin';
-
-/** Each picture's name, as the Icon row and the picker say it ("Icon: Store"). */
-export const KIND_NAMES: Record<PlaceKind, string> = {
-  home: 'Home',
-  work: 'Work',
-  school: 'School',
-  gym: 'Gym',
-  store: 'Store',
-  food: 'Food',
-  cafe: 'Cafe',
-  park: 'Park',
-  health: 'Health',
-  worship: 'Worship',
-  library: 'Library',
-  airport: 'Airport',
-  hotel: 'Hotel',
-  fuel: 'Gas',
-  pin: 'Pin',
-};
-
-/**
- * The picture a place keeps while its name is typed or changed (Dec 30: a picked icon stays when the name changes).
- * One the person picked on this screen always stays. A saved place's picture follows the new name only while it is
- * still the one its old name would bring: one that differs was picked before, so it stays. Nothing extra is saved to
- * tell the two apart, so the place's record and its database rule stay as they are.
- */
-export function kindWhileNaming({
-  picked,
-  savedKind,
-  savedName,
-  name,
-  category,
-}: {
-  picked: PlaceKind | null;
-  savedKind?: PlaceKind;
-  savedName?: string;
-  name: string;
-  category?: string;
-}): PlaceKind {
-  if (picked) return picked;
-  if (savedKind && savedName !== undefined) {
-    const wasAutomatic = savedKind === kindForName(savedName, category);
-    if (!wasAutomatic || name === savedName) return savedKind;
-  }
-  return kindForName(name, category);
-}
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
   const { name, kind, lat, lng, radiusM, address } = record;
