@@ -24,6 +24,7 @@ export interface HopView {
   byOn: DateOnly | null;
   isUnrouted: boolean;
   parts: {
+    itemId: string | null;
     name: string;
     cents: number;
     finalName: string;
@@ -52,6 +53,7 @@ export const toHopView = (
     byOn: transfer.byOn,
     isUnrouted: transfer.isUnrouted,
     parts: transfer.parts.map((part) => ({
+      itemId: part.itemId,
       name: part.name,
       cents: part.cents,
       finalName: nameOf(part.finalAccountId) ?? '',
@@ -60,7 +62,20 @@ export const toHopView = (
   };
 };
 
-export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
+/** Which item a noted name stands for, or null when two of the transfer's items share the name. */
+const findPartItemId = (live: PayTransfer | undefined, name: string) => {
+  const ids = new Set(
+    live?.parts.filter((part) => part.name === name).map((part) => part.itemId),
+  );
+  return ids.size === 1 ? ([...ids][0] ?? null) : null;
+};
+
+/** A ticked transfer as its note recorded it; the transfer as it is now, when it still exists, only says which item each part is for. */
+export const toNoteView = (
+  lineId: string,
+  note: MoveNote,
+  live?: PayTransfer,
+): HopView => ({
   lineId,
   code: note.code,
   fromAccountId: note.fromAccountId,
@@ -70,7 +85,11 @@ export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   cents: note.cents,
   byOn: null,
   isUnrouted: false,
-  parts: note.parts.map((part) => ({ ...part, dueOn: null })),
+  parts: note.parts.map((part) => ({
+    ...part,
+    itemId: findPartItemId(live, part.name),
+    dueOn: null,
+  })),
 });
 
 /** What each transfer is now, by line id, for the note sealed when it is ticked. */

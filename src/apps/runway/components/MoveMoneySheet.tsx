@@ -774,8 +774,19 @@ function MoveMoneySheet({
                 const bank = bankOf(place.accountId);
                 return (
                   <li key={place.key} className='flex items-center gap-3 p-3'>
-                    {bank !== null && (
-                      <BankBadge name={bank.institution} linkId={bank.linkId} />
+                    {place.itemId !== null ? (
+                      <ItemBadge
+                        name={place.name}
+                        emoji={place.emoji}
+                        itemId={place.itemId}
+                      />
+                    ) : (
+                      bank !== null && (
+                        <BankBadge
+                          name={bank.institution}
+                          linkId={bank.linkId}
+                        />
+                      )
                     )}
                     <span className='min-w-0 flex-1 space-y-0.5'>
                       <span className='block font-medium break-words'>
