@@ -51,19 +51,8 @@ DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
 # failure. Airplane mode left on is put right; Metro not answering is named as Metro.
 # Fd 3 is the job's own log: flows' output often goes to their maestro.log, and a Metro error must show in the job.
 exec 3>&1
-metro_ready() {
-  local name=$1 i
-  if [ "$(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" = 1 ]; then
-    echo >&3 "::warning::Airplane mode was still on before $name (a flow before it stopped midway): turning it off."
-    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
-    for i in $(seq 1 15); do adb shell ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && break; sleep 2; done
-  fi
-  if ! curl -sf --max-time 10 http://127.0.0.1:8081/status | grep -q running; then
-    echo >&3 "::error::Metro, the server the test build loads Waybi from, isn't answering before $name: this run can't test the app, and says nothing about Waybi."
-    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
-    return 1
-  fi
-}
+# shellcheck source=ciMetroReady.sh
+source scripts/ciMetroReady.sh
 # mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped, 125 that it
 # never started (no time left).
 mtest() {

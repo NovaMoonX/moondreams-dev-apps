@@ -332,6 +332,10 @@ jobs:
       - name: Check a part fails when it didn't run what it was given
         if: env.RUN == 'true'
         run: bash scripts/ciPlannedTest.sh
+      # Metro must answer from the phone too before each flow (core on #2022, Dec 30).
+      - name: Check Metro is reached from the runner and the phone
+        if: env.RUN == 'true'
+        run: bash scripts/ciMetroReadyTest.sh
       # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
       - name: Check the CPU sampler
         if: env.RUN == 'true'
