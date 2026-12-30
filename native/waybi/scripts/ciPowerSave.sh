@@ -291,6 +291,9 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   for _ in 1 2 3 4 5; do
     PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
     [ -z "$PID" ] && break
+    # The service is still asked for after its process ends, so Android starts it again (backoff 1, 4, 16 s; the probe
+    # on Dec 30 came back three times). Stopping it, as root, leaves it missing, which is what the morning case needs.
+    timeout 15 adb shell am stopservice -n $PKG/.tracking.android.TrackingService < /dev/null > /dev/null 2>&1 || true
     timeout 15 adb shell am kill $PKG < /dev/null > /dev/null 2>&1 || true
     timeout 15 adb shell "kill -9 $PID" < /dev/null > /dev/null 2>&1 || true
     sleep 2
@@ -305,6 +308,9 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
     [ -z "$ALIVE" ] && break
     note "Silent push: Waybi's process ($ALIVE) came back while held down (try $try); ending it again."
+    # The service is still asked for after its process ends, so Android starts it again (backoff 1, 4, 16 s; the probe
+    # on Dec 30 came back three times). Stopping it, as root, leaves it missing, which is what the morning case needs.
+    timeout 15 adb shell am stopservice -n $PKG/.tracking.android.TrackingService < /dev/null > /dev/null 2>&1 || true
     timeout 15 adb shell am kill $PKG < /dev/null > /dev/null 2>&1 || true
     timeout 15 adb shell "kill -9 $ALIVE" < /dev/null > /dev/null 2>&1 || true
     sleep 2
@@ -326,6 +332,9 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   for _ in 1 2 3; do
     PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
     [ -z "$PID" ] && break
+    # The service is still asked for after its process ends, so Android starts it again (backoff 1, 4, 16 s; the probe
+    # on Dec 30 came back three times). Stopping it, as root, leaves it missing, which is what the morning case needs.
+    timeout 15 adb shell am stopservice -n $PKG/.tracking.android.TrackingService < /dev/null > /dev/null 2>&1 || true
     timeout 15 adb shell am kill $PKG < /dev/null > /dev/null 2>&1 || true
     timeout 15 adb shell "kill -9 $PID" < /dev/null > /dev/null 2>&1 || true
     sleep 2

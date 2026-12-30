@@ -75,6 +75,9 @@ case "\$args" in
       echo "\$(stamp \$(( morning + 122 )))  1000  1000 I WaybiTimeline: service running"
       echo "\$(stamp \$(( morning + 122 )))  1000  1000 I WaybiTimeline: spot fence removed: the service is back"
     fi ;;
+  *"am stopservice"*) touch "\$SIM/stopped" ;;
+  # The tracking service is still asked for, so its process keeps coming back until the script stops it (Dec 30).
+  *"shell pidof"*) [ -e "\$SIM/stopped" ] || echo 5229 ;;
   *"shell date +%s%3N"*) echo "\${t}000" ;;
   *"shell id -u"*) echo 0 ;;
   *"ls shared_prefs"*) echo "waybi_tracking.xml" ;;
