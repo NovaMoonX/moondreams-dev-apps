@@ -287,6 +287,7 @@
     "check:waybi-push": "tsx scripts/checks/waybiPush.ts",
     "check:waybi-check-in": "tsx scripts/checks/waybiCheckIn.ts",
     "check:waybi-visit-alerts": "tsx scripts/checks/waybiVisitAlerts.ts",
+    "check:waybi-place-from-spot": "tsx scripts/checks/waybiPlaceFromSpot.ts",
     "check:waybi-words": "tsx scripts/checks/waybiWords.ts",
     "waybi:blocked-words": "tsx scripts/waybi/blockedWords.ts",
     "check:waybi-blocks": "tsx scripts/checks/waybiBlocks.ts",

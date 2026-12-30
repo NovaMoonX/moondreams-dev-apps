@@ -53,6 +53,9 @@ export function memberShows(m: Member, nowMs: number): Shows {
   return m.level === 'live' ? 'spot' : 'places';
 }
 
+/** Whether a circle sees where this person is on the map now, whatever the pace. */
+export const showsSpot = (shows: Shows): boolean => shows === 'live' || shows === 'goLive' || shows === 'spot';
+
 /** When what a member shows next changes on its own (a break or a Go Live ends), or null. */
 export function memberChangesAt(m: Member, nowMs: number): number | null {
   const times = [m.breakUntil ?? 0, m.goLive?.until ?? 0].filter((t) => t > nowMs && t < BREAK_TILL_BACK);
