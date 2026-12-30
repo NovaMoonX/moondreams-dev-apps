@@ -101,7 +101,7 @@ feed_mode=console
 feed() {
   local lat lon
   # C: 300 m north of B, for the morning case where the phone moved while power saving was on.
-  case "$PLACE" in A) lat=40.680000; lon=-73.950000 ;; C) lat=40.882700; lon=-73.950000 ;; *) lat=40.880000; lon=-73.950000 ;; esac
+  case "$PLACE" in A) lat=40.680000; lon=-73.950000 ;; C) lat=$(awk -v b="$B_LAT" 'BEGIN{printf "%.6f", b+0.0027}'); lon=-73.950000 ;; *) lat=$B_LAT; lon=-73.950000 ;; esac
   if [ "$feed_mode" = console ]; then
     adb emu geo fix "$lon" "$lat" > /dev/null 2>&1 || true
   else
@@ -110,8 +110,10 @@ feed() {
 }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
-at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
-at_c() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.8815) }'; }
+# The probe (#2051) runs at A only, so its B is A: no 22 km jump with Waybi open.
+B_LAT=40.880000; [ -n "${PROBE_MORNING:-}" ] && B_LAT=40.680000
+at_b() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b - 0.03) }'; }
+at_c() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b + 0.0015) }'; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
@@ -124,7 +126,6 @@ if ! phone_has_location; then
   note "No location from the emulator's console; feeding spots through Android's test provider for GPS."
 fi
 
-[ -n "${PROBE_MORNING:-}" ] && PLACE=B
 # 1. Waybi open at A.
 for _ in $(seq 1 12); do feed_for 10; [ "$(newest_key)" != 0 ] && break; done
 [ "$(newest_key)" != 0 ] || fail "no spot reached the database in 2 minutes with Waybi open and tracking on."
@@ -242,8 +243,10 @@ force_stop_proof() {
 }
 
 else
-  # The probe starts at B (set before stage 1): a 22 km move with Waybi open is turned away as a jump.
-  at_b || fail "probe: the spots so far aren't at B."
+  # The probe's B is A itself (B_LAT): a 22 km move with Waybi open is turned away as a jump.
+  PLACE=B
+  for _ in $(seq 1 12); do feed_for 10; at_b && break; done
+  at_b || fail "probe: no spot at B (A) with Waybi open in 2 minutes."
   note "Probe ($MORNING_CASE): only the morning case runs, and only the spot fence may start the service."
 fi  # PROBE_MORNING
 # 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
