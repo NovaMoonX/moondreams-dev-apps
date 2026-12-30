@@ -62,6 +62,14 @@ export const toHopView = (
   };
 };
 
+/** Which item a noted name stands for, or null when two of the transfer's items share the name. */
+const findPartItemId = (live: PayTransfer | undefined, name: string) => {
+  const ids = new Set(
+    live?.parts.filter((part) => part.name === name).map((part) => part.itemId),
+  );
+  return ids.size === 1 ? ([...ids][0] ?? null) : null;
+};
+
 /** A ticked transfer as its note recorded it; the transfer as it is now, when it still exists, only says which item each part is for. */
 export const toNoteView = (
   lineId: string,
@@ -79,7 +87,7 @@ export const toNoteView = (
   isUnrouted: false,
   parts: note.parts.map((part) => ({
     ...part,
-    itemId: live?.parts.find(({ name }) => name === part.name)?.itemId ?? null,
+    itemId: findPartItemId(live, part.name),
     dueOn: null,
   })),
 });

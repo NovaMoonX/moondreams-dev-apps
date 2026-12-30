@@ -245,17 +245,25 @@ const readBoxes = (node: HTMLElement | null) =>
     };
   });
 
+/** Room past the chosen pill, so it clears the row's faded end. */
+const PILL_PEEK = 32;
+
 /** Each pill's box within the pill row (unscrolled) and the colours it is drawn in, so a pill can grow into its tile. */
 const readPills = (node: HTMLElement | null): PillLook[] => {
   if (!node) return [];
   const origin = node.getBoundingClientRect();
+  // The measured copy has already scrolled its own chosen pill into view.
+  const scrolled =
+    Array.from(node.querySelectorAll('*')).find(
+      (element) => element.scrollWidth > element.clientWidth,
+    )?.scrollLeft ?? 0;
   return Array.from(node.querySelectorAll<HTMLElement>('[data-pill]')).map(
     (pill) => {
       const box = pill.getBoundingClientRect();
       const style = getComputedStyle(pill);
       const emoji = pill.querySelector<HTMLElement>('[data-pill-emoji]');
       return {
-        left: box.left - origin.left,
+        left: box.left - origin.left + scrolled,
         top: box.top - origin.top,
         width: box.width,
         height: box.height,
@@ -506,7 +514,7 @@ function PullFrame({
       const look = measures.pills[currentIndex];
       // Pills folded away keep the open view's pill in view, ready for the next fold.
       if (!pill && look && width > 0)
-        setPillScroll(Math.max(0, look.left + look.width - width));
+        setPillScroll(Math.max(0, look.left + look.width - width + PILL_PEEK));
       const tile = measures.rowTiles[currentIndex];
       if (!tile || width === 0) return;
       const last = measures.rowTiles[measures.rowTiles.length - 1];
