@@ -604,8 +604,8 @@ if [ ${#screens[@]} -gt 0 ]; then
   fi
 fi
 # Tracking after power saving (Dec 24), about 10 minutes, only for PRs that change tracking (mobile-qa.yml sets
-# POWER_SAVE), in the live part, before Live with Waybi closed.
-if runs live && [ "${POWER_SAVE:-false}" = true ]; then
+# POWER_SAVE), in its own part, power-save (with Live with Waybi closed it took the live part past 87 minutes, #2053).
+if runs power-save && [ "${POWER_SAVE:-false}" = true ]; then
   mkdir -p "$OUT/power-save"
   echo "::group::Tracking after power saving: with Waybi open"
   (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
