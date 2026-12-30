@@ -326,6 +326,10 @@ jobs:
       - name: Check the phone log on a failed flow
         if: env.RUN == 'true'
         run: bash scripts/ciPhoneLogTest.sh
+      # A part that didn't run what it was given fails, none at all included (screens-7 and 8 on #2022, Dec 30).
+      - name: Check a part fails when it didn't run what it was given
+        if: env.RUN == 'true'
+        run: bash scripts/ciPlannedTest.sh
       # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
       - name: Check the CPU sampler
         if: env.RUN == 'true'
@@ -452,7 +456,8 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
-          POWER_SAVE: ${{ needs.changes.outputs.tracking }}
+          # Tracking after power saving, in the power-save part: on tracking PRs and releases (scripts/ciParts.sh).
+          POWER_SAVE: ${{ needs.changes.outputs.tracking == 'true' || needs.changes.outputs.release == 'true' }}
           OPEN_TIME: ${{ needs.changes.outputs.opening }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}

@@ -35,6 +35,8 @@ source scripts/ciPhoneLog.sh
 # In core and screens, the runner's and the phone's CPU every 5 seconds, printed around each failed flow and crash
 # (scripts/ciCpuSampler.sh). It only explains; it never fails a part or excuses a crash.
 source scripts/ciCpuSampler.sh
+# Every part holds what it ran to what it was given to run (scripts/ciPlanned.sh, at the end).
+source scripts/ciPlanned.sh
 cpu_sampler_start
 trap 'cpu_sampler_stop; net_restore >/dev/null 2>&1 || true; kill "${NET_HELPER_PID:-0}" 2>/dev/null || true' EXIT
 # Every flow stops by itself before the job's time limit, so a flow that hangs names itself, and the log and pictures
@@ -80,6 +82,7 @@ mtest() {
   metro_ready "$name" || return 1
   rc=0
   local since; since="$(phone_clock)"
+  flow_started "$name"
   timeout -k 20 "$limit" maestro test "$@" || rc=$?
   # A fresh start that couldn't load the app is Metro's failure, not Waybi's: say so, with what Metro last logged.
   if [ "$rc" -ne 0 ] && adb shell uiautomator dump /sdcard/metro-check.xml >/dev/null 2>&1 &&
@@ -798,6 +801,7 @@ if { runs live || runs live-doze; } && [ "${LIVE_CLOSED:-false}" = true ]; then
     status=1
   fi
 fi
+check_planned
 report_not_run
 report_app_closed
 exit "$status"
