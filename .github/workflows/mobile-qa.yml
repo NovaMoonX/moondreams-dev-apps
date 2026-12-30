@@ -56,11 +56,17 @@ jobs:
       run-screens-4: ${{ steps.parts.outputs.run-screens-4 }}
       run-screens-5: ${{ steps.parts.outputs.run-screens-5 }}
       run-screens-6: ${{ steps.parts.outputs.run-screens-6 }}
+      run-screens-7: ${{ steps.parts.outputs.run-screens-7 }}
+      run-screens-8: ${{ steps.parts.outputs.run-screens-8 }}
+      run-screens-9: ${{ steps.parts.outputs.run-screens-9 }}
+      run-screens-10: ${{ steps.parts.outputs.run-screens-10 }}
       # How many screens runners share the screens runs (scripts/ciScreensPlan.py), 0 when none run.
       screens-runners: ${{ steps.parts.outputs.screens-runners }}
       run-places: ${{ steps.parts.outputs.run-places }}
       parts: ${{ steps.parts.outputs.parts }}
       run-live: ${{ steps.parts.outputs.run-live }}
+      run-power-save: ${{ steps.parts.outputs.run-power-save }}
+      run-live-doze: ${{ steps.parts.outputs.run-live-doze }}
       run-more: ${{ steps.parts.outputs.run-more }}
       wait-checks: ${{ steps.parts.outputs.wait-checks }}
       not-run: ${{ steps.parts.outputs.not-run }}
@@ -258,13 +264,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2, live, places and more; screens-3 too when every screen runs, and screens-3 and screens-4
-        # when five or more screens changed (scripts/ciParts.sh).
+        # core, screens, screens-2, live, places and more, plus screens-3 to screens-10 when the screens plan needs them
+        # (scripts/ciParts.sh, scripts/ciScreensPlan.py).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
     name: waybi-android-flows (${{ matrix.part }})${{ needs.changes.outputs[format('run-{0}', matrix.part)] == 'build' && ', build only, no flows' || (needs.changes.outputs[format('run-{0}', matrix.part)] != 'true' && ', skipped, not run' || '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 87) || (matrix.part == 'live' && 65) || (matrix.part == 'places' && 55) || 40 }}
+    timeout-minutes: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (startsWith(matrix.part, 'live') && needs.changes.outputs.tracking == 'true' && 87) || (startsWith(matrix.part, 'live') && 65) || (matrix.part == 'power-save' && 87) || (matrix.part == 'places' && 55) || 40 }}
     env:
       PART: ${{ matrix.part }}
       # The limit each part stays under: 40 minutes, 70 for the screens part with all-screens or a changed screens flow (Nova, Dec 23; since #1780
@@ -275,7 +281,7 @@ jobs:
       # 90 Nova OK'd for the Live part on Dec 24 (#1817); never past 90;
       # 55 for places, arriving at places (scripts/ciPlaceArrival.sh), with its own sign-in and about 10 to 20 minutes
       # of waits, moved out of live on Dec 28 so live stays under 60.
-      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (matrix.part == 'live' && needs.changes.outputs.tracking == 'true' && 87) || (matrix.part == 'live' && 65) || (matrix.part == 'places' && 55) || 40 }}
+      LIMIT_MINUTES: ${{ (startsWith(matrix.part, 'screens') && (needs.changes.outputs.all-screens == 'true' || needs.changes.outputs.screens != '') && 70) || (startsWith(matrix.part, 'live') && needs.changes.outputs.tracking == 'true' && 87) || (startsWith(matrix.part, 'live') && 65) || (matrix.part == 'power-save' && 87) || (matrix.part == 'places' && 55) || 40 }}
       # Whether this part has anything to run: true (build and flows), build (pushes to main build the app in the core
       # part, for the Gradle cache, and run no flows) or false (.github/scripts/mobileQaParts.sh).
       RUN_PART: ${{ needs.changes.outputs[format('run-{0}', matrix.part)] }}
@@ -320,6 +326,14 @@ jobs:
       - name: Check the phone log on a failed flow
         if: env.RUN == 'true'
         run: bash scripts/ciPhoneLogTest.sh
+      # A part that didn't run what it was given fails, none at all included (screens-7 and 8 on #2022, Dec 30).
+      - name: Check a part fails when it didn't run what it was given
+        if: env.RUN == 'true'
+        run: bash scripts/ciPlannedTest.sh
+      # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
+      - name: Check the CPU sampler
+        if: env.RUN == 'true'
+        run: bash scripts/ciCpuSamplerTest.sh
       - uses: actions/setup-node@v4
         if: env.RUN == 'true'
         with:
@@ -442,7 +456,8 @@ jobs:
         env:
           SCREENS_CHANGED: ${{ needs.changes.outputs.screens }}
           ALL_SCREENS: ${{ needs.changes.outputs.all-screens }}
-          POWER_SAVE: ${{ needs.changes.outputs.tracking }}
+          # Tracking after power saving, in the power-save part: on tracking PRs and releases (scripts/ciParts.sh).
+          POWER_SAVE: ${{ needs.changes.outputs.tracking == 'true' || needs.changes.outputs.release == 'true' }}
           OPEN_TIME: ${{ needs.changes.outputs.opening }}
           LIVE_CLOSED: ${{ (needs.changes.outputs.live == 'true' || contains(github.event.pull_request.labels.*.name, 'live-closed')) }}
           DARK_SCREENS: ${{ contains(github.event.pull_request.labels.*.name, 'dark-screens') }}
@@ -577,7 +592,7 @@ jobs:
             python3 native/waybi/scripts/ciScreensPlan.py --verify native/waybi/.qa/ci/screens || o=failure
           fi
           echo "outcome=$o" >> "$GITHUB_OUTPUT"
-          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live), (places) and (more)."; exit 1; }
+          [ "$o" = success ] || [ "$o" = skipped ] || { echo "::error::A part of the phone checks failed: see waybi-android-flows (core), (screens), (live), (live-doze), (power-save), (places) and (more)."; exit 1; }
 
   # The only job that writes: it puts the screenshots on the pr-screenshots branch and keeps one comment on the PR.
   # It runs nothing from the app's dependencies.

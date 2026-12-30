@@ -26,6 +26,7 @@ import {
   readAlertChoices,
   toggled,
   withoutPlace,
+  withPlaceNow,
 } from '../src/data/alertsModel.ts';
 import { placeAt } from '../src/map/whereLine.ts';
 import { fromSpotLine, refusalLine } from '../src/places/fromSpot.ts';
@@ -377,6 +378,28 @@ check('two places with one name in a list say who added each; a name used once s
       ['c', null],
     ],
   );
+});
+
+check('with their place on top, or places not shown yet, a second place of that name still says who added it', () => {
+  const homes = {
+    ...family,
+    places: [
+      { pid: 'a', name: 'Home', kind: 'home', createdBy: 'me' },
+      { pid: 'b', name: 'Home', kind: 'home', createdBy: 'kai', addedByName: 'Kai' },
+      { pid: 'c', name: 'Gym', kind: 'gym', createdBy: 'me' },
+    ],
+  };
+  const { places } = alertsFor('kai', [homes], {}, NOW);
+  const now = places.find((p) => p.pid === 'b');
+  const rest = places.filter((p) => p !== now);
+  const among = withPlaceNow(rest, now);
+  assert.deepEqual(rest.map((p) => addedByLine(p, among, 'me')).sort(), ['Added by you', null].sort());
+  assert.equal(addedByLine(now, among, 'me'), 'Added by Kai');
+  assert.deepEqual(withPlaceNow(rest, null), rest);
+  const screen = readFileSync(new URL('../src/app/alerts/[uid].tsx', import.meta.url), 'utf8');
+  assert.match(screen, /places=\{shown\}\s+among=\{view\.places\}/);
+  assert.match(screen, /among=\{withPlaceNow\(group\.places, now\?\.place \?\? null\)\}/);
+  assert.match(screen, /addedByLine\(now\.place, view\.places, myUid\)/);
 });
 
 check('with one shared circle, one group and no heading, as before', () => {

@@ -228,6 +228,10 @@ export const NOW_LASTS_MS = 5 * 60 * 1000;
 export const withoutPlace = (view: AlertsFor, pid: string | null): AlertsFor =>
   pid === null ? view : { ...view, places: view.places.filter((place) => place.pid !== pid) };
 
+/** A group's places with the one on top, so a second Home under it still says who added it (addedByLine). */
+export const withPlaceNow = (places: AlertPlace[], now: AlertPlace | null): AlertPlace[] =>
+  now === null ? places : [now, ...places];
+
 /** One heading's places on Alerts about someone: the circle(s) they come from, or none with one shared circle. */
 export type AlertPlaceGroup = { key: string; heading: string | null; cid: string | null; places: AlertPlace[] };
 
@@ -265,7 +269,11 @@ export function placeGroups(view: AlertsFor): AlertPlaceGroup[] {
  * The line under a place's name when another place in the same list has the same name: who added it ("Added by Kai",
  * "Added by you"), so two Homes in one circle can be told apart (#2022's alerts pictures). Null when the name is unique.
  */
-export function addedByLine(place: AlertPlace, list: readonly AlertPlace[], myUid: string): string | null {
+export function addedByLine(
+  place: Pick<AlertPlace, 'name' | 'createdBy' | 'addedByName'>,
+  list: readonly Pick<AlertPlace, 'name'>[],
+  myUid: string,
+): string | null {
   if (list.filter((other) => other.name === place.name).length < 2) return null;
   if (place.createdBy === myUid) return 'Added by you';
   return place.addedByName ? `Added by ${place.addedByName}` : null;
@@ -324,6 +332,9 @@ export type MyAlertPlace = {
   pid: string;
   name: string;
   kind: string;
+  /** Who added it, so two places with one name in a circle can be told apart (addedByLine; Dec 30). */
+  createdBy: string | null;
+  addedByName: string | null;
   /** The person's own "People can hear when I'm here" switch for it (on unless `waybi/placeQuiet` holds it). */
   isHeard: boolean;
   /** The circle hears when they come and go now (not on a break, not at Nothing). */
@@ -377,6 +388,8 @@ export function alertsAboutMe(
       pid: place.pid,
       name: place.name,
       kind: place.kind,
+      createdBy: place.createdBy ?? null,
+      addedByName: place.addedByName ?? null,
       isHeard: !quietHere.has(place.pid),
       circleState,
     }));

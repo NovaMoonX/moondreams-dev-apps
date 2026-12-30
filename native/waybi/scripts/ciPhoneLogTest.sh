@@ -14,6 +14,8 @@ ends() { # expected, then the log
 A=dev.moondreams.waybi
 ends crashed $'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: '"$A"$', PID: 4242\nE AndroidRuntime: java.util.ConcurrentModificationException'
 ends crashed $'F libc    : Fatal signal 11 (SIGSEGV), code 1, fault addr 0x0 in tid 4300 (mbgl-render), pid 4242 ('"$A"')'
+# Another app's crash, with Waybi only named elsewhere in the log, isn't Waybi's (#2022, Dec 29).
+ends running $'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.android.systemui, PID: 900\nI ActivityManager: Start proc 4242:'"$A"'/u0a150 for top-activity'
 ends "not responding" "E ActivityManager: ANR in $A (dev.moondreams.waybi/.MainActivity)"
 ends "closed for low memory" "I lowmemorykiller: Kill '$A' (4242), uid 10150, oom_score_adj 900 to free 180000kB"
 ends "closed for low memory" "I lmkd    : Kill '$A' (4242), uid 10150, oom_adj 0 to free 220000kB rss, reason: low watermark"
@@ -36,4 +38,4 @@ clock="$(phone_clock)"
 [[ "$clock" =~ ^[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\.000$ ]] || { echo "FAIL: phone_clock gave \"$clock\", so a failed flow would save the whole phone log"; fails=$((fails+1)); }
 unset -f adb
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: how Waybi ended, 10 cases; no key or token in a saved log; the phone clock reads"
+echo "ok: how Waybi ended, 11 cases; no key or token in a saved log; the phone clock reads"

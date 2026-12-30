@@ -334,8 +334,10 @@ export default function EditPlace() {
         </View>
 
         <View className='gap-1'>
-          <View className='flex-row items-baseline'>
-            <Text className='font-sans-extrabold text-foreground flex-1 text-base'>
+          {/* The size goes under the heading when both don't fit on one line, with a gap when they do (Dec 30: at the
+              largest text they touched, "How big is this place?Block, 500 ft"). */}
+          <View className='flex-row flex-wrap items-baseline justify-between gap-x-3'>
+            <Text className='font-sans-extrabold text-foreground text-base'>
               How big is this place?
             </Text>
             <Text className='text-muted-foreground font-sans text-sm'>
