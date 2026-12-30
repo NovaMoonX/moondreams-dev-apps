@@ -225,7 +225,7 @@ const FALLBACK: Measures = {
 
 const ROW_CLASS =
   'relative flex snap-x snap-mandatory [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain pb-1';
-const ROW_TILE_CLASS = 'w-[44%] shrink-0 snap-start lg:w-[calc((100%-1rem)/3)]';
+const ROW_TILE_CLASS = 'w-[44%] shrink-0 snap-start lg:w-[30%]';
 const GRID_CLASS =
   'relative grid auto-rows-fr grid-cols-2 gap-2 lg:grid-cols-3 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2';
 
@@ -368,7 +368,8 @@ function PullFrame({
 
   const { distance, isPulling } = usePullDown({
     isEnabled: motion === null,
-    canPullUp: settled > 0,
+    // Only the open grid takes an upward drag: from the row, the first swipe up is the page's own scroll.
+    canPullUp: settled === 2,
     refreshAt: refreshAt - positions[settled],
     onRefresh: () => {
       onSettle(2, positionRef.current);
@@ -501,8 +502,12 @@ function PullFrame({
         block: 'nearest',
         inline: 'nearest',
       });
-      const tile = measures.rowTiles[currentIndex];
       const width = clip?.clientWidth ?? 0;
+      const look = measures.pills[currentIndex];
+      // Pills folded away keep the open view's pill in view, ready for the next fold.
+      if (!pill && look && width > 0)
+        setPillScroll(Math.max(0, look.left + look.width - width));
+      const tile = measures.rowTiles[currentIndex];
       if (!tile || width === 0) return;
       const last = measures.rowTiles[measures.rowTiles.length - 1];
       const end = last ? Math.max(0, last.left + last.width - width) : 0;
@@ -521,7 +526,7 @@ function PullFrame({
       isPlacedRef.current = true;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [lookKey, currentIndex, measures.rowTiles]);
+  }, [lookKey, currentIndex, measures.rowTiles, measures.pills]);
   const restorePillScroll = useCallback(
     (node: HTMLDivElement | null) => {
       const scroller = Array.from(node?.querySelectorAll('*') ?? []).find(
@@ -895,7 +900,7 @@ interface PlanOverviewProps {
   onSelect: (section: PlanSection) => void;
 }
 
-/** The top of the Plan tab: a row of view tiles, which a pull down opens into a grid, then a refresh; a pull up folds it to thin pills. */
+/** The top of the Plan tab: a row of view tiles, which a pull down opens into a grid, then a refresh; a pull up on the grid folds it to the row, or past it to thin pills. */
 function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
   const today = todayAsUtcDate(useNow(60_000));
   const [mode, setMode] = useState<OverviewMode>('monthly');

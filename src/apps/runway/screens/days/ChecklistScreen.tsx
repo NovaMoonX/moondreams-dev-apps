@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ChevronDown, Landmark, Signpost, Wallet } from 'lucide-react';
+import { ChevronDown, Landmark, Signpost } from 'lucide-react';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 
@@ -24,6 +24,7 @@ import SensitiveValue from '@/components/SensitiveValue';
 import ItemRow from '@apps/runway/components/ItemRow';
 import ItemSheet from '@apps/runway/components/ItemSheet';
 import MoveRow from '@apps/runway/components/MoveRow';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import MainAccountSheet from '@apps/runway/components/MainAccountSheet';
 import HorizonSheet from '@apps/runway/screens/plan/HorizonSheet';
 import PaidAmountSheet from '@apps/runway/components/PaidAmountSheet';
@@ -399,7 +400,15 @@ interface ChecklistScreenProps {
 const STAYS_SHOWN = 3;
 
 /** What stays in the account the pay lands in: the largest set-aside items first and the rest folded, Free to Spend always shown last. */
-function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
+function StaysList({
+  heading,
+  stays,
+  lines,
+}: {
+  heading: string;
+  stays: PayStays;
+  lines: readonly RecordLine[];
+}) {
   const emojiOf = useRecordedEmojiResolver();
   const [isAllShown, setIsAllShown] = useState(false);
   const setAside = stays.items
@@ -429,15 +438,21 @@ function StaysList({ heading, stays }: { heading: string; stays: PayStays }) {
             name={
               item.itemId === null ? ACCOUNT_MOVE_WORDS.staysFree : item.name
             }
-            emoji={item.itemId === null ? null : emojiOf(null, item.itemId)}
+            emoji={
+              item.itemId === null
+                ? null
+                : emojiOf(
+                    lines.find((line) => line.itemId === item.itemId)?.emoji ??
+                      null,
+                    item.itemId,
+                  )
+            }
             leading={
               item.itemId === null ? (
-                <span
-                  className='border-border bg-accent text-foreground grid size-10 shrink-0 place-items-center rounded-xl border'
-                  aria-hidden='true'
-                >
-                  <Wallet className='h-5 w-5' />
-                </span>
+                <PriorityMark
+                  kind='free'
+                  className='size-10 rounded-xl [&_svg]:size-5'
+                />
               ) : undefined
             }
             detail={
@@ -525,7 +540,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
     ...plan.transfers.map((transfer) => ({
       view:
         done.has(transfer.lineId) && notes[transfer.lineId]
-          ? toNoteView(transfer.lineId, notes[transfer.lineId])
+          ? toNoteView(transfer.lineId, notes[transfer.lineId], transfer)
           : toHopView(transfer, accounts),
       toAccountId: transfer.toAccountId,
     })),
@@ -900,6 +915,7 @@ function ChecklistScreen({ day, lines }: ChecklistScreenProps) {
                 getAccountMoveName(landing, accounts),
               )}
               stays={plan.stays}
+              lines={lines}
             />
           )}
         </>
