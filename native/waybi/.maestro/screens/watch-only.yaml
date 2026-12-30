@@ -1,4 +1,5 @@
-# "I only want to see my people" (owner, Dec 23): the location ask offers it under Continue; picked, the person's
+# "I only want to see my people" (owner, Dec 23): the location ask offers it under Continue; with a one-to-one share
+# running, it first asks whether to stop that too; picked, the person's
 # circles see them as Hidden and the map and Sharing show a calm note with Start sharing, never the "can't see you"
 # warning. The emulator has location granted already (Maestro grants every permission), so the ask is opened by its
 # link here; .maestro/ci/invite-before-sign-in.yaml covers it opening by itself.
@@ -14,6 +15,13 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 01-location-ask
 - tapOn:
     id: watch-only
+# The seed has a share with Sam still running, so Waybi asks right then whether to stop it too (lane, Dec 30).
+- extendedWaitUntil:
+    visible: Stop sharing with Sam too\?
+    timeout: 15000
+- assertVisible: "You're sharing your location with Sam until .*"
+- takeScreenshot: 01b-stop-share-too
+- tapOn: Stop sharing
 - extendedWaitUntil:
     visible:
       id: watch-only-note
@@ -44,6 +52,8 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - assertVisible:
     id: watch-only-note
+# Sam's share ended with the choice.
+- assertNotVisible: Walking over to yours
 - takeScreenshot: 03-sharing-watching
 - tapOn:
     id: tab-map
