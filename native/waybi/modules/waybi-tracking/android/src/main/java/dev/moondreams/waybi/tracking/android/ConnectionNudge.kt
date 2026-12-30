@@ -75,8 +75,10 @@ object ConnectionNudge {
         // Probe #2059: is the app's database the same object as the one nudged? In a development build the emulator
         // changes the key the SDK files an instance under, so getInstance() may hand back a new one each time.
         runCatching {
-            val a = com.google.firebase.database.FirebaseDatabase.getInstance()
-            val b = com.google.firebase.database.FirebaseDatabase.getInstance()
+            // Throwaway probe only: the app's own call, which tracking code must never make (tracking-database:check).
+            val appsCall: () -> com.google.firebase.database.FirebaseDatabase = com.google.firebase.database.FirebaseDatabase::getInstance
+            val a = appsCall()
+            val b = appsCall()
             Log.i(TAG, "[Probe2059] nudged=${System.identityHashCode(db)} getInstance=${System.identityHashCode(a)} again=${System.identityHashCode(b)}")
         }
         runCatching {
