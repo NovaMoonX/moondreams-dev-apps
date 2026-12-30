@@ -72,3 +72,12 @@ appId: dev.moondreams.waybi
     visible:
       id: person-page
     timeout: 10000
+# At the new place, with an alert on there: the bell is solid now.
+- extendedWaitUntil:
+    visible:
+      id: person-page-line
+      text: At Gym
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-kai-at-gym

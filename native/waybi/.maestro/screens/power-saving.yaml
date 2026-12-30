@@ -2,7 +2,8 @@
 # (waybi://dev/gap, src/sharingGap/trialGap.ts), since a real stop takes hours. scripts/checkSharingGap.mjs checks when
 # each one shows. 01: starting again. 02: not back yet, with its button. 03: back, with its times. 04: where Learn more
 # goes. 05: power saving on now. 06: the map again. 07: what others see: Kai's old spot with the saving mark in place of
-# the clock. 08: Kai's page, which says it. 09: 11 hours on, the clock is back. 10: the pins, from the components screen.
+# the clock. 08: Kai's page, which says it. 09: 11 hours on, the clock is back and the page suggests asking Kai to
+# open Waybi. 10: power saving on with spots still coming in. 11: the pins, from the components screen.
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
@@ -121,6 +122,19 @@ appId: dev.moondreams.waybi
     notVisible:
       id: person-may-be-paused
     timeout: 20000
+# Power saving on, but spots still come in: the softer line, which no drawing shows.
+- runScript:
+    file: power-saving-kai.js
+    env:
+      AGE_MIN: '2'
+- extendedWaitUntil:
+    visible:
+      id: person-saving
+    timeout: 20000
+- assertNotVisible:
+    id: person-may-be-paused
+- waitForAnimationToEnd
+- takeScreenshot: 10-still-sending
 - openLink: waybi://dev/components
 - extendedWaitUntil:
     visible: Components
@@ -137,4 +151,4 @@ appId: dev.moondreams.waybi
     visibilityPercentage: 90
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: 10-pins
+- takeScreenshot: 11-pins
