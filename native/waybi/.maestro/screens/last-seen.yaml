@@ -75,10 +75,13 @@ appId: dev.moondreams.waybi
 # though the row was on screen (screens-5, light).
 # Scrolled by text first, then the row (kept as its own view, collapsable={false}): at large text the row was on screen
 # and still never counted as seen (#2022's second run, OnePlus 12).
+# The test-only components page is long at large text: at the OnePlus 12 size the scroll ran out of its 15 seconds
+# before the line (c74f6a171's full run). More time, and half the line on screen is enough, since it wraps.
 - scrollUntilVisible:
     element: 'Pins as the map draws them.*'
     direction: DOWN
-    timeout: 15000
+    timeout: 45000
+    visibilityPercentage: 50
 - scrollUntilVisible:
     element:
       id: pin-samples

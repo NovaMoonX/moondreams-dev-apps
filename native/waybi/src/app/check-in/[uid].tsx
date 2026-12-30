@@ -1,5 +1,5 @@
-import { Button, Screen, useToast } from '@moondreams/native-ui';
-import { useLocalSearchParams } from 'expo-router';
+import { Button, Screen } from '@moondreams/native-ui';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -24,7 +24,6 @@ export default function CheckInScreen() {
   const { user } = useAuth();
   const me = user?.uid ?? '';
   const showError = useShowError();
-  const { addToast } = useToast();
   const { circles } = useMyCircles(me);
   const record = useCheckIn(me || null, asker || null);
   // Someone blocked since they asked can't be answered (the server refuses it), so this says so in place of the buttons;
@@ -47,9 +46,8 @@ export default function CheckInScreen() {
     setBusy(choice);
     try {
       await callFunction('answerWaybiCheckIn', { from: asker, answer: choice });
+      // No message over the page: it covered the title and back button and said what the line below says (Dec 30).
       setSaid(choice);
-      if (choice === 'live') addToast({ title: `${name} can see you Live for 1 hour`, type: 'success' });
-      if (choice === 'ok') addToast({ title: `${name} knows you're OK`, type: 'success' });
     } catch (error) {
       showError("Couldn't send your answer. Try again.", error);
     } finally {
@@ -65,9 +63,9 @@ export default function CheckInScreen() {
         : open
           ? `Go Live lets only ${name} see where you are, for 1 hour.`
           : answered === 'live'
-            ? `You went Live for ${name} for 1 hour.`
+            ? `${name} can see you Live for 1 hour.`
             : answered === 'ok'
-              ? `You told ${name} you're OK.`
+              ? `${name} knows you're OK.`
               : answered === 'notNow'
                 ? `${name} isn't told.`
                 : `This check-in is over. If ${name} asks again, you'll be notified.`;
@@ -95,7 +93,12 @@ export default function CheckInScreen() {
               Not now
             </Button>
           </View>
-        ) : undefined
+        ) : record === undefined ? undefined : (
+          // Once answered, over or blocked, a way on to the map, so the page is never a dead end (Dec 30).
+          <Button testID='check-in-done' size='full' onPress={() => router.replace('/')}>
+            Done
+          </Button>
+        )
       }
     >
       <View testID='check-in-screen' className='gap-4'>
