@@ -143,6 +143,34 @@ assert.equal(
   'a bill the landing account pays stays there and says so',
 );
 
+// Rent is kept in a and paid from b: the transfer takes this pay's share and what a held before.
+const leavingRent = (balanceCents: number | null) =>
+  getPayTransfers({
+    ...base,
+    accounts: [account('a', ['rent']), account('b', [], true)],
+    moves: [
+      move('b', [{ id: 'rent', name: 'Rent', cents: 125_000 }], balanceCents),
+    ],
+    windowBillPayFrom: new Map([['rent', 'b']]),
+    lines: [
+      { itemId: 'rent', name: 'Rent', cents: 62_500 },
+      { itemId: 'gym', name: 'Gym', cents: 2_000 },
+    ],
+  }).stays?.items.map((item) => [item.itemId, item.cents]);
+assert.deepEqual(
+  leavingRent(null),
+  [['gym', 2_000]],
+  'a bill the same list sends away is not also said to stay',
+);
+assert.deepEqual(
+  leavingRent(125_000),
+  [
+    ['rent', 62_500],
+    ['gym', 2_000],
+  ],
+  'and stays when nothing has to be sent',
+);
+
 const freeToMain = getPayTransfers({
   ...base,
   mainAccountId: 'b',
@@ -219,7 +247,11 @@ assert.equal(chained.transfers[0].code, getTransferCode('pay_1', 'a', 'b'));
 
 assert.deepEqual(findCodesIn(`Xfer ${code} rent`), [code]);
 assert.deepEqual(findCodesIn(code.toLowerCase().replace('-', '')), [code]);
-assert.deepEqual(findCodesIn(code.toLowerCase().replace('-', ' ')), [code], 'a space for the dash');
+assert.deepEqual(
+  findCodesIn(code.toLowerCase().replace('-', ' ')),
+  [code],
+  'a space for the dash',
+);
 assert.deepEqual(findCodesIn(`${code} ${code}`), [code], 'each once');
 assert.deepEqual(findCodesIn('RW-0O1I'), [], 'look-alikes are never in a code');
 assert.deepEqual(findCodesIn('NEWARK K7P2'), []);

@@ -1,6 +1,7 @@
 import type {
   CarriedPart,
   MoveCardCents,
+  TickedCardPart,
 } from '@apps/runway/engine/accountShares';
 import { getMoveWindow } from '@apps/runway/engine/moves';
 import type { BillPayment } from '@apps/runway/engine/demands';
@@ -139,14 +140,18 @@ export interface CarriedMovesInput {
   live: readonly { id: string; name: string }[];
   cardIds: ReadonlySet<string>;
   accounts: readonly Pick<OpenAccount, 'id' | 'name' | 'lastFour'>[];
+  today: DateOnly;
+  /** The person's calendar day an instant falls on. */
+  toDay: (at: number) => DateOnly;
 }
 
-/** Where the money ticked payday moves carried sits now: each unpaid bill's part in the account its move ends in, and how much of each bank transfer was for a card. */
+/** Where the money ticked payday moves carried sits now: each unpaid bill's part in the account its move ends in, how much of each bank transfer was for a card, and the card money ticked before the bank shows it. */
 export const getCarriedMoves = (
   input: CarriedMovesInput,
 ): {
   carried: CarriedPart[];
   cardCentsByMove: Record<string, MoveCardCents>;
+  tickedCardParts: TickedCardPart[];
 } => {
   const linked = linkNotes(input.notes, input.moves, input.tickRefById);
   const centsById = new Map(input.moves.map((move) => [move.id, move.cents]));
@@ -251,5 +256,29 @@ export const getCarriedMoves = (
       ];
     }),
   );
-  return { carried, cardCentsByMove };
+  const reached = new Set(linked.values());
+  // After the next payday a transfer the bank never showed is asked for again.
+  const tickedCardParts = input.notes
+    .filter((entry) => !reached.has(entry) && input.today < entry.end)
+    .flatMap((entry) =>
+      entry.note.parts.flatMap((part): TickedCardPart[] => {
+        const cardId = idOf(part);
+        const { fromAccountId, toAccountId } = entry.note;
+        return cardId === null ||
+          !input.cardIds.has(cardId) ||
+          fromAccountId === null ||
+          finalOf(entry, part.finalName) !== toAccountId
+          ? []
+          : [
+              {
+                cardId,
+                fromAccountId,
+                toAccountId,
+                cents: part.cents,
+                on: input.toDay(entry.note.tickedAt),
+              },
+            ];
+      }),
+    );
+  return { carried, cardCentsByMove, tickedCardParts };
 };

@@ -75,6 +75,8 @@ export interface AccountSharesInput {
   carried?: readonly CarriedPart[];
   /** The card money in a payday's transfer, by its money-out purchase; a transfer not listed may all be for a card. */
   cardCentsByMove?: Readonly<Record<string, MoveCardCents>>;
+  /** Card money in payday moves ticked that no bank transfer shows yet: it counts at the paying account from the tick. */
+  tickedCardParts?: readonly TickedCardPart[];
   /** Started payments' money still in an account though the card no longer asks for it, the same list the cash position takes off. */
   startedOut?: readonly StartedOut[];
 }
@@ -85,6 +87,15 @@ export interface CarriedPart {
   itemId: string;
   accountId: string;
   cents: Cents;
+}
+
+export interface TickedCardPart {
+  cardId: string;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  /** The day it was ticked, which is when what each card needed was worked out. */
+  on: DateOnly;
 }
 
 export interface MoveCardCents {
@@ -135,8 +146,8 @@ export type CardMoneyPart =
     }
   | {
       kind: 'moved';
-      /** The bank transfer's side that left the other account. */
-      purchaseId: string;
+      /** The bank transfer's side that left the other account; null while only a tick says it moved. */
+      purchaseId: string | null;
       otherAccountId: string;
       on: DateOnly;
       cents: Cents;
@@ -293,7 +304,7 @@ const mergeParts = (parts: readonly CardMoneyPart[]) =>
       part.kind === 'charge'
         ? `charge|${part.purchaseId}|${part.itemId ?? ''}`
         : part.kind === 'moved'
-          ? `moved|${part.purchaseId}|${part.cents < 0}`
+          ? `moved|${part.purchaseId ?? part.on}|${part.otherAccountId}|${part.cents < 0}`
           : part.kind,
     ).values(),
   ]
@@ -310,6 +321,8 @@ interface PairedMove {
   otherCents: Cents;
   cards: MoveCardCents | null;
   on: DateOnly;
+  /** Ticked, with no bank transfer yet, so no balance holds it. */
+  isTicked: boolean;
 }
 
 /** How far back a card payment looks for the transfers made for it before it turns to older ones: a statement cycle and a few days. */
@@ -335,7 +348,9 @@ const spendMoves = (
         moves
           .filter(
             (move) =>
-              move.toAccountId === payment.accountId && move.on <= payment.on,
+              move.toAccountId === payment.accountId &&
+              // A tick's list already left out what was paid by that day.
+              (move.isTicked ? move.on < payment.on : move.on <= payment.on),
           )
           .map((move) => ({
             ...move,
@@ -476,7 +491,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       new Map<string, ShareItem[]>(),
     );
 
-  const pairedMoves = input.purchases.flatMap((into): PairedMove[] => {
+  const landedMoves = input.purchases.flatMap((into): PairedMove[] => {
     const out = input.purchases.find(
       (purchase) => purchase.id === into.pairedWithId,
     );
@@ -508,10 +523,25 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
             otherCents: out.amountCents - cardCents,
             cards,
             on: out.date,
+            isTicked: false,
           },
         ]
       : [];
   });
+  // After the bank's own, so a transfer that did land is used first.
+  const pairedMoves = [
+    ...landedMoves,
+    ...(input.tickedCardParts ?? []).map((part, index): PairedMove => ({
+      id: `ticked:${index}`,
+      fromAccountId: part.fromAccountId,
+      toAccountId: part.toAccountId,
+      cents: part.cents,
+      otherCents: 0,
+      cards: { byCard: { [part.cardId]: part.cents }, otherCents: 0 },
+      on: part.on,
+      isTicked: true,
+    })),
+  ];
   const payFromOf = (cardId: string) =>
     resolvePayFromAccountId(
       input.cards.find((entry) => entry.id === cardId)?.payFromAccountId ??
@@ -659,7 +689,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
   });
   // Bills take moved money too: when an account would read short, what else has left it since the transfers is not card money there.
   roomByAccount.forEach((room, accountId) => {
-    const into = pairedMoves.filter(
+    const into = landedMoves.filter(
       (move) =>
         move.toAccountId === accountId && (leftByMove.get(move.id) ?? 0) > 0,
     );
@@ -762,8 +792,12 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
                           : listedOwn + (listed.get(ANY_CARD) ?? 0),
                       )
                     : 0;
-                const ownRoom = roomByCard.get(cardId) ?? 0;
-                const room = roomByAccount.get(payFromId);
+                const ownRoom = move.isTicked
+                  ? 0
+                  : (roomByCard.get(cardId) ?? 0);
+                const room = move.isTicked
+                  ? undefined
+                  : roomByAccount.get(payFromId);
                 const cents = Math.max(
                   0,
                   Math.min(
@@ -789,7 +823,9 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
                   move.id,
                   (leftByMove.get(move.id) ?? 0) - (cents - fromOwn),
                 );
-                roomByCard.set(cardId, ownRoom - fromOwnRoom);
+                if (!move.isTicked) {
+                  roomByCard.set(cardId, ownRoom - fromOwnRoom);
+                }
                 if (room !== undefined) {
                   roomByAccount.set(payFromId, room - (cents - fromOwnRoom));
                 }
@@ -799,7 +835,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
               ...takes.flatMap(({ move, cents }) => {
                 const shape = {
                   kind: 'moved' as const,
-                  purchaseId: move.id,
+                  purchaseId: move.isTicked ? null : move.id,
                   on: move.on,
                 };
                 return [

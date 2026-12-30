@@ -396,6 +396,18 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
         : [...list, held],
     transfers,
   );
+  const leavingByItem = moveDestinations
+    .flatMap((destination) => destination.parts)
+    .reduce<Map<string, Cents>>(
+      (byItem, part) =>
+        part.itemId === null
+          ? byItem
+          : byItem.set(
+              part.itemId,
+              (byItem.get(part.itemId) ?? 0) + part.cents,
+            ),
+      new Map(),
+    );
   const stayItems: PayStayItem[] = [
     ...placed
       .filter(
@@ -408,8 +420,9 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
       .map(({ line }) => ({
         itemId: line.itemId,
         name: line.name,
-        cents: line.cents,
-      })),
+        cents: line.cents - (leavingByItem.get(line.itemId) ?? 0),
+      }))
+      .filter((item) => item.cents > 0),
     ...(input.freeToSpendCents > 0 && !freeGoesToMain
       ? [
           {

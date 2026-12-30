@@ -127,8 +127,10 @@ function AccountRowBreakdown({
   const titleOf = (purchase: OpenPurchase) =>
     getPurchaseTitle(purchase, nameOf, isHidden);
 
-  const shareOf = (part: { purchaseId: string; cents: number }) => {
-    const wholeCents = Math.abs(byId.get(part.purchaseId)?.amountCents ?? 0);
+  const shareOf = (part: { purchaseId: string | null; cents: number }) => {
+    const wholeCents = Math.abs(
+      byId.get(part.purchaseId ?? '')?.amountCents ?? 0,
+    );
     return Math.abs(part.cents) < wholeCents
       ? [ACCOUNT_WORDS.partShareOf(formatCents(wholeCents))]
       : [];
@@ -175,6 +177,7 @@ function AccountRowBreakdown({
   const toMovedLine = (
     part: Extract<CardMoneyPart, { kind: 'moved' }>,
   ): Line => {
+    const { purchaseId } = part;
     const other = accountNameOf(part.otherAccountId);
     const day = formatDateOrdinalUTC(part.on);
     const name = isOffBar(row)
@@ -185,7 +188,7 @@ function AccountRowBreakdown({
         ? ACCOUNT_WORDS.partMovedTo(other)
         : ACCOUNT_WORDS.partMovedFrom(other);
     return {
-      key: `${part.purchaseId}-${part.cents < 0}`,
+      key: `${purchaseId ?? part.on}-${part.otherAccountId}-${part.cents < 0}`,
       searchText: `${name} ${day}`,
       node: (
         <ItemRow
@@ -197,7 +200,10 @@ function AccountRowBreakdown({
           }
           detail={[day, ...shareOf(part)].join(' · ')}
           figure={formatSigned(part.cents)}
-          onOpen={() => onOpenPurchase(part.purchaseId)}
+          hasChevronRoom
+          onOpen={
+            purchaseId === null ? undefined : () => onOpenPurchase(purchaseId)
+          }
         />
       ),
     };

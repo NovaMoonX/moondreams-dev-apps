@@ -136,6 +136,7 @@ interface Setup {
   leftPurchaseIds?: AccountSharesInput['leftPurchaseIds'];
   carried?: AccountSharesInput['carried'];
   cardCentsByMove?: AccountSharesInput['cardCentsByMove'];
+  tickedCardParts?: AccountSharesInput['tickedCardParts'];
   today?: number;
 }
 
@@ -199,6 +200,7 @@ const run = (setup: Setup) => {
     leftPurchaseIds: setup.leftPurchaseIds,
     carried: setup.carried,
     cardCentsByMove: setup.cardCentsByMove,
+    tickedCardParts: setup.tickedCardParts,
     today: setup.today ?? day(60),
     startedOut: setup.startedOut,
   };
@@ -1325,7 +1327,7 @@ const sinceCharges = [
       ...(input.setup?.purchases ?? []),
       ...(landed > 0 ? move('t', day(3), 'a', 'b', landed) : []),
     ];
-    const { carried, cardCentsByMove } = getCarriedMoves({
+    const { carried, cardCentsByMove, tickedCardParts } = getCarriedMoves({
       notes: getTickedNotes(
         [
           {
@@ -1363,6 +1365,8 @@ const sinceCharges = [
         input.live ?? Object.entries(names).map(([id, name]) => ({ id, name })),
       cardIds: new Set(['card', 'later']),
       accounts: ['a', 'b', 'c'].map((id) => ({ id, name: id, lastFour: null })),
+      today: input.setup?.today ?? day(3),
+      toDay: (at) => at,
     });
     return {
       carried,
@@ -1384,6 +1388,7 @@ const sinceCharges = [
         waiting: input.waiting,
         carried,
         cardCentsByMove,
+        tickedCardParts,
       }),
     };
   };
@@ -1592,6 +1597,109 @@ const sinceCharges = [
     'the goal is only passing through b',
   );
   assert.equal(mixed.byId.b.freeCents, 90_000, 'so b is where it was');
+  const cardsAt = (result: ReturnType<typeof scene>, id: string) =>
+    result.byId[id].cardMoney.map(({ cardId, cents }) => [cardId, cents]);
+  const mixedTicked = scene({
+    notes: mixedNotes,
+    setup: mixedSetup,
+    waiting: [onward],
+  });
+  assert.deepEqual(
+    [cardsAt(mixedTicked, 'a'), cardsAt(mixedTicked, 'b')],
+    [[['later', 60_000]], [['card', 30_000]]],
+    'a tick the bank has not shown moves a card part as it moves a bill',
+  );
+  const askedFor = (result: ReturnType<typeof scene>) =>
+    result.shares.cardNeeds.flatMap((need) =>
+      need.transfers.map((entry) => [need.cardId, entry.cents]),
+    );
+  assert.deepEqual(
+    askedFor(mixedTicked),
+    [['later', 60_000]],
+    'so it is not asked for a second time',
+  );
+  // The payday was day 2 and the move is ticked on day 7.
+  const lateNotes = {
+    'move:b': { ...mixedNotes['move:b'], tickedAt: day(7) },
+  };
+  const paidFromB = (on: number): SharePurchase => ({
+    id: `pay-${on}`,
+    date: day(on),
+    source: 'link',
+    status: 'posted',
+    amountCents: 30_000,
+    accountId: 'b',
+    lines: [],
+    pairedWithId: 'card-credit',
+    pairKind: 'cardPayment',
+  });
+  assert.deepEqual(
+    [6, 7, 8].map((on) =>
+      askedFor(
+        scene({
+          notes: lateNotes,
+          setup: {
+            ...mixedSetup,
+            purchases: [...(mixedSetup.purchases ?? []), paidFromB(on)],
+            today: day(9),
+          },
+        }),
+      ).filter(([cardId]) => cardId === 'card'),
+    ),
+    [[], [], [['card', 30_000]]],
+    'a payment made by the day of the tick took none of what it carried; a later one did',
+  );
+  assert.deepEqual(
+    askedFor(
+      scene({
+        notes: lateNotes,
+        setup: {
+          ...mixedSetup,
+          purchases: [charge('p1', day(6), 'card', [[null, 30_000]])],
+          reserve: { card: 30_000 },
+          today: day(8),
+        },
+      }),
+    ),
+    [],
+    'nor is a charge made after the payday that the list held when it was ticked',
+  );
+  assert.deepEqual(
+    askedFor(mixed),
+    askedFor(mixedTicked),
+    'and the bank showing it changes nothing',
+  );
+  assert.deepEqual(
+    askedFor(scene({ notes: mixedNotes, setup: mixedSetup, done: [] })),
+    [
+      ['card', 30_000],
+      ['later', 60_000],
+    ],
+    'an untick puts it back',
+  );
+  assert.deepEqual(
+    askedFor(
+      scene({ notes: mixedNotes, setup: { ...mixedSetup, today: day(16) } }),
+    ),
+    [
+      ['card', 30_000],
+      ['later', 60_000],
+    ],
+    'and by the next pay a transfer the bank never showed is asked for again',
+  );
+  assert.deepEqual(
+    askedFor(
+      scene({
+        notes: mixedNotes,
+        setup: { ...mixedSetup, reserve: { card: 45_000, later: 60_000 } },
+      }),
+    ),
+    [
+      ['card', 15_000],
+      ['later', 60_000],
+    ],
+    'a card that has grown since asks only for the rest',
+  );
   const reached = scene({
     notes: {
       ...mixedNotes,

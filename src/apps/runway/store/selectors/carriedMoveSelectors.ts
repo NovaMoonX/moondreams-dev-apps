@@ -47,6 +47,7 @@ export const selectCarriedMoves = createSelector(
     selectItemNames,
     selectAllCards,
     (state: RootState) => state.runway.accounts,
+    () => todayAsUtcDate(),
   ],
   (
     days,
@@ -59,6 +60,7 @@ export const selectCarriedMoves = createSelector(
     itemNames,
     cards,
     accounts,
+    today,
   ) => {
     const liveIds = new Set(
       items.filter((item) => item.archivedAt === null).map((item) => item.id),
@@ -81,6 +83,8 @@ export const selectCarriedMoves = createSelector(
       ],
       cardIds: new Set(cards.map((card) => card.id)),
       accounts: accounts.filter((account) => account.archivedAt === null),
+      today,
+      toDay: todayAsUtcDate,
     });
   },
 );
