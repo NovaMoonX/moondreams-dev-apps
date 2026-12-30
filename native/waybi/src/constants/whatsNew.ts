@@ -8,6 +8,7 @@ import type { WhatsNewEntry as Entry, WhatsNewRelease as Release } from '@shared
 /** The picture beside an entry on the What's new page (src/app/whats-new.tsx draws each one). */
 export type NewsIcon =
   | 'break'
+  | 'checkIn'
   | 'dark'
   | 'eye'
   | 'live'
@@ -16,12 +17,57 @@ export type NewsIcon =
   | 'people'
   | 'pin'
   | 'place'
+  | 'shield'
   | 'sparkles'
   | 'update';
 export type WhatsNewEntry = Entry<NewsIcon>;
 export type WhatsNewRelease = Release<NewsIcon>;
 
 export const WHATS_NEW: WhatsNewRelease[] = [
+  {
+    version: '0.1.8',
+    date: '2026-12-30',
+    showModal: true,
+    whoSeesYou:
+      'People who see your spot can now tell when your Android phone is saving power. People in your circles can also add a place where you are, and Waybi tells you.',
+    entries: [
+      {
+        emoji: '💜',
+        icon: 'checkIn',
+        title: 'Ask someone to check in',
+        description:
+          'On someone\'s page, tap "Check in" to ask how they are. They can say they\'re OK, or go Live with only you for 1 hour.',
+      },
+      {
+        emoji: '🛡️',
+        icon: 'shield',
+        title: 'Block or report someone',
+        description:
+          "It's the last thing on their page, and we don't tell them. If you made a circle, you can take someone out of it there too.",
+      },
+      {
+        emoji: '🗺️',
+        icon: 'map',
+        title: 'A clearer map',
+        description:
+          'People at the same spot share one row of faces. If someone is off the map, tap their picture at its edge to go to them.',
+      },
+      {
+        emoji: '🏡',
+        icon: 'place',
+        title: 'Ideas for places',
+        description:
+          'When you stay somewhere a long time, Waybi may ask to make it a place. Only you see that. Turn it off with "Suggest places" in Your account.',
+      },
+      {
+        emoji: '✨',
+        icon: 'sparkles',
+        title: 'Easier to find',
+        description:
+          "Your account is behind your picture at the top. Alerts about someone are the bell on their page. Something wrong? Tap the bug on the map.",
+      },
+    ],
+  },
   {
     version: '0.1.7',
     date: '2026-12-28',
@@ -52,12 +98,6 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         icon: 'break',
         title: 'A break while you update',
         description: 'When Waybi needs an update, you can take a break from all your circles right from that screen.',
-      },
-      {
-        emoji: '🏠',
-        icon: 'place',
-        title: 'Smaller places',
-        description: 'A place can now be as small as a single building, so it can be just one house.',
       },
     ],
   },

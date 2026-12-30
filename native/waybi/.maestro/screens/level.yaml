@@ -27,9 +27,21 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible: They hear when you come and go
     timeout: 5000
+# To the last member row, your own: on the folded Fold the heading was already on screen, so a scroll to it moved
+# nothing and the picture showed the last row behind Invite people (#2022's run of Dec 30).
 - scrollUntilVisible:
-    element: IN THIS CIRCLE
+    element: .*\(you\)
     direction: DOWN
+    timeout: 15000
+# Maestro counts a row behind the bottom buttons as visible, so that scroll can stop with your row still covered
+# (#2060's run, Dec 30). Swipe on to the end of the list; a swipe past the end does nothing.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 25%
+          duration: 400
 - takeScreenshot: circle-page-bottom
 - tapOn:
     id: circle-sees-link

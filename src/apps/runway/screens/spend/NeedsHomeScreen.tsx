@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ListChecks, ListPlus, Mail } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 
 import HelpTip from '@/components/HelpTip';
 import SectionDivider from '@/components/SectionDivider';
@@ -18,7 +19,6 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { keepInPlace } from '@/utils/keepInPlace';
 import { formatCents } from '@/utils/moneyUtils';
 import CoverShortfallSheet, {
   type CoverChoice,
@@ -65,6 +65,7 @@ import {
   describePurchaseAssigned,
   describePurchaseKeptFree,
   describePurchaseReturned,
+  getPaidWithName,
 } from '@apps/runway/utils/purchaseText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';
 import { borrowPurchaseBrand } from '@apps/runway/engine/purchaseBrands';
@@ -80,8 +81,7 @@ const useSourceName = () => {
   const cards = useAppSelector((state) => state.runway.cards);
   const accounts = useAppSelector((state) => state.runway.accounts);
   return (purchase: OpenPurchase) =>
-    cards.find((card) => card.id === purchase.paidByCardId)?.name ??
-    accounts.find((account) => account.id === purchase.accountId)?.name ??
+    getPaidWithName(purchase, cards, accounts) ??
     (purchase.source === 'email'
       ? EMAIL_WORDS.fromEmail
       : NEEDS_HOME_WORDS.fromBank);
@@ -144,6 +144,7 @@ function NeedsHomeRow({
   return (
     <ItemRow
       name={title}
+      itemId={purchase.id}
       nameMark={
         purchase.source === 'email' && (
           <>
@@ -257,7 +258,6 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const selection = useSelection();
-  const chargesRef = useRef<HTMLUListElement>(null);
   const [openId, setOpenIdNow] = useState<string | null>(null);
   const [openedSnapshot, setOpenedSnapshot] = useState<OpenPurchase | null>(
     null,
@@ -549,14 +549,6 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       : NEEDS_HOME_WORDS.moveKind;
   };
 
-  const holdRow = (id: string) => {
-    const index = charges.findIndex((entry) => entry.id === id);
-    keepInPlace(
-      () => chargesRef.current?.children[index] ?? null,
-      () => selection.begin([id]),
-    );
-  };
-
   const selectingHeader = (
     <SectionHeader
       title={NEEDS_HOME_WORDS.chargesHeading}
@@ -595,9 +587,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       variant='base'
       size='sm'
       className="bg-muted text-foreground! border-border hover:bg-accent relative h-7 min-h-0 gap-1 rounded-full border px-3 py-0 text-sm font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-[7px] after:content-['']"
-      onClick={() => {
-        selection.start();
-      }}
+      onClick={selection.start}
     >
       <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
       {NEEDS_HOME_WORDS.select}
@@ -612,7 +602,14 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       headerAction={<ValuesEyeButton />}
     >
       <div className='space-y-4'>
-        {isLoaded && isPaused && !selection.isActive && <SortingPausedRow />}
+        {isLoaded && isPaused && (
+          <div
+            inert={selection.isActive}
+            className={selection.isActive ? 'opacity-50' : undefined}
+          >
+            <SortingPausedRow />
+          </div>
+        )}
         {!isLoaded ? (
           <p className='text-muted-foreground text-sm'>
             {NEEDS_HOME_WORDS.loading}
@@ -630,7 +627,10 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
           )
         ) : (
           <>
-            {!selection.isActive && (
+            <div
+              inert={selection.isActive}
+              className={join('space-y-4', selection.isActive && 'opacity-50')}
+            >
               <div>
                 <HelpTip
                   title={NEEDS_HOME_WORDS.title}
@@ -639,65 +639,65 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                   <p>{NEEDS_HOME_WORDS.intro}</p>
                 </HelpTip>
               </div>
-            )}
-            {!selection.isActive && moves.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.movesHeading}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.movesHeading}>
-                      <p>{NEEDS_HOME_WORDS.movesHelp}</p>
-                    </HelpTip>
-                  }
-                />
-                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
-                  {moves.map((move) => (
-                    <NeedsHomeRow
-                      key={move.purchase.id}
-                      purchase={move.purchase}
-                      sourceName={sourceNameOf(move.purchase)}
-                      name={getMoveName(move)}
-                      kind={
-                        move.others[0].kind === 'cardPayment'
-                          ? NEEDS_HOME_WORDS.cardPaymentKind
-                          : NEEDS_HOME_WORDS.moveKind
-                      }
-                      onOpen={() => setOpenId(move.purchase.id)}
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
-            {!selection.isActive && moneyIn.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.moneyIn}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.moneyIn}>
-                      <p>{NEEDS_HOME_WORDS.moneyInHelp}</p>
-                    </HelpTip>
-                  }
-                />
-                {renderRows(moneyIn)}
-              </div>
-            )}
-            {!selection.isActive && maybeTwice.length > 0 && (
-              <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.maybeTwice}
-                  trailing={
-                    <HelpTip title={NEEDS_HOME_WORDS.maybeTwice}>
-                      <p>{NEEDS_HOME_WORDS.maybeTwiceHelp}</p>
-                    </HelpTip>
-                  }
-                />
-                {renderRows(maybeTwice, true)}
-              </div>
-            )}
+              {moves.length > 0 && (
+                <div className='space-y-2'>
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.movesHeading}
+                    trailing={
+                      <HelpTip title={NEEDS_HOME_WORDS.movesHeading}>
+                        <p>{NEEDS_HOME_WORDS.movesHelp}</p>
+                      </HelpTip>
+                    }
+                  />
+                  <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                    {moves.map((move) => (
+                      <NeedsHomeRow
+                        key={move.purchase.id}
+                        purchase={move.purchase}
+                        sourceName={sourceNameOf(move.purchase)}
+                        name={getMoveName(move)}
+                        kind={
+                          move.others[0].kind === 'cardPayment'
+                            ? NEEDS_HOME_WORDS.cardPaymentKind
+                            : NEEDS_HOME_WORDS.moveKind
+                        }
+                        onOpen={() => setOpenId(move.purchase.id)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {moneyIn.length > 0 && (
+                <div className='space-y-2'>
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.moneyIn}
+                    trailing={
+                      <HelpTip title={NEEDS_HOME_WORDS.moneyIn}>
+                        <p>{NEEDS_HOME_WORDS.moneyInHelp}</p>
+                      </HelpTip>
+                    }
+                  />
+                  {renderRows(moneyIn)}
+                </div>
+              )}
+              {maybeTwice.length > 0 && (
+                <div className='space-y-2'>
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.maybeTwice}
+                    trailing={
+                      <HelpTip title={NEEDS_HOME_WORDS.maybeTwice}>
+                        <p>{NEEDS_HOME_WORDS.maybeTwiceHelp}</p>
+                      </HelpTip>
+                    }
+                  />
+                  {renderRows(maybeTwice, true)}
+                </div>
+              )}
+            </div>
             {charges.length > 0 && (
               <div className='space-y-2'>
                 {selection.isActive ? (
-                  <div className='sticky-day-bar bg-background top-14! py-2'>
+                  <div className='sticky-day-bar bg-background top-[calc(var(--site-banner-inset,0px)+3.5rem)]! py-2'>
                     {selectingHeader}
                   </div>
                 ) : (
@@ -706,10 +706,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                     trailing={selectChip}
                   />
                 )}
-                <ul
-                  ref={chargesRef}
-                  className='border-border divide-border bg-card divide-y rounded-2xl border'
-                >
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {charges.map((purchase) => (
                     <NeedsHomeRow
                       key={purchase.id}
@@ -724,7 +721,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                           : undefined
                       }
                       onOpen={() => setOpenId(purchase.id)}
-                      onHold={() => holdRow(purchase.id)}
+                      onHold={() => selection.begin([purchase.id])}
                     />
                   ))}
                 </ul>

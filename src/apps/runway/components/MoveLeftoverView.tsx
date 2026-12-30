@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
@@ -27,6 +27,7 @@ import {
   ActionTitle,
 } from '@apps/runway/components/ActionSection';
 import AvailableChip from '@apps/runway/components/AvailableChip';
+import ItemMark from '@apps/runway/components/ItemMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import {
   LIFECYCLE_WORDS,
@@ -243,12 +244,13 @@ function MoveLeftoverView({
   };
   const isFreeChanging =
     before.hasMoney && after.freeToSpendCents !== before.freeToSpendCents;
-  const rows = !isReady
+  const rows: { name: string; text: string; mark?: ReactNode }[] = !isReady
     ? []
     : [
         {
           name,
           text: change(leftCents, leftCents - cents),
+          mark: <ItemMark itemId={envelopeId} name={name} />,
         },
         pick === FREE
           ? {
@@ -257,6 +259,7 @@ function MoveLeftoverView({
             }
           : {
               name: toName,
+              mark: <ItemMark itemId={pick ?? ''} name={toName ?? ''} />,
               text: change(
                 before.assignedByItem[pick ?? ''] ?? 0,
                 after.assignedByItem[pick ?? ''] ?? 0,
@@ -407,8 +410,11 @@ function MoveLeftoverView({
         >
           {rows.map((row) => (
             <li key={row.name} className='px-3 py-2 text-sm'>
-              <p className='flex items-baseline justify-between gap-3'>
-                <span className='min-w-0 break-words'>{row.name}</span>
+              <p className='flex items-center justify-between gap-3'>
+                <span className='flex min-w-0 items-center gap-2'>
+                  {row.mark}
+                  <span className='min-w-0 break-words'>{row.name}</span>
+                </span>
                 <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>

@@ -4,11 +4,13 @@ import {
   CircleArrowUp,
   Coffee,
   Eye,
+  HeartHandshake,
   House,
   type LucideIcon,
   MapIcon,
   MapPin,
   Moon,
+  Shield,
   Sparkles,
   Users,
   WifiOff,
@@ -28,6 +30,7 @@ import { news } from '@/news/news';
 
 const ICONS: Record<NewsIcon, LucideIcon> = {
   break: Coffee,
+  checkIn: HeartHandshake,
   dark: Moon,
   eye: Eye,
   live: Zap,
@@ -36,6 +39,7 @@ const ICONS: Record<NewsIcon, LucideIcon> = {
   people: Users,
   pin: MapPin,
   place: House,
+  shield: Shield,
   sparkles: Sparkles,
   update: CircleArrowUp,
 };

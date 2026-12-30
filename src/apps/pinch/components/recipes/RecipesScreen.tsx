@@ -864,6 +864,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
   const renderRecipeRow = (recipe: Recipe, sectionKey: string) => (
     <li
       key={`${sectionKey}-${recipe.id}`}
+      data-item-id={recipe.id}
       data-recipe-id={recipe.id}
       className='lg:border-border lg:border-b'
     >
@@ -1535,12 +1536,10 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
                 {hasEverySectionRow && (
                   <ViewOptionSwitch
                     label='Show in every section'
-                    description={
-                      getEverySectionHint(
-                        hasEverySectionSwitch,
-                        isSectionSort,
-                      )
-                    }
+                    description={getEverySectionHint(
+                      hasEverySectionSwitch,
+                      isSectionSort,
+                    )}
                     isDisabled={!hasEverySectionSwitch}
                     checked={isEverySection}
                     onCheckedChange={(showEverySection) =>

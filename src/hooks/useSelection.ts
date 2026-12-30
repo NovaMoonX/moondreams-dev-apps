@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { hasDialogOnTop } from '@/utils/dialogUtils';
+import { keepRowInPlace } from '@/utils/keepInPlace';
 
 const NOTHING: ReadonlySet<string> = new Set();
 
@@ -35,7 +36,7 @@ export interface Selection {
   toggle: (ids: readonly string[]) => void;
 }
 
-/** A pick-several mode for a list (started with `initialIds` ticked when a screen is opened to act on them): which ids are ticked, with Escape leaving the mode unless a dialog or an open menu is above it. The screen leaves it on the back gesture through its own `onBack`, and reads what is ticked against what is still on screen, so an id that has gone is never counted. */
+/** A pick-several mode for a list (started with `initialIds` ticked when a screen is opened to act on them): which ids are ticked, with Escape leaving the mode unless a dialog or an open menu is above it. The screen leaves it on the back gesture through its own `onBack`, and reads what is ticked against what is still on screen, so an id that has gone is never counted. Rows carry `data-item-id`, which keeps the list still as the mode starts and ends. */
 export function useSelection(
   initialIds: readonly string[] | null = null,
 ): Selection {
@@ -43,14 +44,23 @@ export function useSelection(
     initialIds === null ? null : new Set(initialIds),
   );
   const isActive = selected !== null;
+  const placeRef = useRef(0);
 
-  const start = useCallback(() => setSelected(NOTHING), []);
-  const begin = useCallback(
-    (ids: readonly string[]) =>
-      setSelected((current) => toggleIds(current ?? NOTHING, ids)),
+  const start = useCallback(
+    () => keepRowInPlace(null, () => setSelected(NOTHING)),
     [],
   );
-  const exit = useCallback(() => setSelected(null), []);
+  const begin = useCallback(
+    (ids: readonly string[]) =>
+      keepRowInPlace(ids[0] ?? null, () =>
+        setSelected((current) => toggleIds(current ?? NOTHING, ids)),
+      ),
+    [],
+  );
+  const exit = useCallback(() => {
+    keepRowInPlace(null, () => setSelected(null));
+    placeRef.current = window.scrollY;
+  }, []);
   const toggle = useCallback(
     (ids: readonly string[]) =>
       setSelected((current) =>
@@ -63,17 +73,19 @@ export function useSelection(
   useEffect(() => {
     if (!isActive) return;
 
-    const place = { top: window.scrollY };
+    const startedAt = window.scrollY;
+    placeRef.current = startedAt;
     const handleScroll = () => {
-      place.top = window.scrollY;
+      placeRef.current = window.scrollY;
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', handleScroll);
-      if (place.top === 0) return;
-
       const restore = () => {
-        if (window.scrollY === 0) window.scrollTo({ top: place.top });
+        const isPutBack =
+          window.scrollY === 0 || Math.abs(window.scrollY - startedAt) < 1;
+        if (isPutBack && Math.abs(window.scrollY - placeRef.current) >= 1)
+          window.scrollTo({ top: placeRef.current, behavior: 'instant' });
       };
       window.addEventListener('scroll', restore, { passive: true });
       window.setTimeout(

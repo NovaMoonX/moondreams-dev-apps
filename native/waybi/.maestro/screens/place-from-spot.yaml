@@ -1,0 +1,83 @@
+# Add this place, from where someone is now (Nova, Dec 29): the bell on Kai's page while Kai is somewhere that isn't a
+# place opens the alerts on that spot (01), Name this place starts there (02), the last step says who sees it and that Kai
+# is notified (03), and saving, which the Functions emulator does for real, comes back to the alerts with Gym on top and
+# both of its alerts on (04). The notification itself is checked in scripts/checks/waybiPlaceFromSpot.ts.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- runScript:
+    file: lib/somewhere-new.js
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: person-alerts
+      text: Alerts about Kai\. They aren't at one of your circle's places now
+    timeout: 30000
+- tapOn:
+    id: person-alerts
+- extendedWaitUntil:
+    visible:
+      id: alerts-new-here
+    timeout: 15000
+- assertVisible: There now
+- assertVisible: Not a place yet
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-not-a-place-yet
+- tapOn:
+    id: add-this-place
+- extendedWaitUntil:
+    visible: Name this place
+    timeout: 10000
+- tapOn: Gym
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-name-it
+- tapOn:
+    id: place-next
+- extendedWaitUntil:
+    visible:
+      id: place-from-spot
+    timeout: 45000
+- assertVisible: .*Kai is notified that you added it.*
+- assertVisible:
+    id: save-place-here
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-add-gym
+- tapOn:
+    id: save-place-here
+- extendedWaitUntil:
+    visible:
+      id: alerts-place-now
+    timeout: 45000
+- assertNotVisible:
+    id: alerts-new-here
+- assertVisible: Gym
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 04-gym-with-alerts
+# Back goes to Kai's page, never through the steps again.
+- back
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+# At the new place, with an alert on there: the bell is solid now.
+- extendedWaitUntil:
+    visible:
+      id: person-page-line
+      text: At Gym
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-kai-at-gym

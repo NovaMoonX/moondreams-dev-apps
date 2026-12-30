@@ -101,8 +101,6 @@ interface ItemRowProps {
   itemId?: string;
   /** A bill or horizon cost whose logo replaces the badge's emoji or letter when it has one and no emoji of its own; `itemId` serves when this is missing. */
   logoItemId?: string | null;
-  /** Stands where a ticked row's checkbox does, on a row with nothing to tick; the row's tap opens it. */
-  slot?: ReactNode;
   /** Press and hold (right-click on a computer) on a row that opens: starts picking several. */
   onLongPress?: () => void;
 }
@@ -143,7 +141,6 @@ function ItemRow({
   isFigureMuted = false,
   itemId,
   logoItemId = null,
-  slot,
   onLongPress,
 }: ItemRowProps) {
   const { isHidden } = useValuesHidden();
@@ -419,19 +416,15 @@ function ItemRow({
     );
   }
 
-  if (tick || slot) {
+  if (tick) {
     return (
       <li data-item-id={itemId} className='flex items-start'>
         <span className='flex h-16 shrink-0 items-center pl-3'>
-          {tick ? (
-            <AppCheckbox
-              checked={tick.checked}
-              onCheckedChange={(next) => tick.onChange(Boolean(next))}
-              aria-label={tick.label ?? `${name} done`}
-            />
-          ) : (
-            slot
-          )}
+          <AppCheckbox
+            checked={tick.checked}
+            onCheckedChange={(next) => tick.onChange(Boolean(next))}
+            aria-label={tick.label ?? `${name} done`}
+          />
         </span>
         <Button
           type='button'
@@ -441,16 +434,19 @@ function ItemRow({
             'min-w-0 flex-1',
             onLongPress && 'select-none [-webkit-touch-callout:none]',
           )}
-          aria-label={tick && ariaLabel ? `${ariaLabel}. Tick it` : ariaLabel}
+          aria-label={
+            ariaLabel
+              ? `${ariaLabel.replace(/\. Open$/, '')}. Tick it`
+              : ariaLabel
+          }
           {...(onLongPress ? longPress : {})}
           onClick={(event) => {
             if (onLongPress) longPress.onClick(event);
             if (event.defaultPrevented) return;
-            if (tick) tick.onChange(!tick.checked);
-            else onOpen?.();
+            tick.onChange(!tick.checked);
           }}
         >
-          {tick && !isMarkless && badge}
+          {!isMarkless && badge}
           {text}
         </Button>
         {onOpen && (

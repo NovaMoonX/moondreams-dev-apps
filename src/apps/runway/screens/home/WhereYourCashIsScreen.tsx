@@ -5,6 +5,7 @@ import { join } from '@moondreamsdev/dreamer-ui/utils';
 import HelpTip from '@/components/HelpTip';
 import InlineNotice from '@/components/InlineNotice';
 import SensitiveValue from '@/components/SensitiveValue';
+import BankDot from '@apps/runway/components/BankDot';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector } from '@/store';
@@ -12,6 +13,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { CASH_POSITION_WORDS } from '@apps/runway/constants';
 import { selectCashPosition } from '@apps/runway/store/selectors/balanceSelectors';
+import { selectAccounts } from '@apps/runway/store/selectors/runwaySelectors';
 import {
   selectIsAccountsLoaded,
   selectIsMovesLoaded,
@@ -24,6 +26,7 @@ interface CashRow {
   name: string;
   subtext?: string;
   help?: string;
+  bank?: { institution: string; linkId: string | null };
   /** Null for an account with no balance: it has no figure to show. */
   value: string | null;
   isEmphasised?: boolean;
@@ -32,6 +35,7 @@ interface CashRow {
 /** Where the cash in the accounts that count goes: what each holds, what is already spoken for, what sits in envelopes and what is free. Nothing is changed here. */
 export function WhereYourCashIsBody() {
   const position = useAppSelector(selectCashPosition);
+  const banks = useAppSelector(selectAccounts);
   const isReady = useAppSelector(
     (state) =>
       selectIsMovesLoaded(state) &&
@@ -67,6 +71,7 @@ export function WhereYourCashIsBody() {
       key: account.id,
       sign: '+',
       name: account.name,
+      bank: banks.find((entry) => entry.id === account.id),
       subtext: getAccountSubtext(account),
       value: account.cents === null ? null : formatCents(account.cents),
     })),
@@ -167,6 +172,17 @@ export function WhereYourCashIsBody() {
                   row.isEmphasised && 'font-medium',
                 )}
               >
+                {row.bank && (
+                  <span
+                    className='mr-1.5 inline-block align-middle'
+                    aria-hidden='true'
+                  >
+                    <BankDot
+                      name={row.bank.institution}
+                      linkId={row.bank.linkId}
+                    />
+                  </span>
+                )}
                 {row.name}
                 {row.help && (
                   <span className='relative z-10 ml-1 inline-block align-middle'>

@@ -394,6 +394,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     return (
       <ItemRow
         key={rule.id}
+        itemId={rule.id}
         name={subject}
         nameLines={3}
         leading={getRuleMark(rule)}
