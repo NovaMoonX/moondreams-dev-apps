@@ -1,6 +1,7 @@
 // Ask to check in as the app reads it (src/data/checkIns.ts, #1711). The app has no test runner, so this runs the
 // pure functions with Node's type stripping. Run: npm run -s checkins:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { ASK_GAP_MS, ASK_HISTORY_MS, askState, checkInPathOf, readAskReply, readCheckIn, recentAsks } from '../src/data/checkIns.ts';
 
@@ -102,6 +103,18 @@ check("a notification's tap opens only Waybi's own check-in paths", () => {
   assert.equal(checkInPathOf('/check-in/../account'), null);
   assert.equal(checkInPathOf('https://example.com'), null);
   assert.equal(checkInPathOf(undefined), null);
+});
+
+// Owner, Dec 29: the rules shut a blocked asker out of their record with the person who blocked them. Their phone
+// must read that as no record, with no error shown, or the block would show.
+check('a refused check-in read reads as no record, with nothing said', () => {
+  const hook = readFileSync(new URL('../src/checkIn/useCheckIn.ts', import.meta.url), 'utf8');
+  const onError = hook.slice(hook.indexOf('(error) => {'), hook.indexOf("showError(\"Couldn't read this check-in.\""));
+  assert.match(onError, /if \(isRefusal\(error\)\) \{\s*setRecord\(\{ key: `\$\{owner\}\/\$\{asker\}`, value: null \}\);\s*return;/);
+  const rules = JSON.parse(readFileSync(new URL('../../../database.rules.json', import.meta.url), 'utf8'));
+  const read = rules.rules.waybi.checkIns.$owner.$asker['.read'];
+  assert.ok(read.includes("auth.uid === $owner ||"), 'the asked person no longer reads their own asks');
+  assert.ok(read.includes("!root.child('waybi/blocks/' + $owner + '/' + $asker).exists()"), 'a blocked asker can read their record again');
 });
 
 console.log(failed ? `${failed} failed, ${passed} passed` : `check-in checks passed (${passed})`);

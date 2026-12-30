@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { askDelivery } from '../../functions/src/apps/waybi/blocks.ts';
 import {
@@ -6,14 +7,18 @@ import {
   ANSWER_WITHIN_MS,
   ASK_GAP_MS,
   ASK_HISTORY_MS,
+  CHECK_IN_KEEP_MS,
   MAX_ASKS_PER_HOUR,
   answer,
+  isStaleCheckIn,
+  pruneCheckIns,
   ask,
   askPush,
   askTimes,
   deliveryOf,
   replyFor,
   withAsk,
+  type CheckInCleanupStore,
   type CheckInRecord,
   type CheckInStore,
 } from '../../functions/src/apps/waybi/checkIn.ts';
@@ -360,7 +365,10 @@ await check(
     const refusal = { ok: false, reason: 'blocked' };
     assert.deepEqual(await ask(db.store, 'kai', 'mom', NOW), refusal);
     assert.deepEqual(await answer(db.store, 'kai', 'mom', 'live', NOW), refusal);
+    assert.deepEqual(await answer(db.store, 'kai', 'mom', 'ok', NOW), refusal);
     assert.deepEqual(db.writes, []);
+    // No answer is ever written on a record a blocked asker could read (the rules also shut them out of it).
+    assert.deepEqual(db.asks.get('kai/mom'), { askedAt: NOW });
   },
 );
 
@@ -450,5 +458,77 @@ await check(
     assert.equal(db.asks.get('kai/mom')!.answer, undefined);
   },
 );
+
+// The daily clean-up (owner, Dec 29): a record goes once its last ask is more than a day old, answer and all.
+await check('a record is stale only a day after its last ask', () => {
+  assert.equal(CHECK_IN_KEEP_MS, 24 * 60 * 60 * 1000);
+  assert.equal(isStaleCheckIn({ askedAt: NOW }, NOW + CHECK_IN_KEEP_MS), false);
+  assert.equal(isStaleCheckIn({ askedAt: NOW }, NOW + CHECK_IN_KEEP_MS + 1), true);
+  assert.equal(
+    isStaleCheckIn({ askedAt: NOW, answer: 'ok', answeredAt: NOW + 5 }, NOW + CHECK_IN_KEEP_MS + 1),
+    true,
+  );
+  // The newest ask time decides, also one kept only under `asks`.
+  assert.equal(
+    isStaleCheckIn({ askedAt: NOW - 3 * CHECK_IN_KEEP_MS, asks: { [String(NOW)]: true } }, NOW + 1000),
+    false,
+  );
+  assert.equal(isStaleCheckIn(null, NOW), true);
+  assert.equal(isStaleCheckIn({ answer: 'ok' }, NOW), true);
+});
+
+function cleanupMemory(records: Record<string, Record<string, unknown>>, onRemove?: (key: string) => void) {
+  const store: CheckInCleanupStore = {
+    owners: async () => Object.keys(records),
+    recordsOf: async (owner) => ({ ...(records[owner] ?? {}) }),
+    removeIfStale: async (owner, asker, now) => {
+      onRemove?.(`${owner}/${asker}`);
+      // As the transaction does: checked again on what is there now.
+      if (!isStaleCheckIn(records[owner]?.[asker] ?? null, now)) return false;
+      delete records[owner][asker];
+      return true;
+    },
+  };
+  return store;
+}
+
+await check('the clean-up removes old records, answers included, and keeps the rest', async () => {
+  const later = NOW + CHECK_IN_KEEP_MS + 1;
+  const records: Record<string, Record<string, unknown>> = {
+    kai: { mom: { askedAt: NOW, answer: 'live', answeredAt: NOW + 1 }, sam: { askedAt: later - 1000 } },
+    mom: { kai: { askedAt: NOW - 1 } },
+  };
+  const r = await pruneCheckIns(cleanupMemory(records), later);
+  assert.deepEqual(r, { owners: 2, removed: 2, kept: 1, stoppedAt: null });
+  assert.deepEqual(records, { kai: { sam: { askedAt: later - 1000 } }, mom: {} });
+});
+
+await check('a new ask made while the clean-up runs is never lost', async () => {
+  const later = NOW + CHECK_IN_KEEP_MS + 1;
+  const records: Record<string, Record<string, unknown>> = { kai: { mom: { askedAt: NOW } } };
+  // Mom asks again between the read and the removal.
+  const store = cleanupMemory(records, (key) => {
+    if (key === 'kai/mom') records.kai.mom = withAsk(records.kai.mom, later)!;
+  });
+  const r = await pruneCheckIns(store, later);
+  assert.equal(r.removed, 0);
+  assert.equal((records.kai.mom as CheckInRecord).askedAt, later);
+});
+
+await check('the clean-up starts nobody new once out of time, and says where it stopped', async () => {
+  let t = 0;
+  const records = { a: { x: { askedAt: NOW } }, b: { y: { askedAt: NOW } } };
+  const r = await pruneCheckIns(cleanupMemory(records), NOW + 2 * CHECK_IN_KEEP_MS, 1, () => t++);
+  assert.deepEqual(r, { owners: 1, removed: 1, kept: 0, stoppedAt: 'b' });
+});
+
+await check('a daily job runs the clean-up, and each removal is checked again in a transaction', () => {
+  const dir = new URL('../../functions/src/apps/waybi/', import.meta.url);
+  const daily = readFileSync(new URL('pruneVisits.ts', dir), 'utf8');
+  assert.match(daily, /onSchedule\(/);
+  assert.match(daily, /pruneCheckIns\(\s*checkInCleanupStore\(/, 'pruneWaybiVisits no longer runs the check-in clean-up');
+  const cleanup = readFileSync(new URL('checkInCleanup.ts', dir), 'utf8');
+  assert.match(cleanup, /\.transaction\(\s*\(now: unknown\) =>\s*now === null \|\| isStaleCheckIn\(now, nowMs\) \? null : undefined/);
+});
 
 console.log(`waybi check-in checks passed (${passed})`);

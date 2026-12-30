@@ -23,7 +23,9 @@ const realTimers: Timers = {
 
 /**
  * Watches through `watch`, starting again after each refusal with the waits in `waits`, and hands the last refusal
- * to `onGiveUp` only once they have run out. A value that arrives starts the waits over.
+ * to `onGiveUp` only once they have run out. A value that arrives starts the waits over. `onRetrying`, when given,
+ * hears each error that will be tried again, at once: a spot the rules refuse shows as Hidden on the first refusal,
+ * not after the waits (owner, Dec 29), and a later try that's let in shows them again through `onValue`.
  */
 export function watchPatiently<T>(
   watch: Watch<T>,
@@ -31,6 +33,7 @@ export function watchPatiently<T>(
   onGiveUp: (error: Error) => void,
   waits: readonly number[] = RETRY_WAITS_MS,
   timers: Timers = realTimers,
+  onRetrying?: (error: Error) => void,
 ): Stop {
   const state: { tries: number; stop: Stop | null; timer: unknown; stopped: boolean } = {
     tries: 0,
@@ -53,6 +56,7 @@ export function watchPatiently<T>(
         }
         state.timer = timers.setTimeout(start, waits[state.tries]);
         state.tries += 1;
+        onRetrying?.(error);
       },
     );
   };
