@@ -38,6 +38,8 @@ export interface ContentsRow {
   parts?: readonly CardMoneyPart[];
   /** What a transfer not made yet is for; money with no item is the rest of `cents`. */
   items?: readonly WaitingMove['items'][number][];
+  /** The transfer was ticked off and no balance shows it yet. */
+  isSent?: boolean;
   chip?: string;
   code?: string | null;
   route?: {
@@ -48,7 +50,7 @@ export interface ContentsRow {
   /** What of `cents` is money in the balance, when less: money that has not arrived is a row of the list but no part of the bar. */
   barCents?: number;
   /** Money on its way into this account for this row, already taken off its bar: shown as its own line in a worked sum. */
-  comingIn?: { fromAccountId: string; cents: number }[];
+  comingIn?: { rowId: string; cents: number }[];
   /** Where the transfer is made, one door per payday, card or list it is part of. */
   doors?: readonly WaitingMove['door'][];
 }

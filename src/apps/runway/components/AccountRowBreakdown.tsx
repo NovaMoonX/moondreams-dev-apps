@@ -277,7 +277,9 @@ function AccountRowBreakdown({
   const headLabel = isOffBar(row)
     ? ACCOUNT_WORDS.notInBalanceYet
     : row.kind === 'waiting'
-      ? ACCOUNT_WORDS.toMove
+      ? row.isSent
+        ? ACCOUNT_WORDS.stillInBalance
+        : ACCOUNT_WORDS.toMove
       : ACCOUNT_WORDS.inThisAccount;
 
   const { card } = row;
@@ -315,7 +317,7 @@ function AccountRowBreakdown({
         ]
       : [
           {
-            label: ACCOUNT_WORDS.toMove,
+            label: row.isSent ? ACCOUNT_WORDS.sentParts : ACCOUNT_WORDS.toMove,
             lines: [
               ...items.map(toItemLine),
               ...(noItemCents === 0

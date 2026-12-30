@@ -5143,6 +5143,8 @@ export const ACCOUNT_WORDS = {
   freeToSpendLine: 'Free to Spend',
   waitingTo: (name: string) => `Waiting to move to ${name}`,
   comingFrom: (name: string) => `Coming from ${name}`,
+  sentTo: (name: string) => `On its way to ${name}`,
+  sentFrom: (name: string) => `On its way from ${name}`,
   passingThrough: 'Passing through',
   passingOnTo: (to: string) => `On to ${to}`,
   whyPassing:
@@ -5154,11 +5156,16 @@ export const ACCOUNT_WORDS = {
   frontPassing: (amount: string) => `${amount} passing through`,
   frontToMove: (amount: string) => `${amount} to move`,
   frontComing: (amount: string) => `${amount} coming`,
+  frontSent: (amount: string) => `${amount} on its way`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
   whyComing:
     'Money for something kept here that has not arrived yet. It is not in the balance, so it takes nothing from what is free.',
+  whySentOut:
+    'You ticked this transfer off. This balance doesn’t show it leaving yet.',
+  whySentIn:
+    'You ticked this transfer off. This balance doesn’t show it arriving yet, so it takes nothing from what is free.',
   notExplained: 'Not explained by your plan',
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
@@ -5397,6 +5404,8 @@ export const ACCOUNT_WORDS = {
   partUnexplainedSub: 'See this card’s history',
   stillComing: (amount: string) => `${amount} more still coming`,
   notInBalanceYet: 'Not in this balance yet',
+  stillInBalance: 'Still in this balance',
+  sentParts: 'What it is for',
   sumBalance: 'Balance',
   sumTakeOut: 'What the plan counts here',
   sumOther: 'Everything else',

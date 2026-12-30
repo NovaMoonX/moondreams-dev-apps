@@ -2,6 +2,7 @@ import { createSelector } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/store';
 import { todayAsUtcDate } from '@apps/runway/engine/dates';
+import { areSameBank, hasBankBalance } from '@apps/runway/engine/accounts';
 import { getCardName } from '@apps/runway/engine/cardNames';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
 import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors';
@@ -47,6 +48,7 @@ export const selectCarriedMoves = createSelector(
     selectItemNames,
     selectAllCards,
     (state: RootState) => state.runway.accounts,
+    (state: RootState) => state.runway.accountBalances,
     () => todayAsUtcDate(),
   ],
   (
@@ -60,6 +62,7 @@ export const selectCarriedMoves = createSelector(
     itemNames,
     cards,
     accounts,
+    bankBalances,
     today,
   ) => {
     const liveIds = new Set(
@@ -85,6 +88,31 @@ export const selectCarriedMoves = createSelector(
       accounts: accounts.filter((account) => account.archivedAt === null),
       today,
       toDay: todayAsUtcDate,
+      isReadSince: (accountId, at) => {
+        const account = accounts.find((entry) => entry.id === accountId);
+        if (account === undefined) return false;
+        const bank = hasBankBalance(account, bankBalances)
+          ? bankBalances.find((entry) => entry.id === accountId)
+          : undefined;
+        if (bank !== undefined) return bank.asOf > at;
+        // A typed balance keeps only its day, so one typed on the tick's own day counts when the account changed after it.
+        const tickedOn = todayAsUtcDate(at);
+        return (
+          account.balanceOn !== null &&
+          (account.balanceOn > tickedOn ||
+            (account.balanceOn === tickedOn && account.updatedAt > at))
+        );
+      },
+      isSameBank: (fromId, toId) => areSameBank(accounts, fromId, toId),
+      isSeenMoving: (note, since) =>
+        purchases.some(
+          (purchase) =>
+            purchase.date >= since &&
+            ((purchase.accountId === note.fromAccountId &&
+              purchase.amountCents === note.cents) ||
+              (purchase.accountId === note.toAccountId &&
+                purchase.amountCents === -note.cents)),
+        ),
     });
   },
 );

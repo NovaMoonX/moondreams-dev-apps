@@ -2,7 +2,9 @@ import type {
   CarriedPart,
   MoveCardCents,
   TickedCardPart,
+  WaitingMoveInput,
 } from '@apps/runway/engine/accountShares';
+import { DAY_MS } from '@apps/runway/engine/dates';
 import { getMoveWindow } from '@apps/runway/engine/moves';
 import type { BillPayment } from '@apps/runway/engine/demands';
 import {
@@ -143,15 +145,25 @@ export interface CarriedMovesInput {
   today: DateOnly;
   /** The person's calendar day an instant falls on. */
   toDay: (at: number) => DateOnly;
+  /** Whether an account's balance was read or typed after an instant, so it may already show a transfer ticked then. */
+  isReadSince: (accountId: string, at: number) => boolean;
+  /** Whether two accounts are at one bank, where a transfer shows at once. */
+  isSameBank: (fromAccountId: string, toAccountId: string) => boolean;
+  /** Whether either account shows money of exactly this amount moving since the day given. */
+  isSeenMoving: (note: MoveNote, since: DateOnly) => boolean;
 }
 
-/** Where the money ticked payday moves carried sits now: each unpaid bill's part in the account its move ends in, how much of each bank transfer was for a card, and the card money ticked before the bank shows it. */
+/** How long a transfer between two banks is taken to be on its way when neither side shows it. */
+const TRANSIT_DAYS = 3;
+
+/** Where the money ticked payday moves carried sits now: each unpaid bill's part in the account its move ends in, how much of each bank transfer was for a card, the card money ticked before the bank shows it, and the ticked transfers no balance shows yet. */
 export const getCarriedMoves = (
   input: CarriedMovesInput,
 ): {
   carried: CarriedPart[];
   cardCentsByMove: Record<string, MoveCardCents>;
   tickedCardParts: TickedCardPart[];
+  sentMoves: WaitingMoveInput[];
 } => {
   const linked = linkNotes(input.notes, input.moves, input.tickRefById);
   const centsById = new Map(input.moves.map((move) => [move.id, move.cents]));
@@ -258,27 +270,73 @@ export const getCarriedMoves = (
   );
   const reached = new Set(linked.values());
   // After the next payday a transfer the bank never showed is asked for again.
-  const tickedCardParts = input.notes
-    .filter((entry) => !reached.has(entry) && input.today < entry.end)
-    .flatMap((entry) =>
-      entry.note.parts.flatMap((part): TickedCardPart[] => {
-        const cardId = idOf(part);
-        const { fromAccountId, toAccountId } = entry.note;
-        return cardId === null ||
-          !input.cardIds.has(cardId) ||
-          fromAccountId === null ||
-          finalOf(entry, part.finalName) !== toAccountId
-          ? []
-          : [
-              {
-                cardId,
-                fromAccountId,
-                toAccountId,
-                cents: part.cents,
-                on: input.toDay(entry.note.tickedAt),
-              },
-            ];
-      }),
+  const unreached = input.notes.filter(
+    (entry) => !reached.has(entry) && input.today < entry.end,
+  );
+  const tickedCardParts = unreached.flatMap((entry) =>
+    entry.note.parts.flatMap((part): TickedCardPart[] => {
+      const cardId = idOf(part);
+      const { fromAccountId, toAccountId } = entry.note;
+      return cardId === null ||
+        !input.cardIds.has(cardId) ||
+        fromAccountId === null ||
+        finalOf(entry, part.finalName) !== toAccountId
+        ? []
+        : [
+            {
+              cardId,
+              fromAccountId,
+              toAccountId,
+              cents: part.cents,
+              on: input.toDay(entry.note.tickedAt),
+            },
+          ];
+    }),
+  );
+  // A balance read since the tick is trusted to show the transfer, though the bank may list it hours later; two banks take days.
+  const isOnItsWay = ({ note, start }: TickedNote, fromAccountId: string) => {
+    const tickedOn = input.toDay(note.tickedAt);
+    const isUnread = ![fromAccountId, note.toAccountId].some((id) =>
+      input.isReadSince(id, note.tickedAt),
     );
-  return { carried, cardCentsByMove, tickedCardParts };
+    return (
+      isUnread ||
+      (!input.isSameBank(fromAccountId, note.toAccountId) &&
+        input.today < tickedOn + TRANSIT_DAYS * DAY_MS &&
+        !input.isSeenMoving(note, start))
+    );
+  };
+  const sentMoves = unreached.flatMap((entry): WaitingMoveInput[] => {
+    const { note } = entry;
+    const { fromAccountId, toAccountId } = note;
+    return fromAccountId === null || !isOnItsWay(entry, fromAccountId)
+      ? []
+      : [
+          {
+            door: { kind: 'payday', dayKey: entry.dayKey },
+            fromAccountId,
+            toAccountId,
+            code: null,
+            isSent: true,
+            parts: note.parts.flatMap((part) => {
+              const itemId = idOf(part);
+              const finalAccountId = finalOf(entry, part.finalName);
+              if (itemId === null || finalAccountId === null) return [];
+              const isCard = input.cardIds.has(itemId);
+              return isCard && finalAccountId !== toAccountId
+                ? []
+                : [
+                    {
+                      itemId: isCard ? `card:${itemId}` : itemId,
+                      name: part.name,
+                      cents: part.cents,
+                      finalAccountId,
+                      ...(isCard ? { cardId: itemId } : {}),
+                    },
+                  ];
+            }),
+          },
+        ];
+  });
+  return { carried, cardCentsByMove, tickedCardParts, sentMoves };
 };

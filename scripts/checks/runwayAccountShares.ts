@@ -744,6 +744,7 @@ const hop = (
     id = 'goal',
   ) => ({
     otherAccountId: other,
+    isSent: false,
     cents,
     code,
     door: { kind: 'payday', dayKey: 'd1' } as const,
@@ -1318,6 +1319,10 @@ const sinceCharges = [
     setup?: Partial<Setup>;
     waiting?: WaitingMoveInput[];
     movedCents?: number;
+    /** The accounts whose balance was read since the tick; every one when left out. */
+    readSince?: string[];
+    isSameBank?: boolean;
+    isSeenMoving?: boolean;
   }
   const scene = (input: Scene) => {
     const landed = input.hasLanded
@@ -1327,49 +1332,59 @@ const sinceCharges = [
       ...(input.setup?.purchases ?? []),
       ...(landed > 0 ? move('t', day(3), 'a', 'b', landed) : []),
     ];
-    const { carried, cardCentsByMove, tickedCardParts } = getCarriedMoves({
-      notes: getTickedNotes(
-        [
-          {
-            id: 'd1',
-            status: 'confirmed',
-            expectedOn: day(2),
-            arrivedOn: null,
-            doneLineIds: input.done ?? Object.keys(input.notes),
-            moveNotes: input.notes,
-          },
-        ],
-        [day(2), day(16)],
-      ),
-      moves:
-        landed > 0
-          ? [
-              {
-                id: 't-out',
-                fromAccountId: 'a',
-                toAccountId: 'b',
-                cents: landed,
-                on: day(3),
-                purchaseIds: ['t-out', 't-in'],
-                text: 'Online transfer',
-              },
-            ]
-          : [],
-      tickRefById: {},
-      billPayments: input.payments ?? {
-        rent: [payment(day(5), RENT)],
-        car: [payment(day(9), CAR)],
-      },
-      coveredByBill: {},
-      live:
-        input.live ?? Object.entries(names).map(([id, name]) => ({ id, name })),
-      cardIds: new Set(['card', 'later']),
-      accounts: ['a', 'b', 'c'].map((id) => ({ id, name: id, lastFour: null })),
-      today: input.setup?.today ?? day(3),
-      toDay: (at) => at,
-    });
+    const { carried, cardCentsByMove, tickedCardParts, sentMoves } =
+      getCarriedMoves({
+        notes: getTickedNotes(
+          [
+            {
+              id: 'd1',
+              status: 'confirmed',
+              expectedOn: day(2),
+              arrivedOn: null,
+              doneLineIds: input.done ?? Object.keys(input.notes),
+              moveNotes: input.notes,
+            },
+          ],
+          [day(2), day(16)],
+        ),
+        moves:
+          landed > 0
+            ? [
+                {
+                  id: 't-out',
+                  fromAccountId: 'a',
+                  toAccountId: 'b',
+                  cents: landed,
+                  on: day(3),
+                  purchaseIds: ['t-out', 't-in'],
+                  text: 'Online transfer',
+                },
+              ]
+            : [],
+        tickRefById: {},
+        billPayments: input.payments ?? {
+          rent: [payment(day(5), RENT)],
+          car: [payment(day(9), CAR)],
+        },
+        coveredByBill: {},
+        live:
+          input.live ??
+          Object.entries(names).map(([id, name]) => ({ id, name })),
+        cardIds: new Set(['card', 'later']),
+        accounts: ['a', 'b', 'c'].map((id) => ({
+          id,
+          name: id,
+          lastFour: null,
+        })),
+        today: input.setup?.today ?? day(3),
+        toDay: (at) => at,
+        isReadSince: (id) => input.readSince?.includes(id) ?? true,
+        isSameBank: () => input.isSameBank ?? true,
+        isSeenMoving: () => input.isSeenMoving ?? false,
+      });
     return {
       carried,
+      sentMoves,
       ...run({
         accounts: [
           account('a', 400_000 - landed),
@@ -1385,7 +1400,7 @@ const sinceCharges = [
         ],
         ...input.setup,
         purchases,
-        waiting: input.waiting,
+        waiting: [...sentMoves, ...(input.waiting ?? [])],
         carried,
         cardCentsByMove,
         tickedCardParts,
@@ -1434,6 +1449,38 @@ const sinceCharges = [
     'and shows no waiting row, as a ticked goal shows none',
   );
 
+  const freeOf = (result: ReturnType<typeof scene>) =>
+    ['a', 'b', 'c'].map((id) => result.byId[id].freeCents);
+  const sent = scene({ notes, readSince: [] });
+  assert.deepEqual(freeOf(sent), freeOf(before), 'a tick alone shorts nobody');
+  assert.deepEqual(heldOf(sent, 'b'), { rent: RENT, car: CAR });
+  assert.deepEqual(
+    [sent.byId.a.waitingOut, sent.byId.b.waitingIn].map((moves) =>
+      moves.map(({ otherAccountId, isSent, cents }) => [
+        otherAccountId,
+        isSent,
+        cents,
+      ]),
+    ),
+    [[['b', true, RENT + CAR]], [['a', true, RENT + CAR]]],
+    'and both accounts say it is on its way',
+  );
+  const between = { notes, isSameBank: false, readSince: ['a', 'b'] };
+  const isSentIn = (input: Scene) => scene(input).sentMoves.length === 1;
+  assert.deepEqual(
+    [
+      { notes, readSince: ['a'] },
+      { notes, readSince: ['b'] },
+      between,
+      { ...between, isSeenMoving: true },
+      { ...between, setup: { today: day(5) } },
+      { notes, readSince: [], hasLanded: true },
+      { notes, readSince: [], done: [] },
+      { notes, readSince: [], setup: { today: day(16) } },
+    ].map(isSentIn),
+    [false, false, true, false, false, false, false, false],
+    'a balance read since, the bank showing it, three days between banks, an untick and the next payday each end it',
+  );
   const landed = scene({ notes, hasLanded: true });
   assert.deepEqual(heldOf(landed, 'a'), {});
   assert.deepEqual(heldOf(landed, 'b'), { rent: RENT, car: CAR });
@@ -1599,6 +1646,22 @@ const sinceCharges = [
   assert.equal(mixed.byId.b.freeCents, 90_000, 'so b is where it was');
   const cardsAt = (result: ReturnType<typeof scene>, id: string) =>
     result.byId[id].cardMoney.map(({ cardId, cents }) => [cardId, cents]);
+  const mixedSent = scene({
+    notes: mixedNotes,
+    readSince: [],
+    setup: mixedSetup,
+    waiting: [onward],
+  });
+  assert.deepEqual(
+    freeOf(mixedSent),
+    [100_000, 90_000, 200_000],
+    'the bills, card money and passing goal are all still in a',
+  );
+  assert.equal(
+    mixedSent.byId.a.waitingOut[0].cents,
+    RENT + 30_000 + 50_000,
+    'and the row is the whole transfer',
+  );
   const mixedTicked = scene({
     notes: mixedNotes,
     setup: mixedSetup,

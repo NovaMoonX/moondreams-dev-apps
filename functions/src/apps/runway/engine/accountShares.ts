@@ -114,17 +114,22 @@ export interface WaitingMoveInput {
   fromAccountId: string;
   toAccountId: string;
   code: string | null;
+  /** The person ticked it off and no balance shows it yet: nothing is left to do, and the money is still where it was. */
+  isSent?: boolean;
   /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. Card money is still held where it waits, so it changes no share. */
   parts: {
     itemId: string | null;
     name: string;
     cents: Cents;
     finalAccountId: string;
+    /** Set on a sent transfer's card money, which already counts at the account it ends in. */
+    cardId?: string;
   }[];
 }
 
 export interface WaitingMove {
   otherAccountId: string;
+  isSent: boolean;
   cents: Cents;
   items: { id: string; name: string; cents: Cents }[];
   code: string | null;
@@ -1058,6 +1063,9 @@ export function applyWaitingMoves(
       sum(fromOthers.map((part) => part.cents))
     );
   };
+  const cardMoneyOf = (cardId: string, accountId: string) =>
+    byId.get(accountId)?.cardMoney.find((entry) => entry.cardId === cardId)
+      ?.cents ?? 0;
   // An item's money leaves its source once: two moves naming it never claim more than its account keeps, per hop leg.
   const resolved = moves.reduce<{
     used: Map<string, Cents>;
@@ -1103,7 +1111,9 @@ export function applyWaitingMoves(
         const taken = state.used.get(key) ?? 0;
         const cents = Math.min(
           part.cents,
-          ownedOf(part.itemId, part.finalAccountId, move.door) - taken,
+          (part.cardId === undefined
+            ? ownedOf(part.itemId, part.finalAccountId, move.door)
+            : cardMoneyOf(part.cardId, part.finalAccountId)) - taken,
         );
         if (cents <= 0) return merged;
         state.used.set(key, taken + cents);
@@ -1127,6 +1137,7 @@ export function applyWaitingMoves(
       (otherOf: (move: WaitingMoveInput) => string) =>
       ({ move, items, cents }: (typeof resolved)[number]): WaitingMove => ({
         otherAccountId: otherOf(move),
+        isSent: move.isSent === true,
         cents,
         items,
         code: move.code,

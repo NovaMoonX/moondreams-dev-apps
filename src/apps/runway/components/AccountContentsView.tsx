@@ -216,7 +216,7 @@ export function WorkedSum({
       rows.some(
         (other) =>
           other.kind === 'arriving' &&
-          other.route?.fromAccountId === entry.fromAccountId &&
+          other.id === entry.rowId &&
           getOpener(other) !== null,
       ),
     ),
@@ -275,13 +275,12 @@ export function WorkedSum({
             const comingLines = comingIn.map((entry) => {
               const arriving = rows.find(
                 (other) =>
-                  other.kind === 'arriving' &&
-                  other.route?.fromAccountId === entry.fromAccountId,
+                  other.kind === 'arriving' && other.id === entry.rowId,
               );
               const comingOpen =
                 arriving === undefined ? null : getOpener(arriving);
               return (
-                <li key={`${row.id}-from-${entry.fromAccountId}`}>
+                <li key={`${row.id}-from-${entry.rowId}`}>
                   <RowFrame open={comingOpen}>
                     {arriving !== undefined && <RowMark row={arriving} />}
                     <span className='min-w-0 flex-1 text-left'>
