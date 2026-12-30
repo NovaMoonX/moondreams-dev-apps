@@ -124,6 +124,7 @@ if ! phone_has_location; then
   note "No location from the emulator's console; feeding spots through Android's test provider for GPS."
 fi
 
+[ -n "${PROBE_MORNING:-}" ] && PLACE=B
 # 1. Waybi open at A.
 for _ in $(seq 1 12); do feed_for 10; [ "$(newest_key)" != 0 ] && break; done
 [ "$(newest_key)" != 0 ] || fail "no spot reached the database in 2 minutes with Waybi open and tracking on."
@@ -241,10 +242,8 @@ force_stop_proof() {
 }
 
 else
-  # The probe: from A to B with Waybi open, so the morning case starts where it does in a full run.
-  PLACE=B
-  for _ in $(seq 1 30); do feed_for 10; at_b && break; done
-  at_b || fail "probe: no spot from B with Waybi open in 5 minutes."
+  # The probe starts at B (set before stage 1): a 22 km move with Waybi open is turned away as a jump.
+  at_b || fail "probe: the spots so far aren't at B."
   note "Probe ($MORNING_CASE): only the morning case runs, and only the spot fence may start the service."
 fi  # PROBE_MORNING
 # 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
