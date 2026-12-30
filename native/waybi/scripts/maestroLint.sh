@@ -53,4 +53,20 @@ while IFS= read -r landing; do
     *) echo "::error::subflows/agree-to-rules.yaml doesn't wait for \"$landing\", where someone who already agreed can land."; exit 1 ;;
   esac
 done <<< "${landings//|/$'\n'}"
-echo "Maestro selectors: no unescaped pattern characters, no bare yes or no; every flow parses; the rules step waits for every place a sign-in lands."
+# account.yaml only scrolls down, so it has to take Your account's sections in the screen's own order.
+line_of() { grep -nm1 -F -- "$2" "$1" | cut -d: -f1; }
+flow=.maestro/screens/account.yaml screen=src/app/account.tsx
+flow_at=0 screen_at=0
+while IFS='|' read -r in_flow in_screen; do
+  f=$(line_of "$flow" "$in_flow") s=$(line_of "$screen" "$in_screen")
+  if [ -z "$f" ] || [ -z "$s" ] || [ "$f" -le "$flow_at" ] || [ "$s" -le "$screen_at" ]; then
+    echo "::error::account.yaml doesn't take \"$in_flow\" where Your account shows it ($in_screen). It only scrolls down, so put its sections in the screen's order, here too."
+    exit 1
+  fi
+  flow_at=$f screen_at=$s
+done <<'SECTIONS'
+id: quiet-alerts-switch|<StoppedAlertsRows
+id: place-ideas-switch|<PlaceIdeasRow
+text: Kilometers and meters|['metric', 'Kilometers and meters']
+SECTIONS
+echo "Maestro selectors: no unescaped pattern characters, no bare yes or no; every flow parses; the rules step waits for every place a sign-in lands; Your account is taken in order."
