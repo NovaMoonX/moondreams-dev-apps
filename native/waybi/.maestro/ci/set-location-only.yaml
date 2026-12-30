@@ -1,0 +1,6 @@
+# Only Maestro's setLocation, as screens/lib/start.yaml does, for the phone location proof (#2051, Dec 30).
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406

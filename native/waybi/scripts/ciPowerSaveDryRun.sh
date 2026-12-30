@@ -9,6 +9,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 CASE=${1:-still}
+# stuck: the fused provider stays at Maestro's place (Dec 30); the script must stop at its start, saying so.
+STUCK=no; [ "$CASE" = stuck ] && { STUCK=yes; CASE=still; }
 SIM=$(mktemp -d)
 trap 'rm -rf "$SIM"' EXIT
 mkdir -p "$SIM/bin"
@@ -50,7 +52,7 @@ EOF
 # (as on Dec 30); two minutes after the mode the event comes and Android allows the service for it, and from then on the service finds a fix every 5 minutes.
 cat > "$SIM/bin/adb" <<EOF
 #!/usr/bin/env bash
-SIM="$SIM"; CASE="$CASE"
+SIM="$SIM"; CASE="$CASE"; STUCK="$STUCK"
 t=\$(cat "\$SIM/clock")
 stamp() { "$REAL_DATE" -u -d "@\$1" '+%m-%d %H:%M:%S.000'; }
 morning=\$(cat "\$SIM/morning" 2>/dev/null || echo "")
@@ -76,7 +78,7 @@ case "\$args" in
       echo "\$(stamp \$(( morning + 122 )))  1000  1000 I WaybiTimeline: service running"
       echo "\$(stamp \$(( morning + 122 )))  1000  1000 I WaybiTimeline: spot fence removed: the service is back"
     fi ;;
-  *"set-test-provider-location network"*) touch "\$SIM/network-fed" ;;
+  *"set-test-provider-location network"*) touch "\$SIM/network-fed"; l=\${args#*--location }; echo "\${l%%,*}" > "\$SIM/fused" ;;
   *"am stopservice"*) touch "\$SIM/stopped" ;;
   # The tracking service is still asked for, so its process keeps coming back until the script stops it (Dec 30).
   *"shell pidof"*) [ -e "\$SIM/stopped" ] || echo 5229 ;;
@@ -88,7 +90,8 @@ case "\$args" in
     echo "<string name=\"counters\">{&quot;samples.requested&quot;:\$own,&quot;service.stopped&quot;:1,&quot;spotFence.put&quot;:1}</string>" ;;
   *"dumpsys activity services"*) echo "isForeground=true" ;;
   *"dumpsys notification"*) echo "pkg=dev.moondreams.waybi tag=waybi-quiet icon=x" ;;
-  *"dumpsys location"*) echo "last location=Location[fused 40.68,-73.95]" ;;
+  # The fused provider follows the network feed, as it should once Maestro's setLocation is skipped (Dec 30).
+  *"dumpsys location"*) printf 'fused provider:\n      last location=Location[fused %s,-73.950000 hAcc=30.0 mock]\n    gps provider:\n' "\$([ "\$STUCK" = yes ] && echo 40.682900 || cat "\$SIM/fused" 2>/dev/null || echo 40.680000)" ;;
   *) : ;;
 esac
 exit 0
@@ -96,6 +99,11 @@ EOF
 chmod +x "$SIM/bin/"*
 out=$(PATH="$SIM/bin:$PATH" PROBE_MORNING="$CASE" OUT_DIR="$SIM/out" bash scripts/ciPowerSave.sh 2>&1)
 rc=$?
+if [ "$STUCK" = yes ]; then
+  grep -q "location isn't following" <<< "$out" && [ "$rc" -ne 0 ] \
+    && { echo "ok: ciPowerSave.sh stops at its start when the phone's location doesn't follow"; exit 0; }
+  echo "$out" | tail -n 15; echo "FAIL: the dry run (stuck): the script didn't stop at its location check."; exit 1
+fi
 if [ "$rc" -ne 0 ] || grep -qE "unbound variable|command not found|syntax error" <<< "$out"; then
   echo "$out" | tail -n 25
   echo "FAIL: ciPowerSave.sh's dry run ($CASE) didn't reach its end (exit $rc)."

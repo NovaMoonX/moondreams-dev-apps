@@ -76,6 +76,7 @@
     "check:gates": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/gates.ts",
     "check:waybi-sharing": "tsx scripts/checks/waybiSharing.ts",
     "check:waybi-art": "tsx scripts/checks/waybiArt.ts",
+    "check:waybi-row-gaps": "tsx scripts/checks/waybiRowGaps.ts",
     "check:drawings": "tsx scripts/checks/drawings.ts",
     "check:person-pictures": "tsx scripts/checks/personPictures.ts",
     "make:waybi-art": "tsx scripts/waybi/makeArt.ts",
