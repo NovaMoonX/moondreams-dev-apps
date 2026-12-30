@@ -1,4 +1,5 @@
 import { blockPath, grantUnlessBlocked } from './blocks.js';
+import { syncCircleViews } from './circleViews.js';
 import {
   bestCircleGrant,
   isSameGrant,
@@ -201,6 +202,7 @@ async function removeEmptyCircle(
   if (removed) await store.transaction(`waybi/circlePlaces/${cid}`, () => null);
   if (removed) await store.write(`waybi/circlePhotos/${cid}`, null);
   if (removed) await store.write(`waybi/circlePicture/${cid}`, null);
+  if (removed) await store.write(`waybi/circleViews/${cid}`, null);
   if (removed) await removeCircleInvites(store, cid);
 }
 
@@ -268,7 +270,8 @@ const quietLog: SharingLog = { warn: () => {} };
  * is left in. Each pass reads the person's circles once, works every pair's grant out in memory, writes only the
  * grants that changed, and reads again: when the result moved it runs another pass, and after `SETTLE_ROUNDS` it logs
  * and throws, leaving it to the next write to run again. Every pass works from what is stored, so a rerun is
- * safe. `joined` (the record is new) also checks the caps. Returns how many grants it wrote.
+ * safe. `joined` (the record is new) also checks the caps. What each of them may see of the others' choices follows,
+ * even when the grants didn't settle (circleViews.ts). Returns how many grants it wrote.
  */
 export async function syncMember(
   store: SharingStore,
@@ -330,13 +333,18 @@ export async function syncMember(
     }
     return settle(next, round + 1, total);
   };
-  return settle(await readView(store, cid, uid), 1, 0);
+  try {
+    return await settle(await readView(store, cid, uid), 1, 0);
+  } finally {
+    await syncCircleViews(store, cid, uid);
+  }
 }
 
 /**
  * After `owner` blocks or unblocks `viewer`: puts right the one grant a block changes, what `owner` shows `viewer`.
- * What `viewer` shows `owner` is left as it is, so nothing on their side moves (blocks.ts). Reads again after writing,
- * as `syncMember` does. Returns how many times it wrote.
+ * What `viewer` shows `owner` is left as it is, so nothing on their side moves (blocks.ts). Then what `viewer` may see
+ * of `owner`'s choices, in each circle they share. Reads again after writing, as `syncMember` does. Returns how many
+ * grants it wrote.
  */
 export async function syncBlock(
   store: SharingStore,
@@ -380,7 +388,20 @@ export async function syncBlock(
     }
     return settle(round + 1, total);
   };
-  return settle(1, 0);
+  try {
+    return await settle(1, 0);
+  } finally {
+    const [mine, theirs] = await Promise.all(
+      [owner, viewer].map(async (uid) =>
+        keysOf(await store.read(`waybi/userCircles/${uid}`)),
+      ),
+    );
+    await Promise.all(
+      mine
+        .filter((cid) => theirs.includes(cid))
+        .map((cid) => syncCircleViews(store, cid, owner)),
+    );
+  }
 }
 
 const untilOf = (value: unknown) => {

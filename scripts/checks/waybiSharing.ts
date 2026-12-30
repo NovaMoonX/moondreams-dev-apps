@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 
 import {
+  mendCircleViews,
+  shownTo,
+} from '../../functions/src/apps/waybi/circleViews.ts';
+import {
   bestCircleGrant,
   isSameGrant,
   readAccessGrant,
@@ -576,10 +580,13 @@ await check(
     );
     assert.equal(await syncMember(db.store, 'c1', 'a'), 10);
     const circleReads = db.reads.filter((p) => p.startsWith('waybi/circles/'));
-    // Two passes (the work and the check), each reading c1 whole and c2's list once.
+    // Two passes (the work and the check), each reading c1 whole and c2's list once; then what each may see of the
+    // others' choices in c1, which reads its list twice the same way.
     assert.deepEqual(circleReads.sort(), [
       'waybi/circles/c1',
       'waybi/circles/c1',
+      'waybi/circles/c1/members',
+      'waybi/circles/c1/members',
       'waybi/circles/c2/members',
       'waybi/circles/c2/members',
     ]);
@@ -805,5 +812,117 @@ await check(
     assert.equal(db.get('waybi/access/o/v'), null);
   },
 );
+
+// What each person may see of the others' choices (circleViews.ts).
+
+const chosen = (level: string, more: object = {}) => ({ joinedAt: 1, level, name: 'Nia', ...more });
+const inC1 = (members: Record<string, unknown>) =>
+  memoryStore(seed({ c1: members as Record<string, MemberRecord> }));
+
+await check('A block shows the same as Hidden in every field, whatever the person chose', () => {
+  const hidden = shownTo(chosen('nothing'), false);
+  assert.deepEqual(hidden, { joinedAt: 1, name: 'Nia', level: 'nothing' });
+  const extras = { breakUntil: 9, goLive: { until: 9, startedAt: 1, note: 'On my way' } };
+  for (const level of ['stream', 'live', 'places', 'nothing'])
+    for (const more of [{}, extras])
+      assert.deepEqual(shownTo(chosen(level, more), true), hidden);
+  // Hidden with a break or a Go Live left on the record says nothing of either.
+  assert.deepEqual(shownTo(chosen('nothing', extras), false), hidden);
+  assert.deepEqual(shownTo(chosen('live', extras), false), {
+    joinedAt: 1,
+    name: 'Nia',
+    level: 'live',
+    breakUntil: 9,
+    goLive: { until: 9, note: 'On my way' },
+  });
+  assert.equal(shownTo({ level: 'live' }, false), null);
+});
+
+await check('Everyone in a circle gets their own list, and a change reaches each of them', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('places'), w: chosen('nothing') });
+  for (const uid of ['o', 'v', 'w']) await syncMember(db.store, 'c1', uid);
+  assert.deepEqual(db.get('waybi/circleViews/c1/v'), {
+    v: { joinedAt: 1 },
+    o: { joinedAt: 1, name: 'Nia', level: 'live' },
+    w: { joinedAt: 1, name: 'Nia', level: 'nothing' },
+  });
+  db.set('waybi/circles/c1/members/o', chosen('nothing'));
+  await syncMember(db.store, 'c1', 'o');
+  for (const viewer of ['v', 'w'])
+    assert.deepEqual(db.get(`waybi/circleViews/c1/${viewer}/o`), { joinedAt: 1, name: 'Nia', level: 'nothing' });
+});
+
+await check('Blocking someone turns their list to Hidden and nobody else\'s; unblocking brings it back', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('live'), w: chosen('live') });
+  for (const uid of ['o', 'v', 'w']) await syncMember(db.store, 'c1', uid);
+  const before = structuredClone(db.get('waybi/circleViews/c1')) as Record<string, unknown>;
+  db.set('waybi/blocks/o/v', { at: 1 });
+  await syncBlock(db.store, 'o', 'v');
+  assert.deepEqual(db.get('waybi/circleViews/c1/v/o'), { joinedAt: 1, name: 'Nia', level: 'nothing' });
+  assert.deepEqual(db.get('waybi/circleViews/c1/o'), before.o);
+  assert.deepEqual(db.get('waybi/circleViews/c1/w'), before.w);
+  db.set('waybi/blocks/o/v', null);
+  await syncBlock(db.store, 'o', 'v');
+  assert.deepEqual(db.get('waybi/circleViews/c1'), before);
+});
+
+await check('Nothing is written to a blocked person\'s list when the one who blocked them changes a choice', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('live') });
+  db.set('waybi/blocks/o/v', { at: 1 });
+  await syncMember(db.store, 'c1', 'o');
+  for (const next of [chosen('stream'), chosen('nothing'), chosen('live', { breakUntil: 9 })]) {
+    db.set('waybi/circles/c1/members/o', next);
+    db.writes.length = 0;
+    await syncMember(db.store, 'c1', 'o');
+    assert.deepEqual(db.writes.filter((path) => path.startsWith('waybi/circleViews/')), []);
+  }
+});
+
+await check('Leaving takes the person\'s list and their entry in everyone else\'s; the last one out takes all', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('live') });
+  await syncMember(db.store, 'c1', 'o');
+  db.set('waybi/circles/c1/members/v', null);
+  await syncMember(db.store, 'c1', 'v');
+  assert.deepEqual(db.get('waybi/circleViews/c1'), { o: { o: { joinedAt: 1 } } });
+  db.set('waybi/circles/c1/members/o', null);
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/circleViews'), null);
+});
+
+await check('A block made while the lists are written still wins', async () => {
+  const state = { done: false };
+  const db: ReturnType<typeof memoryStore> = memoryStore(
+    seed({ c1: { o: member('live'), v: member('live') } }),
+    (path) => {
+      if (path !== 'waybi/circleViews/c1/v/o' || state.done) return;
+      state.done = true;
+      db.set('waybi/blocks/o/v', { at: 1 });
+    },
+  );
+  await syncMember(db.store, 'c1', 'o');
+  assert.equal(db.get('waybi/circleViews/c1/v/o/level'), 'nothing');
+});
+
+await check('The daily mend writes the lists of circles that have none, blocks included, and then finds nothing to do', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('live') });
+  db.set('waybi/blocks/o/v', { at: 1 });
+  assert.deepEqual(await mendCircleViews(db.store), { circles: 1, written: 4, failed: 0 });
+  assert.equal(db.get('waybi/circleViews/c1/v/o/level'), 'nothing');
+  assert.equal(db.get('waybi/circleViews/c1/o/v/level'), 'live');
+  assert.deepEqual(await mendCircleViews(db.store), { circles: 1, written: 0, failed: 0 });
+});
+
+await check('The daily mend deletes the list of someone who left, and the lists of a circle that is gone', async () => {
+  const db = inC1({ o: chosen('live'), v: chosen('live') });
+  await mendCircleViews(db.store);
+  // A run that failed left these behind: v has gone from the circle, and c9 is no longer there.
+  db.set('waybi/circles/c1/members/v', null);
+  db.set('waybi/circleViews/c9/x', { x: { joinedAt: 1 }, y: { joinedAt: 1, name: 'Kai', level: 'live' } });
+  assert.equal((await mendCircleViews(db.store)).failed, 0);
+  assert.deepEqual(Object.keys(db.get('waybi/circleViews/c1') as object), ['o']);
+  assert.deepEqual(Object.keys(db.get('waybi/circleViews/c1/o') as object), ['o']);
+  assert.ok(!db.get('waybi/circleViews/c9/x'));
+  assert.equal((await mendCircleViews(db.store)).written, 0);
+});
 
 console.log(`waybi sharing checks passed (${passed})`);

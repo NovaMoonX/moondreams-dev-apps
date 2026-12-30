@@ -23,6 +23,7 @@ import {
   toldAbout,
 } from '../src/circles/knownCircles.ts';
 import { memberShows } from '../src/data/breakTimes.ts';
+import { watchCircleAs } from '../src/data/circleView.ts';
 import { isRefusal } from '../src/data/patientWatch.ts';
 import { detailLine } from '../src/person/personLine.ts';
 
@@ -44,7 +45,74 @@ const line = (m) =>
     words,
   );
 
+/** The database as `watchCircleAs` listens to it: `say` sends a value, `refuse` ends that read with an error. */
+const circleReads = () => {
+  const open = new Map();
+  const listen = (path, onValue, onError) => {
+    open.set(path, { onValue, onError });
+    return () => open.delete(path);
+  };
+  const at = (path) => open.get(`waybi/${path}`);
+  const told = [];
+  const errors = [];
+  const stop = watchCircleAs(
+    listen,
+    { cid: 'fam', uid: 'me', readMember: (uid, value) => (value?.level ? { uid, level: value.level } : null) },
+    (members) => told.push(members.map(({ uid, level }) => `${uid} ${level}`).join(', ')),
+    (error) => errors.push(error.message),
+  );
+  return {
+    say: (path, value) => at(path).onValue(value),
+    refuse: (path) => at(path).onError(new Error('permission denied')),
+    paths: () => [...open.keys()].map((path) => path.replace('waybi/', '')).sort(),
+    told,
+    errors,
+    stop,
+  };
+};
+const [MINE, LIST, RECORDS] = ['circles/fam/members/me', 'circleViews/fam/me', 'circles/fam/members'];
+
 const cases = [
+  ["a circle's list comes from what the server says each person shows me, with my own choice straight from my record", () => {
+    const db = circleReads();
+    db.say(LIST, { me: { joinedAt: 1 }, kai: { level: 'nothing' }, mom: { level: 'live' } });
+    assert.deepEqual(db.told, []);
+    db.say(MINE, { level: 'live' });
+    db.say(MINE, { level: 'nothing' });
+    assert.deepEqual(db.told, ['kai nothing, me live, mom live', 'kai nothing, me nothing, mom live']);
+    assert.deepEqual(db.paths(), [LIST, MINE]);
+  }],
+  ["before the server has written my list, the circle's records stand in, and stop once it's there", () => {
+    const db = circleReads();
+    db.say(MINE, { level: 'live' });
+    db.say(LIST, null);
+    db.say(RECORDS, { me: { level: 'live' }, mom: { level: 'places' } });
+    db.say(LIST, { me: { joinedAt: 1 }, mom: { level: 'places' }, kai: { level: 'nothing' } });
+    assert.deepEqual(db.told, ['me live, mom places', 'kai nothing, me live, mom places']);
+    assert.deepEqual(db.paths(), [LIST, MINE]);
+  }],
+  ["once those records are closed to everyone else, only I show until my list is there, with no error", () => {
+    const db = circleReads();
+    db.say(MINE, { level: 'live' });
+    db.say(LIST, null);
+    db.refuse(RECORDS);
+    assert.deepEqual([db.told, db.errors], [['me live'], []]);
+  }],
+  ['taken out of a circle: never a list without me, one error, and nothing left reading', () => {
+    const db = circleReads();
+    db.say(MINE, { level: 'live' });
+    db.say(LIST, { me: { joinedAt: 1 }, mom: { level: 'live' } });
+    db.say(MINE, null);
+    db.refuse(LIST);
+    assert.deepEqual([db.told, db.errors, db.paths()], [['me live, mom live'], ['permission denied'], []]);
+  }],
+  ["nothing in the app reads a whole circle's records but that stand-in", () => {
+    const files = (dir) =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${dir}/${f.name}`) : [`${dir}/${f.name}`]));
+    const src = new URL('../src', import.meta.url).pathname;
+    const reads = files(src).filter((f) => /\.tsx?$/.test(f) && /circles\/\$\{[^}]+\}\/members[`'"]/.test(readFileSync(f, 'utf8')));
+    assert.deepEqual(reads.map((f) => f.slice(src.length + 1)), ['data/circleView.ts']);
+  }],
   ['someone who blocked you looks exactly like someone Hidden, whatever their record says', () => {
     const hidden = asSeen(member({ level: 'nothing' }), false);
     assert.equal(line(hidden), "You don't see where they are");

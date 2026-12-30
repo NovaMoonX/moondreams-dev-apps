@@ -276,6 +276,15 @@
           }
         }
       },
+      "circleViews": {
+        ".read": false,
+        "$cid": {
+          "$viewer": {
+            ".read": "auth != null && auth.uid === $viewer && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+            ".write": false
+          }
+        }
+      },
       "circleTombstones": {
         ".read": false,
         ".write": false
