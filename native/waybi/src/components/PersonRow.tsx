@@ -143,6 +143,10 @@ function spokenDetail(status: Status, detail: string) {
 export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
   const detail = personLine(status, status.nowMs);
   const { fontScale } = useWindowDimensions();
+  // At larger text the freshness ("Just now") goes under the lines, not beside them: beside them, with the Live slowed
+  // info and the maps buttons, it left "Live slowed: their battery is low" a word a line (#2022's run, OnePlus 12).
+  const stacked = fontScale > 1.15;
+  const badge = <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />;
   const shownName = name ?? UNNAMED;
   const iconColor = String(useCSSVariable('--color-muted-foreground') ?? '');
   // Open in maps sits beside the row's own press, not inside it, so a screen reader reaches it as its own button. It is
@@ -174,8 +178,9 @@ export function PersonRow({ uid, name, photo = null, onPress, onOpenInMaps, onEx
               {line}
             </Text>
           ))}
+          {stacked ? <View className='mt-0.5 flex-row'>{badge}</View> : null}
         </View>
-        <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />
+        {stacked ? null : badge}
       </Pressable>
       {onExplainLive ? (
         <Pressable
