@@ -9,6 +9,11 @@ import { Drawer as LibraryDrawer } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { useDrawnBeforePaint } from '@/hooks/useDrawnBeforePaint';
 import { useIsViewShown } from '@/hooks/useIsViewShown';
+import {
+  clearSheetSwap,
+  markSheetSwappedIn,
+  noteSheetTaken,
+} from '@/utils/sheetSwapUtils';
 
 type DrawerProps = Omit<
   ComponentProps<typeof LibraryDrawer>,
@@ -21,33 +26,12 @@ const FLICK_PX_PER_MS = 0.5;
 const FLICK_MIN_PX = 48;
 const SETTLE_MS = 220;
 const STILL_OPEN_CHECKS_MS = [100, 320];
-const SWAP_MS = 250;
-
-const lastTaken: { surface: HTMLElement | null; at: number } = {
-  surface: null,
-  at: 0,
-};
-
-const getDialog = (surface: HTMLElement) =>
-  surface.closest<HTMLElement>('[role="dialog"]');
 
 const noteTaken = (surface: HTMLElement) => {
+  const dialog = surface.closest<HTMLElement>('[role="dialog"]');
   const isUp =
-    getDialog(surface)?.dataset.drawerOpen === 'true' &&
-    !surface.style.transform;
-  if (!isUp) return;
-  lastTaken.surface = surface;
-  lastTaken.at = performance.now();
-};
-
-// A drawer that replaces one still up (a form opened from a sheet, and the way back) is already up, so nothing slides or flashes.
-const markSwappedIn = (surface: HTMLElement) => {
-  const isSwap =
-    lastTaken.surface !== null &&
-    !lastTaken.surface.isConnected &&
-    performance.now() - lastTaken.at < SWAP_MS;
-  lastTaken.surface = null;
-  if (isSwap) getDialog(surface)?.setAttribute('data-swapped-in', 'true');
+    dialog?.dataset.drawerOpen === 'true' && !surface.style.transform;
+  if (isUp) noteSheetTaken(surface);
 };
 
 const HANDLE =
@@ -215,8 +199,7 @@ function Drawer({
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   // Closed and opened again before the library takes it down, it slides like any other.
   useLayoutEffect(() => {
-    if (!props.isOpen && surfaceRef.current)
-      getDialog(surfaceRef.current)?.removeAttribute('data-swapped-in');
+    if (!props.isOpen && surfaceRef.current) clearSheetSwap(surfaceRef.current);
   }, [props.isOpen]);
 
   useDrawnBeforePaint(isViewShown);
@@ -224,7 +207,7 @@ function Drawer({
   const attach = useCallback((surface: HTMLDivElement | null) => {
     surfaceRef.current = surface;
     if (!surface) return;
-    markSwappedIn(surface);
+    markSheetSwappedIn(surface);
     const detachSwipe = attachSwipe(surface, () => closeRef.current());
     return () => {
       noteTaken(surface);

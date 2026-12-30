@@ -11,6 +11,11 @@ import { useIsShortScreen } from '@/hooks/useIsShortScreen';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useDrawnBeforePaint } from '@/hooks/useDrawnBeforePaint';
 import { useIsViewShown } from '@/hooks/useIsViewShown';
+import {
+  clearSheetSwap,
+  markSheetSwappedIn,
+  noteSheetTaken,
+} from '@/utils/sheetSwapUtils';
 
 const SHORT_SCREEN_MAX_HEIGHT = 599;
 
@@ -94,6 +99,25 @@ function FormSheet({
     },
     [hasViews],
   );
+
+  const attachModalBody = useCallback(
+    (node: HTMLDivElement | null) => {
+      const detach = attachBody(node);
+      if (!node) return;
+      markSheetSwappedIn(node);
+      return () => {
+        // The library's own class for a card that is up, dropped once it starts closing.
+        if (node.parentElement?.classList.contains('scale-100'))
+          noteSheetTaken(node);
+        detach?.();
+      };
+    },
+    [attachBody],
+  );
+
+  useLayoutEffect(() => {
+    if (!isOpen && bodyNode.current) clearSheetSwap(bodyNode.current);
+  }, [isOpen]);
 
   useLayoutEffect(() => {
     if (viewKey === undefined || shownKey.current === viewKey) return;
@@ -217,7 +241,7 @@ function FormSheet({
       hideCloseButton={actions !== undefined}
     >
       <div
-        ref={attachBody}
+        ref={attachModalBody}
         className={join(
           STICKY_FOOTER,
           '[&_.form-footer]:bottom-0 [&_.form-footer]:pb-3',
