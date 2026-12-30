@@ -1,0 +1,22 @@
+# One round of send-probe.yaml: no signal, PICK, the line shows, the signal back, the line goes (3 minutes at most).
+appId: dev.moondreams.waybi
+---
+- runFlow: ../../net/cut.yaml
+- runFlow:
+    when:
+      notVisible: ${PICK}
+    commands:
+      - tapOn:
+          id: level-summary
+- scrollUntilVisible:
+    element: ${PICK}
+    direction: DOWN
+    centerElement: true
+- tapOn: ${PICK}
+- extendedWaitUntil:
+    visible: "Not sent yet. .*"
+    timeout: 10000
+- runFlow: ../../net/restore.yaml
+- extendedWaitUntil:
+    notVisible: "Not sent yet. .*"
+    timeout: 180000

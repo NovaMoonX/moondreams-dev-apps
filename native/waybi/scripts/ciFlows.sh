@@ -114,6 +114,24 @@ crash_log() {
   adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|Killing [0-9]+:dev.moondreams|dev.moondreams.waybi.* (has died|exited)|Force finishing activity" | tail -n 30 || true
   echo "::endgroup::"
 }
+# Throwaway probe (#2022, Dec 30): a pick made with no signal, then the signal back, 20 rounds, in the core part only.
+if [ -n "${PROBE_SEND:-}" ]; then
+  [ "$PART" = core ] || { echo "Probe: nothing runs in $PART."; exit 0; }
+  mkdir -p "$OUT/send-probe"
+  adb logcat -c < /dev/null 2>/dev/null || true
+  adb logcat -v time WaybiNet:I ReactNativeJS:I '*:S' > "$OUT/send-probe/log.txt" 2>/dev/null < /dev/null &
+  LOGCAT_PID=$!
+  (cd .maestro/screens && mtest "Send after signal probe" send-probe.yaml --test-output-dir "../../$OUT/send-probe" > "../../$OUT/send-probe/maestro.log" 2>&1)
+  rc=$?
+  sleep 2; kill "$LOGCAT_PID" 2>/dev/null || true
+  cat "$OUT/send-probe/maestro.log"
+  echo "::group::Send after signal probe: the times"
+  grep -E "WaybiNet|\[Pending\]|\[Probe\]|Waybi's database" "$OUT/send-probe/log.txt" | cut -c1-240
+  echo "::endgroup::"
+  bash scripts/ciSendProbeTimes.sh "$OUT/send-probe/log.txt" || true
+  [ "$rc" -eq 0 ] || { echo "::error::Send after signal probe: the flow failed (a line that never went, or a step)."; crash_log "Send after signal probe"; exit 1; }
+  exit 0
+fi
 if runs core; then
 mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
