@@ -52,7 +52,7 @@ object LiveUploader {
             TrackingController.counters.add("live.signedOut")
             return
         }
-        if (TrackingController.debuggable()) android.util.Log.i("WaybiTracking", "trace live send asked at=${point.atMs} moving=$moving inFlight=$inFlight held=${TrackingController.uploadsHeld()}")
+        if (TrackingController.debuggable()) android.util.Log.i("WaybiTracking", "trace live send asked at=${update.point.atMs} moving=${update.moving} inFlight=$inFlight held=${TrackingController.uploadsHeld()}")
         if (TrackingController.uploadsHeld()) {
             // A change that shows a circle less waits to reach the server first; the next point goes once it has.
             TrackingController.counters.add("live.held")
