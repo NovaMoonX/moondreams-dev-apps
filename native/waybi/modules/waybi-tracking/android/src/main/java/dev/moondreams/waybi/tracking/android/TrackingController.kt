@@ -216,7 +216,7 @@ internal object TrackingController {
             counters.add("spotFence.serviceAlready")
             return
         }
-        val started = startService(needBackground = true)
+        val started = startService(needBackground = true, fromFence = true)
         timeline(if (started) "service start asked from the spot fence" else "service start from the spot fence refused")
         counters.add(if (started) "spotFence.serviceStarted" else "spotFence.serviceRefused")
         restoreState()
@@ -625,7 +625,12 @@ internal object TrackingController {
     }
 
     /** Starts the foreground service if the permissions allow it. Never throws: a refusal is counted. */
-    private fun startService(needBackground: Boolean): Boolean {
+    private fun startService(needBackground: Boolean, fromFence: Boolean = false): Boolean {
+        // PROBE ONLY (#2051, never to merge): with debug.waybi.fenceonly set, only the spot fence may start the service.
+        if (!fromFence && probeFenceOnly()) {
+            counters.add("probe.startBlocked")
+            return false
+        }
         if (!hasLocationPermission(context, needBackground)) {
             counters.add("errors.permission")
             return false
@@ -653,4 +658,9 @@ internal object TrackingController {
     }
 
     fun now() = System.currentTimeMillis()
+
+    @SuppressLint("PrivateApi")
+    private fun probeFenceOnly(): Boolean = runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.waybi.fenceonly") == "1"
+    }.getOrDefault(false)
 }

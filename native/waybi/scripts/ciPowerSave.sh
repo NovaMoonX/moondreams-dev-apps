@@ -129,6 +129,7 @@ for _ in $(seq 1 12); do feed_for 10; [ "$(newest_key)" != 0 ] && break; done
 [ "$(newest_key)" != 0 ] || fail "no spot reached the database in 2 minutes with Waybi open and tracking on."
 note "Waybi open: spots arriving at A."
 
+if [ -z "${PROBE_MORNING:-}" ]; then  # the probe (#2051) runs only the morning case
 # 2. Closed, power saving on, held back, moved to B.
 adb shell input keyevent KEYCODE_HOME; sleep 2
 TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
@@ -239,6 +240,13 @@ force_stop_proof() {
   fi
 }
 
+else
+  # The probe: from A to B with Waybi open, so the morning case starts where it does in a full run.
+  PLACE=B
+  for _ in $(seq 1 30); do feed_for 10; at_b && break; done
+  at_b || fail "probe: no spot from B with Waybi open in 5 minutes."
+  note "Probe ($MORNING_CASE): only the morning case runs, and only the spot fence may start the service."
+fi  # PROBE_MORNING
 # 6. The server's silent push (#1856): Waybi closed and its process ended, power saving off, standing still at B (where
 # Waybi last was: A would read as a 22 km jump). The
 # push must wake Waybi and bring a fresh spot, as functions/src/apps/waybi/quietPhones.ts counts on. Then the two
@@ -309,7 +317,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # and puts the spot fence up (SpotFence), whose event may start the service. A new spot must then reach the server
   # within 20 minutes of the mode ending: up to 15 for the check, 5 for the event, a fix and the upload. MORNING_CASE
   # is still (the phone stays where its last spot was) or moved (it moved 300 m while the mode was on).
-  MORNING_CASE=${MORNING_CASE:-still}
+  MORNING_CASE=${MORNING_CASE:-${PROBE_MORNING:-still}}
   note "Silent push: the server's first push, sent while Waybi is held down by the mode (spent): $(push --es kind waybi-quiet-check)"
   sleep 10
   for _ in 1 2 3; do
@@ -333,6 +341,8 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
+  # The probe: only the spot fence may start the service from here on (TrackingController, debug.waybi.fenceonly).
+  [ -n "${PROBE_MORNING:-}" ] && timeout 10 adb shell setprop debug.waybi.fenceonly 1 < /dev/null
   note "Morning ($MORNING_CASE): the mode is off, the last spot $(( age_ms / 1000 )) s old, nothing more sent."
   SELF=""
   BEFORE=$(newest_key)
@@ -392,6 +402,7 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   fi
   echo "Tracking after power saving: the morning case ($MORNING_CASE), with the first push spent, brought a new spot ${TOOK} s after the mode ended." >> "$OUT/proved.txt"
 
+  if [ -z "${PROBE_MORNING:-}" ]; then
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
   adb shell cmd uimode night no < /dev/null > /dev/null 2>&1 || true
   shade() {
@@ -420,12 +431,14 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # Does Android take Waybi's notifications away when Waybi is force stopped? Samsung's Maximum power saving may do
   # that, and then the person would never see "Your location isn't updating" (Dec 29). Reported plainly, not failed.
   force_stop_proof "the server's quiet-phone notification"
+  fi  # PROBE_MORNING
   timeout 30 adb unroot < /dev/null > /dev/null 2>&1 || true; timeout 30 adb wait-for-device < /dev/null || true
   sleep 3; reverse || fail "couldn't put back the port forwards after adb unroot."
   restore_phone
 else
   note "Silent push: skipped, this emulator gives no root to hand Waybi a push."
 fi
+if [ -z "${PROBE_MORNING:-}" ]; then  # the probe (#2051) runs only the morning case
 # 7. The phone's own quiet notification when power saving pauses sharing (Dec 29, PowerSaveNotice.kt). Waybi opened
 # so it is tracking and has told the phone the test person shares (the seeded family circle), then closed from
 # recents with the service running. Power saving on must post it, on its own channel with no sound and no buzz; off
@@ -472,6 +485,7 @@ else
   # notifications back on a fresh install (counters above: powerSave.notified or powerSave.skipped.*).
   note "Power saving notice: not posted within 20 seconds of power saving turning on (see powerSave.* above)."
 fi
+fi  # PROBE_MORNING
 restore_phone
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 < /dev/null > /dev/null 2>&1
 for _ in $(seq 1 10); do sleep 2; in_foreground && break; done
