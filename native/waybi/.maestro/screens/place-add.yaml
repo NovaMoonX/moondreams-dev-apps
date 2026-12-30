@@ -107,11 +107,15 @@ appId: dev.moondreams.waybi
 - hideKeyboard
 - waitForAnimationToEnd:
     timeout: 2000
+- assertVisible:
+    id: place-name
+    text: School
 - tapOn:
     id: place-next
+# Next looks up the street at the pin first, which can take a few seconds on a slow test phone.
 - extendedWaitUntil:
     visible: Add School to your circles\?
-    timeout: 5000
+    timeout: 12000
 # The address the search found goes with the place, and the step says people will see it (owner, Dec 23).
 - assertVisible: .*see School and its address, Maple Avenue, Sample town, on their map.*
 - tapOn:
