@@ -621,6 +621,10 @@ if runs live && [ "${POWER_SAVE:-false}" = true ]; then
   # The probes (#2054, #2055) skip Maestro's setLocation, which leaves the fused provider stuck at its place (Dec 30),
   # and feed the phone themselves (PHONE_SET).
   if [ -n "${LOCATION_PROOF:-}" ]; then rc=0
+  elif [ -n "${LOCATION_STEPS:-}" ]; then
+    # The step proof (#2051, Dec 30) keeps the stuck runs' conditions: Maestro's setLocation, no GPS test provider.
+    (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)
+    rc=$?
   elif [ -n "${PROBE_MORNING:-}" ]; then
     bash scripts/ciLocationFollows.sh "before the flow" > /dev/null 2>&1 || true
     (cd .maestro/ci && mtest "Tracking after power saving" power-save.yaml -e PHONE_SET=yes --test-output-dir "../../$OUT/power-save" > "../../$OUT/power-save/maestro.log" 2>&1)

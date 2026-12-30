@@ -116,6 +116,35 @@ feed() {
 }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
+# The step proof (#2051, Dec 30, LOCATION_STEPS): after each step of the morning case, feed a place 1.1 km away or back
+# the way this script feeds (no GPS test provider), and read the fused provider's last fix, with battery saver's
+# location setting, the screen, and who is asking for locations. Prints the first step after which it stops following.
+STEP_N=0; FIRST_STUCK=""
+step_check() {
+  [ -n "${LOCATION_STEPS:-}" ] || return 0
+  STEP_N=$(( STEP_N + 1 ))
+  local want got end i
+  want=40.680000; [ $(( STEP_N % 2 )) = 1 ] && want=40.690000
+  end=$(( $(date +%s) + 30 )); got=""
+  while [ "$(date +%s)" -lt "$end" ]; do
+    for i in 1; do
+      if [ "$feed_mode" = console ]; then adb emu geo fix -73.950000 "$want" > /dev/null 2>&1 || true
+      else timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$want,-73.950000" --accuracy 5 < /dev/null > /dev/null 2>&1 || true; fi
+      timeout 15 adb shell cmd location providers set-test-provider-location network --location "$want,-73.950000" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
+    done
+    sleep 5
+    got=$(timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | sed -n '/fused provider:/,/provider:/p' | grep -m1 -oE 'last location=Location\[[a-z]+ [0-9.-]+' | grep -oE '[0-9.-]+$')
+    [ -n "$got" ] && awk -v g="$got" -v w="$want" 'BEGIN { d = g - w; exit !(d < 0.001 && d > -0.001) }' && break
+  done
+  local follows=no
+  [ -n "$got" ] && awk -v g="$got" -v w="$want" 'BEGIN { d = g - w; exit !(d < 0.001 && d > -0.001) }' && follows=yes
+  note "Step $STEP_N ($1): fed $want, fused says ${got:-nothing}: $([ $follows = yes ] && echo follows || echo "doesn't follow")."
+  note "  battery saver: low_power=$(timeout 10 adb shell settings get global low_power < /dev/null | tr -d '\r'); constants: $(timeout 10 adb shell settings get global battery_saver_constants < /dev/null | tr -d '\r')"
+  note "  $(timeout 15 adb shell dumpsys power < /dev/null 2>/dev/null | grep -oE 'mWakefulness=[A-Za-z]+|mIsPowered=[a-z]+|mLowPowerModeEnabled=[a-z]+|[Ll]ocation[Mm]ode=[0-9a-z_]+' | sort -u | tr '\n' ' ')"
+  note "  asking for locations: $(timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep -E 'Request\[' | grep -v PASSIVE | sed -E 's/^ +//' | cut -c1-120 | sort -u | head -n 6 | tr '\n' ';')"
+  [ $follows = no ] && [ -z "$FIRST_STUCK" ] && FIRST_STUCK="$1"
+  return 0
+}
 # The probe (#2051) runs at A only, so its B is A: no 22 km jump with Waybi open.
 B_LAT=40.880000; [ -n "${PROBE_MORNING:-}" ] && B_LAT=40.680000
 at_b() { awk -v l="$(newest_lat)" -v b="$B_LAT" 'BEGIN { exit !(l > b - 0.03) }'; }
@@ -130,7 +159,7 @@ timeout 15 adb shell cmd location providers set-test-provider-enabled network tr
 feed_for 30
 # Stop within a minute when the phone's location doesn't follow the feed, rather than blame Waybi 30 minutes later
 # (#2051, Dec 30: Maestro's setLocation left the fused provider at its own place).
-if [ -n "${PROBE_MORNING:-}" ]; then
+if [ -n "${PROBE_MORNING:-}" ] && [ -z "${LOCATION_STEPS:-}" ]; then
   bash scripts/ciLocationFollows.sh "power saving check's start" | tee -a "$LOG" \
     || fail "the phone's location isn't following what the test feeds it (fused provider), so this run can't judge Waybi."
 fi
@@ -289,7 +318,9 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
       --es from ci --es google.delivered_priority high --es google.original_priority high \
       --es google.message_id "ci-$(date +%s%N)" $(printf '%q ' "$@") < /dev/null 2>&1 | tail -n 1
   }
+  step_check "Waybi open, before the morning case"
   adb shell input keyevent KEYCODE_HOME; sleep 2
+  step_check "Waybi in the background (Home pressed)"
   TASK=$(adb shell dumpsys activity recents < /dev/null | grep -E "Recent #[0-9]+: Task\{[^}]* A=[0-9]*:$PKG" | head -n 1 | grep -oE 'Task\{[0-9a-f]+ #[0-9]+' | grep -oE '[0-9]+$')
   [ -n "$TASK" ] && adb shell am stack remove "$TASK" < /dev/null
   sleep 2
@@ -297,10 +328,13 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   # tracking service would start it again at once (Dec 25 and 27: the process was back before the push), so Android's
   # background limit holds it down while it is ended and the spots are fed, then is lifted just before the push, as when power saving turns off.
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND ignore < /dev/null > /dev/null 2>&1 || true
+  step_check "Waybi held in the background (RUN_ANY_IN_BACKGROUND ignore)"
   # Power saving on while Waybi is held down, and off again before the push: the order the server's retries count on
   # (one push lands after the mode ends).
   adb shell dumpsys battery unplug < /dev/null
+  step_check "battery unplugged"
   adb shell settings put global low_power 1 < /dev/null
+  step_check "power saving on"
   for _ in 1 2 3 4 5; do
     PID=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
     [ -z "$PID" ] && break
@@ -367,9 +401,15 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   done
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
   [ -z "$ALIVE" ] || { timeout 15 adb shell "kill -9 $ALIVE" < /dev/null > /dev/null 2>&1 || true; sleep 2; }
+  step_check "Waybi ended"
   adb shell settings put global low_power 0 < /dev/null
   adb shell dumpsys battery reset < /dev/null
   timeout 15 adb shell cmd appops set $PKG RUN_ANY_IN_BACKGROUND allow < /dev/null > /dev/null 2>&1 || true
+  step_check "power saving off, battery reset, Waybi allowed in the background"
+  if [ -n "${LOCATION_STEPS:-}" ]; then
+    if [ -z "$FIRST_STUCK" ]; then note "Step proof: the fused fix followed after every step."; exit 0; fi
+    note "Step proof: the fused fix first stopped following after: $FIRST_STUCK."; exit 1
+  fi
   # The probe: only the spot fence may start the service from here on (TrackingController, debug.waybi.fenceonly).
   [ -n "${PROBE_MORNING:-}" ] && timeout 10 adb shell setprop debug.waybi.fenceonly 1 < /dev/null
   note "Morning ($MORNING_CASE): the mode is off, the last spot $(( age_ms / 1000 )) s old, nothing more sent."
