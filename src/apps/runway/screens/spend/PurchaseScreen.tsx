@@ -37,6 +37,8 @@ import { formatCents } from '@/utils/moneyUtils';
 import { getWebLinkHost } from '@/utils/urlUtils';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import {
+  canTakeBill,
+  isBillCharge,
   useBillChoices,
   useUnmatchCharge,
 } from '@apps/runway/hooks/useAutoPay';
@@ -73,6 +75,9 @@ import ReceiptFileInput, {
 } from '@apps/runway/components/ReceiptFileInput';
 import LeaveOutRow from '@apps/runway/components/LeaveOutRow';
 import BillPickView from '@apps/runway/components/BillPickView';
+import ConvertLockRow from '@apps/runway/components/ConvertLockRow';
+import BillForm from '@apps/runway/forms/BillForm';
+import { toChargePreset } from '@apps/runway/utils/billPreset';
 import ItemMark from '@apps/runway/components/ItemMark';
 import NeedsHomeAssign from '@apps/runway/components/NeedsHomeAssign';
 import PairOffer from '@apps/runway/components/PairOffer';
@@ -227,6 +232,8 @@ function PurchaseScreen({
   const [openedFromGroup, setOpenedFromGroup] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isPickingBill, setIsPickingBill] = useState(false);
+  // Held apart from the live record, which stops being offered the moment the save lands.
+  const [billCharge, setBillCharge] = useState<OpenPurchase | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [justPlaced, setJustPlaced] = useState<OpenPurchase | null>(null);
   const keepOpenToSuggest = onSuggestRule ?? setJustPlaced;
@@ -310,6 +317,18 @@ function PurchaseScreen({
       ? EMAIL_WORDS.fromEmail
       : NEEDS_HOME_WORDS.fromBank);
 
+  if (billCharge !== null) {
+    return (
+      <BillForm
+        isOpen
+        title={AUTO_PAY_WORDS.newBillTitle}
+        preset={toChargePreset(billCharge)}
+        onClose={onClose}
+        onCancel={() => setBillCharge(null)}
+      />
+    );
+  }
+
   if (purchase === null) {
     return (
       <FormSheet isOpen onClose={onClose} title={SPEND_WORDS.detailTitle}>
@@ -347,6 +366,7 @@ function PurchaseScreen({
     isOpenToPlace(purchase) &&
     !twinHeldIds.has(purchase.id);
   const isPlaceable = isWaiting || isOpen;
+  const isBillOffered = isPlaceable && isBillCharge(purchase, level);
   const chosenEnvelopeId =
     purchase.lines.find(
       (line) => line.via === 'chosen' && line.envelopeId !== null,
@@ -748,6 +768,7 @@ function PurchaseScreen({
             purchase={purchase}
             onBack={() => setIsPickingBill(false)}
             onDone={onClose}
+            onMakeNew={() => setBillCharge(purchase)}
           />
         </div>
       </FormSheet>
@@ -984,22 +1005,35 @@ function PurchaseScreen({
               onSuggestRule={keepOpenToSuggest}
             />
           )}
-          {isPlaceable && billChoices.length > 0 && (
+          {isBillOffered && (
             <div className='space-y-2'>
               <p className='text-sm font-medium'>
                 {AUTO_PAY_WORDS.itsABillCaption}
               </p>
               <ActionGroup isRoomy>
-                <ActionRow
-                  isGrouped
-                  isRoomy
-                  hasChevron
-                  icon={<ReceiptText />}
-                  label={AUTO_PAY_WORDS.itsABill}
-                  subtitle={AUTO_PAY_WORDS.itsABillSub}
-                  isDisabled={isBusy}
-                  onClick={() => setIsPickingBill(true)}
-                />
+                {canTakeBill(purchase, level) ? (
+                  <ActionRow
+                    isGrouped
+                    isRoomy
+                    hasChevron
+                    icon={<ReceiptText />}
+                    label={AUTO_PAY_WORDS.itsABill}
+                    subtitle={AUTO_PAY_WORDS.itsABillSub}
+                    isDisabled={isBusy}
+                    onClick={() =>
+                      billChoices.length > 0
+                        ? setIsPickingBill(true)
+                        : setBillCharge(purchase)
+                    }
+                  />
+                ) : (
+                  <ConvertLockRow
+                    isRoomy
+                    label={AUTO_PAY_WORDS.itsABill}
+                    title={AUTO_PAY_WORDS.billWaitsTitle}
+                    reason={AUTO_PAY_WORDS.billWaitsSub}
+                  />
+                )}
               </ActionGroup>
             </div>
           )}

@@ -45,7 +45,7 @@ Then the payment is marked paid at the charge's amount, on the due day. The char
 
 ## Telling Runway which bill a charge paid
 
-Any charge that hasn't gone anywhere yet offers "It's a bill" on its sheet (at Track and Link). Pick the bill: its payment closest to the charge's day (5 days before to 10 after) is marked paid with the charge, with an Undo. That pick teaches the bill the store's name and the card or account the charge was on, so at Link its next charges match on their own, as above. The purchase then says which bill it paid and opens it; the bill's History shows each payment with its charge, and a paid payment with no charge offers "Which charge was this?". The bill's More lists what it remembers, with Forget.
+Any charge that hasn't gone anywhere yet offers "It's a bill" on its sheet (at Track and Link). Pick the bill: its payment closest to the charge's day (5 days after it back to 10 before) is marked paid with the charge, with an Undo. No bill for it yet? Make a new bill from the charge: its name, amount, day and card or account are filled in, you say how often it repeats, and the charge is its first payment. One Undo takes both back. A pending charge can be said to be a bill once it posts. That pick teaches the bill the store's name and the card or account the charge was on, so at Link its next charges match on their own, as above. The purchase then says which bill it paid and opens it; the bill's History shows each payment with its charge, and a paid payment with no charge offers "Which charge was this?". The bill's More lists what it remembers, with Forget.
 
 ## "Which charge was this?"
 
