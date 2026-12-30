@@ -14,7 +14,7 @@ import {
   selectItemNames,
   selectListedDays,
 } from '@apps/runway/store/selectors/runwaySelectors';
-import { getOwnAccountMoves } from '@apps/runway/utils/cardMoveRecords';
+import { getOwnAccountMoves } from '@apps/runway/engine/ownAccountMoves';
 import {
   getCarriedMoves,
   getTickedNotes,
@@ -34,6 +34,13 @@ const selectIncomeOns = createSelector(
     ]),
   ],
 );
+
+const NONE_CARRIED: ReturnType<typeof getCarriedMoves> = {
+  carried: [],
+  cardCentsByMove: {},
+  tickedCardParts: [],
+  sentMoves: [],
+};
 
 /** Where the money ticked payday moves carried sits now, from the notes saved with the ticks: never from the live transfers, which are worked out from the account shares this feeds. */
 export const selectCarriedMoves = createSelector(
@@ -65,11 +72,13 @@ export const selectCarriedMoves = createSelector(
     bankBalances,
     today,
   ) => {
+    const notes = getTickedNotes(days, incomeOns);
+    if (notes.length === 0) return NONE_CARRIED;
     const liveIds = new Set(
       items.filter((item) => item.archivedAt === null).map((item) => item.id),
     );
     return getCarriedMoves({
-      notes: getTickedNotes(days, incomeOns),
+      notes,
       moves: getOwnAccountMoves(purchases).filter(
         (move) => !move.purchaseIds.some((id) => claimedIds.has(id)),
       ),

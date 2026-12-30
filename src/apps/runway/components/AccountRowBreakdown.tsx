@@ -99,6 +99,8 @@ const SumLine = ({ name, cents }: { name: string; cents: number }) => (
   </li>
 );
 
+const CARD_ITEM_PREFIX = 'card:';
+
 /** What one amount of an account is made of: a card's charges, the transfers that brought its money in or took it out and whatever no charge explains; the pending charges; the payments on their way; or the items a transfer not made yet is for. The lines add up to the figure. */
 function AccountRowBreakdown({
   row,
@@ -176,6 +178,7 @@ function AccountRowBreakdown({
   };
   const toMovedLine = (
     part: Extract<CardMoneyPart, { kind: 'moved' }>,
+    index: number,
   ): Line => {
     const { purchaseId } = part;
     const other = accountNameOf(part.otherAccountId);
@@ -188,7 +191,7 @@ function AccountRowBreakdown({
         ? ACCOUNT_WORDS.partMovedTo(other)
         : ACCOUNT_WORDS.partMovedFrom(other);
     return {
-      key: `${purchaseId ?? part.on}-${part.otherAccountId}-${part.cents < 0}`,
+      key: `${purchaseId ?? part.on}-${part.otherAccountId}-${index}`,
       searchText: `${name} ${day}`,
       node: (
         <ItemRow
@@ -215,6 +218,9 @@ function AccountRowBreakdown({
     cents: number;
   }): Line => {
     const name = nameOf(item.id) || item.name || ACCOUNT_WORDS.partNoEnvelope;
+    const cardId = item.id.startsWith(CARD_ITEM_PREFIX)
+      ? item.id.slice(CARD_ITEM_PREFIX.length)
+      : null;
     return {
       key: item.id,
       searchText: name,
@@ -225,7 +231,11 @@ function AccountRowBreakdown({
           emoji={looks.get(item.id)?.emoji ?? null}
           figure={formatSigned(item.cents)}
           hasChevronRoom
-          onOpen={getItemOpener(item.id) ?? undefined}
+          onOpen={
+            cardId === null
+              ? (getItemOpener(item.id) ?? undefined)
+              : () => onOpenCard(cardId, 'menu')
+          }
         />
       ),
     };
@@ -400,6 +410,9 @@ function AccountRowBreakdown({
         }
         isLabelDroppedWhenShort={headLabel === ACCOUNT_WORDS.inThisAccount}
       />
+      {row.isSent && row.why !== undefined && (
+        <p className='text-muted-foreground px-1 text-sm'>{row.why}</p>
+      )}
       {doors.length > 0 && (
         <ActionGroup>
           {doors.map(([key, door]) => (

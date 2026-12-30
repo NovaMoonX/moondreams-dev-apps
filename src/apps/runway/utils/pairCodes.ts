@@ -4,7 +4,7 @@ import { getHolderMoveCode, MATCH_DAYS } from '@apps/runway/engine/holderMoves';
 import { readTickRef } from '@apps/runway/engine/payTransfers';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import type { OpenAccount, OpenMove } from '@apps/runway/types';
-import type { NamedOwnAccountMove } from '@apps/runway/utils/cardMoveRecords';
+import type { NamedOwnAccountMove } from '@apps/runway/engine/ownAccountMoves';
 import type { TickedNote } from '@apps/runway/utils/carriedMoves';
 
 export interface PairCodesInput {
@@ -30,7 +30,10 @@ export const getPairCodes = (input: PairCodesInput): Record<string, string> => {
     })),
     ...input.moves.flatMap((move) => {
       const route = move.kind === 'transfer' ? move.payload.route : null;
-      return move.kind !== 'transfer' || route == null || reversed.has(move.id)
+      return move.kind !== 'transfer' ||
+        route == null ||
+        move.reversesMoveId !== null ||
+        reversed.has(move.id)
         ? []
         : [
             {
@@ -61,7 +64,9 @@ export const getPairCodes = (input: PairCodesInput): Record<string, string> => {
     return (
       input.notes.find(
         (entry) =>
-          entry.dayKey === tick?.dayKey && entry.lineId === tick.lineId,
+          entry.dayKey === tick?.dayKey &&
+          entry.lineId === tick.lineId &&
+          entry.note.cents === transfer.cents,
       )?.note.code ?? null
     );
   };

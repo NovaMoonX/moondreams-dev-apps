@@ -496,7 +496,7 @@ function AccountContentsView({
               </span>
             )}
             {row.detail && (
-              <span className='text-muted-foreground line-clamp-3 min-[360px]:line-clamp-2'>
+              <span className='text-muted-foreground line-clamp-2'>
                 {row.detail}
               </span>
             )}

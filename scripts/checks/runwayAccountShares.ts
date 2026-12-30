@@ -25,7 +25,7 @@ import {
   getCarriedMoves,
   getTickedNotes,
 } from '../../src/apps/runway/utils/carriedMoves.ts';
-import type { NamedOwnAccountMove } from '../../src/apps/runway/utils/cardMoveRecords.ts';
+import type { NamedOwnAccountMove } from '../../src/apps/runway/engine/ownAccountMoves.ts';
 import {
   getPairCodes,
   type PairCodesInput,
@@ -788,6 +788,22 @@ const hop = (
       ],
     ],
     'only the overlap passes; the rest still waits to move',
+  );
+  const sent = splitPassing(
+    [{ ...waiting('a', 80_000, 'RW-AB'), isSent: true }],
+    [waiting('w', 50_000, null)],
+    'b',
+  );
+  assert.deepEqual(
+    [
+      sent.passing.length,
+      sent.arriving.map((move) => [move.cents, move.code]),
+      sent.staying.map((move) => move.cents),
+      sent.leaving.map((move) => move.cents),
+      sent.throughCents,
+    ],
+    [0, [[80_000, 'RW-AB']], [30_000], [50_000], 50_000],
+    'a transfer already made is whole on both accounts, and what goes on still waits',
   );
   assert.equal(
     splitPassing([], [waiting('w', 10_000, null)], 'b').passing.length,
@@ -1781,6 +1797,20 @@ const sinceCharges = [
   assert.equal(reached.byId.b.freeCents, 90_000);
   assert.equal(reached.byId.c.freeCents, 200_000, 'until it reaches c');
 
+  const alreadyMoved = {
+    accounts: [
+      account('a', 400_000 - RENT - CAR),
+      account('b', 90_000 + RENT + CAR),
+      account('c', 200_000, { holds: ['goal'], institution: 'Other' }),
+    ],
+  };
+  const late = scene({ notes, readSince: [], setup: alreadyMoved });
+  assert.deepEqual(
+    [freeOf(late), late.byId.a.waitingOut],
+    [[240_000, 90_000, 150_000], []],
+    'a tick made after both balances show the transfer takes nothing again',
+  );
+
   const twoHops = {
     'move:b': noteOf([part('rent', RENT, 'c')]),
     'move:b>c': noteOf([part('rent', RENT, 'c')], 'b', 'c'),
@@ -1824,6 +1854,182 @@ const sinceCharges = [
     legacyCard.byId.b.cardMoney.reduce((sum, entry) => sum + entry.cents, 0),
     30_000,
     'a card since renamed still gets its money, and only that much',
+  );
+}
+
+// A ticked transfer the balances or the bank already show in another shape: the same money never counts twice.
+{
+  const HOPS = ['a', 'b', 'c'] as const;
+  type Sent = { from: string; to: string; cents: number; final: string };
+  const noteOf = ({ from, to, cents, final }: Sent): MoveNote => ({
+    code: null,
+    fromAccountId: from,
+    toAccountId: to,
+    fromName: from,
+    toName: to,
+    cents,
+    parts: [{ itemId: 'card', name: 'Card', cents, finalName: final }],
+    tickedAt: day(2),
+  });
+  // The card owes 500 on food kept in a; it is paid from the last hop's account.
+  const cardScene = (input: {
+    hops: Sent[];
+    ticked?: number;
+    landed?: {
+      from: string;
+      to: string;
+      cents: number;
+      on?: number;
+      text?: string;
+    }[];
+    payFrom: string;
+    isRead?: boolean;
+  }) => {
+    const landed = (input.landed ?? []).map((entry, index) => ({
+      ...entry,
+      id: `l${index}`,
+      on: entry.on ?? 3,
+    }));
+    const moves = landed.map((entry) => ({
+      id: `${entry.id}-out`,
+      fromAccountId: entry.from,
+      toAccountId: entry.to,
+      cents: entry.cents,
+      on: day(entry.on),
+      purchaseIds: [`${entry.id}-out`, `${entry.id}-in`],
+      text: entry.text ?? 'Online transfer',
+    }));
+    const lineIds = input.hops.map((_, index) => `h${index}`);
+    const { carried, cardCentsByMove, tickedCardParts, sentMoves } =
+      getCarriedMoves({
+        notes: getTickedNotes(
+          [
+            {
+              id: 'd1',
+              status: 'confirmed',
+              expectedOn: day(2),
+              arrivedOn: null,
+              doneLineIds: lineIds.slice(0, input.ticked ?? lineIds.length),
+              moveNotes: Object.fromEntries(
+                input.hops.map((entry, index) => [`h${index}`, noteOf(entry)]),
+              ),
+            },
+          ],
+          [day(2), day(16)],
+        ),
+        moves,
+        tickRefById: {},
+        billPayments: {},
+        coveredByBill: {},
+        live: [{ id: 'card', name: 'Card' }],
+        cardIds: new Set(['card']),
+        accounts: HOPS.map((id) => ({ id, name: id, lastFour: null })),
+        today: day(4),
+        toDay: (at) => at,
+        isReadSince: () => input.isRead ?? true,
+        isSameBank: () => true,
+        isSeenMoving: () => false,
+      });
+    const net = (id: string) =>
+      landed.reduce(
+        (sum, entry) =>
+          sum +
+          (entry.to === id ? entry.cents : 0) -
+          (entry.from === id ? entry.cents : 0),
+        0,
+      );
+    const result = run({
+      accounts: [
+        account('a', 200_000 + net('a'), { holds: ['food'] }),
+        account('b', 100_000 + net('b')),
+        account('c', 100_000 + net('c')),
+      ],
+      main: 'a',
+      assigned: { food: 0 },
+      items: [item('food', 'envelope')],
+      cards: [{ id: 'card', payFromAccountId: input.payFrom }],
+      reserve: { card: 50_000 },
+      purchases: [
+        charge('p1', day(1), 'card', [['food', 50_000]]),
+        ...landed.flatMap((entry) =>
+          move(entry.id, day(entry.on), entry.from, entry.to, entry.cents),
+        ),
+      ],
+      today: day(4),
+      carried,
+      cardCentsByMove,
+      tickedCardParts,
+      waiting: sentMoves,
+    });
+    return HOPS.map((id) =>
+      result.byId[id].cardMoney.reduce((sum, entry) => sum + entry.cents, 0),
+    );
+  };
+  const toB = (cents = 30_000): Sent => ({
+    from: 'a',
+    to: 'b',
+    cents,
+    final: 'b',
+  });
+  const once = (landed: { cents: number; on?: number }[]) =>
+    cardScene({
+      hops: [toB()],
+      payFrom: 'b',
+      landed: landed.map((entry) => ({ from: 'a', to: 'b', ...entry })),
+    });
+  assert.deepEqual(once([]), [20_000, 30_000, 0], 'ticked');
+  assert.deepEqual(once([{ cents: 30_000 }]), [20_000, 30_000, 0], 'landed');
+  assert.deepEqual(
+    once([{ cents: 31_000 }]),
+    [19_000, 31_000, 0],
+    'a transfer for a little more takes what it moved, not the tick again',
+  );
+  assert.deepEqual(
+    once([{ cents: 20_000 }, { cents: 10_000 }]),
+    [20_000, 30_000, 0],
+    'nor does one made in two goes',
+  );
+  assert.deepEqual(
+    once([{ cents: 30_000, on: 1 }]),
+    [20_000, 30_000, 0],
+    'nor one made the day before the pay arrived',
+  );
+  assert.deepEqual(
+    once([{ cents: 20_000 }]),
+    [20_000, 30_000, 0],
+    'a first part and the rest still ticked come to the whole',
+  );
+
+  const through: Sent[] = [
+    { from: 'a', to: 'b', cents: 30_000, final: 'c' },
+    { from: 'b', to: 'c', cents: 30_000, final: 'c' },
+  ];
+  const routed = (ticked: number, landed: number) =>
+    cardScene({
+      hops: through,
+      ticked,
+      payFrom: 'c',
+      landed: through
+        .slice(0, landed)
+        .map(({ from, to, cents }) => ({ from, to, cents })),
+    });
+  assert.deepEqual(routed(0, 0), [50_000, 0, 0]);
+  assert.deepEqual(
+    [routed(1, 0), routed(1, 1)],
+    [
+      [20_000, 30_000, 0],
+      [20_000, 30_000, 0],
+    ],
+    'after the first hop the card money waits in the account on the way',
+  );
+  assert.deepEqual(
+    [routed(2, 0), routed(2, 1), routed(2, 2)],
+    [
+      [20_000, 0, 30_000],
+      [20_000, 0, 30_000],
+      [20_000, 0, 30_000],
+    ],
+    'and after both it is where the card is paid from, landed or not',
   );
 }
 
@@ -1930,6 +2136,34 @@ const sinceCharges = [
     }),
     { t: 'RW-AB23' },
     'unless its pairing ticked one of them',
+  );
+  assert.deepEqual(
+    codes({
+      notes: [noted],
+      transfers: [transfer('t', { cents: 5_000 }), transfer('u')],
+      tickRefById: { 't-in': toTickRef('d1', 'move:b') },
+    }),
+    { u: 'RW-AB23' },
+    'a tick for another amount leaves the code to the transfer it is for',
+  );
+  assert.deepEqual(
+    codes({
+      moves: [
+        holderMove,
+        {
+          ...holderMove,
+          id: 'm2',
+          reversesMoveId: 'm1',
+          payload: {
+            cents: 25_000,
+            route: { fromAccountId: 'b', toAccountId: 'a' },
+          },
+        } as unknown as OpenMove,
+      ],
+      transfers: [transfer('t', { fromAccountId: 'b', toAccountId: 'a' })],
+    }),
+    {},
+    'an undone move asked for no transfer, so neither side of it lends a code',
   );
   assert.deepEqual(
     codes({

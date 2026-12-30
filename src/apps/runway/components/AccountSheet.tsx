@@ -690,8 +690,12 @@ function AccountSheet({
           door.kind === 'card'
             ? cardChipOf(door.cardId, otherName)
             : kind === 'waiting'
-              ? ACCOUNT_WORDS.chipToMove(otherName)
-              : ACCOUNT_WORDS.chipComing(otherName),
+              ? (isSent ? ACCOUNT_WORDS.chipSentTo : ACCOUNT_WORDS.chipToMove)(
+                  otherName,
+                )
+              : (isSent
+                  ? ACCOUNT_WORDS.chipSentFrom
+                  : ACCOUNT_WORDS.chipComing)(otherName),
         emoji: null,
         cents,
         kind,
@@ -728,7 +732,7 @@ function AccountSheet({
         })),
       ].map((line) => [line.id, line.cents]),
     );
-    const arrivingByItem = split.arriving
+    const arrivingByItem = split.staying
       .flatMap((move) => move.items)
       .reduce(
         (byId, item) =>
@@ -743,14 +747,16 @@ function AccountSheet({
     );
     const passingCents = Math.max(
       0,
-      split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
+      split.staying.reduce((sum, move) => sum + move.cents, 0) -
+        absorbedCents +
+        split.throughCents,
     );
     const withArriving = (row: ContentsRow, itemId = row.id): ContentsRow => {
       const barCents = getArrivedCents(
         row.cents,
         arrivingByItem.get(itemId) ?? 0,
       );
-      const sources = split.arriving.flatMap((move) =>
+      const sources = split.staying.flatMap((move) =>
         move.items
           .filter((item) => item.id === itemId)
           .map((item) => ({
@@ -960,19 +966,29 @@ function AccountSheet({
     allContentsRows
       .filter((row) => row.kind === kind)
       .reduce((total, row) => total + row.cents, 0);
-  const toMoveCents = allContentsRows
-    .filter((row) => row.kind === 'waiting' && !row.isSent)
-    .reduce((total, row) => total + row.cents, 0);
-  const frontLine =
-    sumOf('passing') > 0
-      ? ACCOUNT_WORDS.frontPassing(formatCents(sumOf('passing')))
-      : toMoveCents > 0
-        ? ACCOUNT_WORDS.frontToMove(formatCents(toMoveCents))
-        : sumOf('waiting') > 0
-          ? ACCOUNT_WORDS.frontSent(formatCents(sumOf('waiting')))
-          : sumOf('arriving') > 0
-            ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
-            : null;
+  const sumSent = (kind: ContentsRow['kind']) =>
+    allContentsRows
+      .filter((row) => row.kind === kind && row.isSent)
+      .reduce((total, row) => total + row.cents, 0);
+  const toMove = allContentsRows.filter(
+    (row) => row.kind === 'waiting' && !row.isSent,
+  );
+  const toMoveCents = toMove.reduce((total, row) => total + row.cents, 0);
+  const sentCents = sumSent('arriving') || sumSent('waiting');
+  const getFrontLine = () => {
+    if (sumOf('passing') > 0)
+      return ACCOUNT_WORDS.frontPassing(formatCents(sumOf('passing')));
+    // Money that has yet to arrive can't be moved on, so what brings it is said first.
+    if (toMove.some((row) => !isOffBar(row)))
+      return ACCOUNT_WORDS.frontToMove(formatCents(toMoveCents));
+    if (sentCents > 0) return ACCOUNT_WORDS.frontSent(formatCents(sentCents));
+    if (toMoveCents > 0)
+      return ACCOUNT_WORDS.frontToMove(formatCents(toMoveCents));
+    return sumOf('arriving') > 0
+      ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
+      : null;
+  };
+  const frontLine = getFrontLine();
   const gapCents = gaps[account.id] ?? 0;
   const isGapAccepted = useIsBalanceAccepted(
     user?.uid ?? null,
