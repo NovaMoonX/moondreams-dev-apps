@@ -31,14 +31,22 @@ const findRow = (id: string | null) =>
     .filter((row) => row.getAttribute('data-item-id') === id)
     .at(-1);
 
-/** `keepInPlace` for a list whose rows carry `data-item-id`: holds the row given, or the first one on screen when none is. */
+const findSeenRow = () => {
+  const seen = listDrawnRows().filter((row) => {
+    const { top, bottom } = row.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight;
+  });
+  return (
+    seen.find((row) => row.querySelector('[aria-checked="true"]')) ?? seen[0]
+  );
+};
+
+/** `keepInPlace` for a list whose rows carry `data-item-id`: holds the row given, or when none is, the first ticked one on screen, else the first on screen. */
 export const keepRowInPlace = (
   rowId: string | null,
   change: () => void,
 ): void => {
-  const held =
-    (rowId !== null && findRow(rowId)) ||
-    listDrawnRows().find((row) => row.getBoundingClientRect().bottom > 0);
+  const held = (rowId !== null && findRow(rowId)) || findSeenRow();
   const id = held?.getAttribute('data-item-id') ?? null;
   keepInPlace(() => (held?.isConnected ? held : findRow(id)) ?? null, change);
 };

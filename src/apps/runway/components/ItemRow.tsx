@@ -434,7 +434,11 @@ function ItemRow({
             'min-w-0 flex-1',
             onLongPress && 'select-none [-webkit-touch-callout:none]',
           )}
-          aria-label={ariaLabel ? `${ariaLabel}. Tick it` : ariaLabel}
+          aria-label={
+            ariaLabel
+              ? `${ariaLabel.replace(/\. Open$/, '')}. Tick it`
+              : ariaLabel
+          }
           {...(onLongPress ? longPress : {})}
           onClick={(event) => {
             if (onLongPress) longPress.onClick(event);
