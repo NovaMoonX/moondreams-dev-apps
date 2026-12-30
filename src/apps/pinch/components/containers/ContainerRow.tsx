@@ -1,9 +1,11 @@
 import { memo } from 'react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import AppCheckbox from '@/components/AppCheckbox';
 import { ChevronRight } from 'lucide-react';
 
+import { useLongPress } from '@/hooks/useLongPress';
 import { formatDateShort } from '@/utils/formatUtils';
 import EatByBadge from '@apps/pinch/components/containers/EatByBadge';
 import {
@@ -33,6 +35,8 @@ interface ContainerRowProps {
   isSelecting?: boolean;
   isSelected?: boolean;
   onToggle?: (boxes: Container[]) => void;
+  /** Press and hold (right-click on a computer): starts picking several. */
+  onLongPress?: (boxes: Container[]) => void;
 }
 
 function ContainerRow({
@@ -43,7 +47,9 @@ function ContainerRow({
   isSelecting = false,
   isSelected = false,
   onToggle,
+  onLongPress,
 }: ContainerRowProps) {
+  const longPress = useLongPress(() => onLongPress?.(boxes));
   const [container] = boxes;
   const isFinished = container.status === 'DONE';
   const isThawed = getLastPlaceEvent(container.history)?.kind === 'THAW';
@@ -129,8 +135,15 @@ function ContainerRow({
     <Button
       type='button'
       variant='tertiary'
-      onClick={() => onOpen(boxes)}
-      className='h-auto min-h-14 w-full items-start justify-start gap-3 px-0! py-2 text-left'
+      {...(onLongPress ? longPress : {})}
+      onClick={(event) => {
+        if (onLongPress) longPress.onClick(event);
+        if (!event.defaultPrevented) onOpen(boxes);
+      }}
+      className={join(
+        'h-auto min-h-14 w-full items-start justify-start gap-3 px-0! py-2 text-left',
+        onLongPress && 'select-none [-webkit-touch-callout:none]',
+      )}
     >
       {chip}
       {text}
