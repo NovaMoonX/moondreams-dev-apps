@@ -23,13 +23,20 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCREENS_DIR = HERE.parent / ".maestro" / "screens"
 TIMES = SCREENS_DIR / "times.json"
-# 11 to 14 minutes go to the build and the emulator before the first flow (#2020's six screens runners, Dec 28), and
-# each runner's flows end by minute 60, so a failure's waits and diagnostics still fit in the 70-minute limit (the
-# coordinator, Dec 28, after one failure used up a runner's last minutes on #2020).
+# 11 to 14 minutes go to the build and the emulator before the first flow (#2020's six screens runners, Dec 28).
+# Runners aren't equally fast: on #2022's run of Dec 30 (52687184154) one screens runner took 1.35 times its planned
+# minutes for every flow alike, with no retries, and ran out of time with a run not started, while others took 0.83.
+# So each share is sized for a runner 1.4 times slower than the times say: it must still end by ciFlows.sh's own
+# deadline, 6 minutes before the 70-minute limit, which leaves the diagnostics room. A runner at the measured pace ends
+# near minute 50 (END_BY_MIN).
 SETUP_MIN = 14.0
-END_BY_MIN = 60.0
-BUDGET_MIN = END_BY_MIN - SETUP_MIN
-MAX_RUNNERS = 6
+DEADLINE_MIN = 70.0 - 6.0
+SLOW_FACTOR = 1.4
+BUDGET_MIN = (DEADLINE_MIN - SETUP_MIN) / SLOW_FACTOR
+END_BY_MIN = SETUP_MIN + BUDGET_MIN
+# Enough that every screens flow in light plus the changed ones on four phones fits with a slow runner (#2022 needs
+# nine); the rest is room for more flows. The matrix (mobile-qa.yml) and ciParts.sh list the same parts.
+MAX_RUNNERS = 10
 # The screens parts' job limit is 70 minutes (Nova, Dec 23; mobile-qa.yml), build and emulator included: a share past
 # this many minutes of flows can't finish in it.
 HARD_MIN = 70.0 - SETUP_MIN
@@ -133,7 +140,7 @@ def share(n, modes, screens, device_screens, table):
 
 
 def needed(modes, screens, device_screens, table):
-    """How many runners would end every share by END_BY_MIN, with no cap (for the message when it's over six)."""
+    """How many runners would end every share by END_BY_MIN, with no cap (for the message when it's over the cap)."""
     for n in range(1, 4 * MAX_RUNNERS + 1):
         if max(share(n, modes, screens, device_screens, table)[1]) <= BUDGET_MIN:
             return n

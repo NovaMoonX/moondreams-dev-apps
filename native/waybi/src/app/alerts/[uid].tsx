@@ -28,6 +28,7 @@ import {
   saysWhyQuiet,
   toggled,
   withoutPlace,
+  withPlaceNow,
 } from '@/data/alertsModel';
 import { useGrants } from '@/data/grants';
 import { watchMyPlaces } from '@/data/places';
@@ -224,12 +225,20 @@ export default function AlertsForScreen() {
               groups.map((group) => (
                 <View key={group.key} className='gap-2' testID={`alerts-group-${group.cid ?? 'all'}`}>
                   <CircleHeading cid={group.cid} name={group.heading ?? ''} />
-                  <PlaceCard places={group.places} name={name} myUid={myUid} saysWhy={!saidAtTop} onFlip={flip} />
+                  <PlaceCard
+                    places={group.places}
+                    among={withPlaceNow(group.places, now?.place ?? null)}
+                    name={name}
+                    myUid={myUid}
+                    saysWhy={!saidAtTop}
+                    onFlip={flip}
+                  />
                 </View>
               ))
             ) : (
               <PlaceCard
                 places={shown}
+                among={view.places}
                 name={name}
                 myUid={myUid}
                 saysWhy={!saidAtTop}
@@ -265,6 +274,7 @@ export default function AlertsForScreen() {
 /** One card of places with the Arrives and Leaves columns, and an optional last row (Show N more). */
 function PlaceCard({
   places,
+  among,
   name,
   myUid,
   saysWhy,
@@ -272,6 +282,8 @@ function PlaceCard({
   more = null,
 }: {
   places: AlertPlace[];
+  /** Every place these could be mixed up with, the one on top and any not shown yet included (addedByLine). */
+  among: AlertPlace[];
   name: string;
   myUid: string;
   saysWhy: boolean;
@@ -298,7 +310,7 @@ function PlaceCard({
           <PlaceRow
             place={place}
             name={name}
-            addedBy={addedByLine(place, places, myUid)}
+            addedBy={addedByLine(place, among, myUid)}
             saysWhy={saysWhy}
             onFlip={(kind) => onFlip(place, kind)}
           />

@@ -32,6 +32,7 @@
     "pin-piles:check": "node --experimental-strip-types --no-warnings scripts/checkPinPiles.mjs",
     "open-in-maps:check": "node --experimental-strip-types --no-warnings scripts/checkOpenInMaps.mjs",
     "stopped:check": "node scripts/checkStoppedReasons.js",
+    "live-closed:dry-run": "bash scripts/ciLiveClosedDryRun.sh",
     "write-queue:check": "node scripts/checkNoQueuePurge.js",
     "pending:check": "node --experimental-strip-types --no-warnings scripts/checkPending.mjs",
     "tracking-database:check": "node scripts/checkTrackingDatabase.js",
