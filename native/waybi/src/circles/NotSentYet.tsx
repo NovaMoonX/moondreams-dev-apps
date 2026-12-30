@@ -40,7 +40,12 @@ export function useNotSentShown(uid: string, cid: string): boolean {
     const timer = setTimeout(() => setShownFor(since), Math.max(0, since + SHOW_AFTER_MS - Date.now()));
     return () => clearTimeout(timer);
   }, [since]);
-  return since !== null && shownFor === since;
+  const shown = since !== null && shownFor === since;
+  // Throwaway probe (#2022, Dec 30): when the line shows and goes, for the send-after-signal probe's times.
+  useEffect(() => {
+    if (__DEV__) console.info(`[Probe] not-sent line ${shown ? 'shown' : 'gone'} ${cid} at ${new Date().toISOString()}`);
+  }, [shown, cid]);
+  return shown;
 }
 
 export function NotSentYet({ uid, cid, name, still }: { uid: string; cid: string; name: string; still: SharingLevel | 'break' }) {

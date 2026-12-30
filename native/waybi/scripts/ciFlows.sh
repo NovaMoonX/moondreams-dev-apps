@@ -114,6 +114,26 @@ crash_log() {
   adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|Killing [0-9]+:dev.moondreams|dev.moondreams.waybi.* (has died|exited)|Force finishing activity" | tail -n 30 || true
   echo "::endgroup::"
 }
+# Throwaway probe (#2022, Dec 30): a pick made with no signal, then the signal back, 20 rounds, in the core part only.
+if [ -n "${PROBE_SEND:-}" ]; then
+  [ "$PART" = core ] || { echo "Probe: nothing runs in $PART."; exit 0; }
+  P="$OUT_ABS/send-probe"; ROOT="$OUT_ABS/../.."; mkdir -p "$P"
+  adb logcat -c < /dev/null 2>/dev/null || true
+  # The database's own connection lines (PersistentConnection, Connection, WebSocket, RepoOperation; development builds
+  # log them), to see each reconnect's wait and which connection a pick waits on (#2059).
+  adb logcat -v time WaybiNet:I ReactNativeJS:I PersistentConnection:D Connection:D WebSocket:D RepoOperation:D RNFB_EMITTER:V ReactHost:V ReactNative:V '*:S' > "$P/log.txt" 2>/dev/null < /dev/null &
+  LOGCAT_PID=$!
+  (cd "$ROOT/.maestro/screens" && mtest "Send after signal probe" send-probe.yaml --test-output-dir "$P" > "$P/maestro.log" 2>&1)
+  rc=$?
+  sleep 2; kill "$LOGCAT_PID" 2>/dev/null || true
+  cat "$P/maestro.log"
+  echo "::group::Send after signal probe: the times"
+  grep -E "WaybiNet|\[Pending\]|\[Probe\]|Waybi's database|[Ss]cheduling|connection attempt|Trying to|onReady|onDisconnect|Got on disconnect|interrupt|resume|Realtime connection|pc_[0-9]+ - (Auth|Connect|Disconnect|Scheduling|Trying|Opening|Listen|.*interrupted|.*resumed)" "$P/log.txt" | cut -c1-240 | tail -n 900
+  echo "::endgroup::"
+  bash "$ROOT/scripts/ciSendProbeTimes.sh" "$P/log.txt" || true
+  [ "$rc" -eq 0 ] || { echo "::error::Send after signal probe: the flow failed (a line that never went, or a step)."; crash_log "Send after signal probe"; exit 1; }
+  exit 0
+fi
 if runs core; then
 mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
