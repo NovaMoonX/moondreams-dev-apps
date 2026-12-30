@@ -97,6 +97,10 @@ feed() {
   else
     timeout 15 adb shell cmd location providers set-test-provider-location gps --location "$lat,$lon" --accuracy 5 < /dev/null > /dev/null 2>&1 || true
   fi
+  # Network location too, as ciPlaceArrival.sh does: Android's geofences and Waybi's low-power and fallback requests go
+  # by it, and the flow's start leaves it at the screens' Home (Dec 30, #2051's probes: a GPS-only feed left the phone
+  # there, with no event and no fix that moved).
+  timeout 15 adb shell cmd location providers set-test-provider-location network --location "$lat,$lon" --accuracy 30 < /dev/null > /dev/null 2>&1 || true
 }
 phone_has_location() { timeout 20 adb shell dumpsys location < /dev/null 2>/dev/null | grep "last location=Location" > /dev/null; }
 feed_for() { local end=$(( $(date +%s) + $1 )); while [ "$(date +%s)" -lt "$end" ]; do feed; sleep 5; done; }
@@ -104,6 +108,9 @@ at_b() { awk -v l="$(newest_lat)" 'BEGIN { exit !(l > 40.85) }'; }
 
 adb shell svc power stayon true > /dev/null 2>&1 || true
 adb shell cmd location set-location-enabled true > /dev/null 2>&1 || true
+timeout 15 adb shell appops set com.android.shell android:mock_location allow < /dev/null > /dev/null 2>&1 || true
+timeout 15 adb shell cmd location providers add-test-provider network < /dev/null > /dev/null 2>&1 || true
+timeout 15 adb shell cmd location providers set-test-provider-enabled network true < /dev/null > /dev/null 2>&1 || true
 feed_for 30
 if ! phone_has_location; then
   feed_mode=test
