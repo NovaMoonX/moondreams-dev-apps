@@ -391,7 +391,9 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
     note "Morning ($MORNING_CASE): Android started the service from the background WITHOUT location access."
   fi
   note "Morning ($MORNING_CASE): a new spot came: $fresh (${TOOK} s after the mode ended)."
-  [ "$fresh" = yes ] || fail "the morning after power saving ($MORNING_CASE): no new spot reached the server within 20 minutes of the mode ending."
+  # The probes hold the mode only 90 s, so the last spot isn't stale and Waybi has no reason to ask for a new one at
+  # once (Dec 30: none in 20 minutes). Their pass is the fence's own three steps below; the real case needs the spot.
+  [ "$fresh" = yes ] || [ -n "${PROBE_MORNING:-}" ] || fail "the morning after power saving ($MORNING_CASE): no new spot reached the server within 20 minutes of the mode ending."
   # The probe's pass, named before it ran (#2051, the coordinator, Dec 30): only the fence may start the service
   # (PROBE_MORNING), its event within 10 minutes of it going up, Android naming the geofence as the reason, and the
   # service's own fixes still coming 10 minutes later at the pace Waybi asks for while still (one about every 5 min).
