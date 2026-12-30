@@ -72,6 +72,13 @@ object ConnectionNudge {
                 override fun onCancelled(error: DatabaseError) = Unit
             })
         }
+        // Probe #2059: is the app's database the same object as the one nudged? In a development build the emulator
+        // changes the key the SDK files an instance under, so getInstance() may hand back a new one each time.
+        runCatching {
+            val a = com.google.firebase.database.FirebaseDatabase.getInstance()
+            val b = com.google.firebase.database.FirebaseDatabase.getInstance()
+            Log.i(TAG, "[Probe2059] nudged=${System.identityHashCode(db)} getInstance=${System.identityHashCode(a)} again=${System.identityHashCode(b)}")
+        }
         runCatching {
             // Pending writes stay queued across this; only the waiting between reconnect tries is cut short.
             db.goOffline()
