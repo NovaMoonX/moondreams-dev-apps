@@ -1,6 +1,8 @@
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
+import { unfinishedFunctions } from './fbDeployOutput.ts';
+
 const targets: string[] = [];
 
 if (existsSync('functions')) {
@@ -87,10 +89,10 @@ const probeRulesRelease = async () => {
   }
 };
 
-const deploy = () =>
+const deploy = (only = targets.join(',')) =>
   new Promise<{ code: number; output: string }>((resolve) => {
     const chunks: string[] = [];
-    const child = spawn('firebase', ['deploy', '--only', targets.join(',')], {
+    const child = spawn('firebase', ['deploy', '--only', only], {
       stdio: ['inherit', 'pipe', 'pipe'],
     });
     const tee = (stream: NodeJS.WriteStream) => (chunk: Buffer) => {
@@ -120,11 +122,38 @@ const openCallables = () => {
   }
 };
 
+// A function that hit Google's per-minute limit can end with no result at all while the deploy still exits 0 (Dec 29,
+// #2048). Each one is deployed again on its own, twice at most, a minute apart; one still without a result fails the run.
+const FUNCTION_RETRIES = 2;
+const FUNCTION_RETRY_WAIT_MS = 60_000;
+
+const finishFunctions = async (output: string) => {
+  let left = unfinishedFunctions(output);
+  for (let attempt = 1; left.length > 0 && attempt <= FUNCTION_RETRIES; attempt += 1) {
+    console.log(
+      `\n${left.length} function(s) got no result from the deploy: ${left.join(', ')}. Deploying them again in ${FUNCTION_RETRY_WAIT_MS / 1000} seconds (try ${attempt} of ${FUNCTION_RETRIES}).\n`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, FUNCTION_RETRY_WAIT_MS));
+    const again = await deploy(left.map((name) => `functions:${name}`).join(','));
+    const stillLeft = unfinishedFunctions(again.output);
+    // A non-zero exit with nothing named still counts as unfinished for every function tried.
+    left = again.code === 0 ? stillLeft : left;
+  }
+  if (left.length > 0) {
+    console.error(
+      `\nThese functions may still run older code, since the deploy never reported them updated: ${left.join(', ')}. Run \`firebase deploy --only ${left.map((name) => `functions:${name}`).join(',')}\` once Google's limit allows.`,
+    );
+    return false;
+  }
+  return true;
+};
+
 const run = async () => {
   const first = await deploy();
   // A callable a dropped or failed run left private stays private, since the CLI opens only new ones; opening is idempotent.
   if (first.code === 0) {
     if (!targets.includes('functions')) return 0;
+    if (!(await finishFunctions(first.output))) return 1;
     console.log('\nOpening every callable and public webhook.\n');
     return openCallables() ? 0 : 1;
   }
@@ -138,6 +167,7 @@ const run = async () => {
     );
     await new Promise((resolve) => setTimeout(resolve, RELEASE_RETRY_WAIT_MS));
     const retry = await deploy();
+    if (retry.code === 0 && targets.includes('functions') && !(await finishFunctions(retry.output))) return 1;
     return retry.code;
   }
   if (!INVOKER_FAILURES.some((message) => first.output.includes(message))) {
@@ -148,6 +178,7 @@ const run = async () => {
   );
   if (!openCallables()) return 1;
   const second = await deploy();
+  if (second.code === 0 && !(await finishFunctions(second.output))) return 1;
   return second.code;
 };
 

@@ -1,9 +1,10 @@
 # After a sign-in: **I agree** on Waybi's rules, for whoever hasn't yet. Someone who agreed before goes straight on, so
-# this waits for either. Used by sign-in.yaml and sign-in-by-phone.yaml.
+# this waits for either: with location not asked yet, straight on is the location ask, which has no Not now for them.
+# Used by sign-in.yaml and sign-in-by-phone.yaml.
 appId: dev.moondreams.waybi
 ---
 - extendedWaitUntil:
-    visible: A few rules first|Your account|Start a circle or join one|Your circles|Map|Not now
+    visible: A few rules first|Your account|Start a circle or join one|Your circles|Map|Not now|Waybi keeps an eye out
     timeout: 30000
 - runFlow:
     when:

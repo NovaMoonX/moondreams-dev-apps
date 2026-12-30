@@ -35,7 +35,7 @@ fi
 echo "screens-runners=$runners" >> "$out"
 list='"core","screens","screens-2"'
 for k in 3 4 5 6 7 8 9 10; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
-echo "parts=[$list,\"live\",\"live-doze\",\"power-save\",\"places\",\"more\"]" >> "$out"
+echo "parts=[$list,\"live\",\"live-doze\",\"power-save\",\"power-save-moved\",\"places\",\"more\"]" >> "$out"
 # A merge train's phone parts wait until the checks that need no phone have passed (scripts/ciWaitChecks.sh).
 wait_checks=false
 [ "$EVENT" = pull_request ] && [ "${TRAIN_LABEL:-false}" = true ] && wait_checks=true
@@ -49,6 +49,7 @@ if [ "$EVENT" = push ]; then
   skip live "pushes to main run no flows; Live with Waybi closed runs on main once a day."
   skip live-doze "pushes to main run no flows; Live with Waybi closed runs on main once a day."
   skip power-save "pushes to main run no flows."
+  skip power-save-moved "pushes to main run no flows."
   skip places "pushes to main run no flows."
   skip more "pushes to main run no flows."
 else
@@ -78,6 +79,13 @@ else
     echo "run-power-save=true" >> "$out"
   else
     skip power-save "this PR changes no tracking code and isn't a release."
+  fi
+  # The morning after power saving with the phone moved 300 m while the mode was on (#2053), on its own runner beside
+  # the still case: only on PRs that change tracking. A release keeps the still case, the one seen on a real phone.
+  if [ "${TRACKING:-false}" = true ] && [ "$EVENT" = pull_request ]; then
+    echo "run-power-save-moved=true" >> "$out"
+  else
+    skip power-save-moved "this PR changes no tracking code; a release runs the still case only."
   fi
   # More: circles, places, who hears, open in maps, invites and the location asks (more.yaml, location-ask.yaml), on
   # their own runner, since core is near its 40 minutes (Dec 28).

@@ -123,7 +123,9 @@ export default function WaybiPrivacy() {
           People in your circles see only what you picked for that circle: where
           you are now, with how accurate it is, how fast you&apos;re going and
           whether you&apos;re still, or nothing. People in a circle see the
-          places you add to it, with their addresses and your name. Your photo,
+          places you add to it, with their addresses and your name. Someone who
+          can see where you are now can add a place there to that circle, and
+          Waybi notifies you when they do. Your photo,
           if you added one, shows on your pin for everyone in your circles,
           whatever they see of you. Everyone in a circle sees its picture, and
           only the person who made the circle can change it. Someone who only
