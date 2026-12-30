@@ -37,7 +37,7 @@ appId: dev.moondreams.waybi
     duration: 400
 - waitForAnimationToEnd
 
-# Each sign, written just before its picture, since a sign shows only while Kai's record is under 2 minutes old.
+# Each sign, written just before its picture at the same spot (STEP 1), so Kai's pin stays in view, since a sign shows only while Kai's record is under 2 minutes old.
 - runScript:
     file: lib/30-live.js
     env:
@@ -45,39 +45,64 @@ appId: dev.moondreams.waybi
       TRAVEL: walking
       SPEED: '1.4'
 - waitForAnimationToEnd
+# The pin is a picture Maestro can't read, so give the map a few seconds to draw the new sign before the picture.
+- extendedWaitUntil:
+    visible: nothing shows this text
+    timeout: 4000
+    optional: true
 - takeScreenshot: 01-walking
 - runScript:
     file: lib/30-live.js
     env:
-      STEP: '2'
+      STEP: '1'
       TRAVEL: running
       SPEED: '3'
 - waitForAnimationToEnd
+# The pin is a picture Maestro can't read, so give the map a few seconds to draw the new sign before the picture.
+- extendedWaitUntil:
+    visible: nothing shows this text
+    timeout: 4000
+    optional: true
 - takeScreenshot: 02-running
 - runScript:
     file: lib/30-live.js
     env:
-      STEP: '3'
+      STEP: '1'
       TRAVEL: cycling
       SPEED: '5'
 - waitForAnimationToEnd
+# The pin is a picture Maestro can't read, so give the map a few seconds to draw the new sign before the picture.
+- extendedWaitUntil:
+    visible: nothing shows this text
+    timeout: 4000
+    optional: true
 - takeScreenshot: 03-cycling
 - runScript:
     file: lib/30-live.js
     env:
-      STEP: '4'
+      STEP: '1'
       TRAVEL: vehicle
       SPEED: '13'
 - waitForAnimationToEnd
+# The pin is a picture Maestro can't read, so give the map a few seconds to draw the new sign before the picture.
+- extendedWaitUntil:
+    visible: nothing shows this text
+    timeout: 4000
+    optional: true
 - takeScreenshot: 04-vehicle
 # Cycling at 29 mph: no sign, since a guess the speed does not back shows nothing.
 - runScript:
     file: lib/30-live.js
     env:
-      STEP: '5'
+      STEP: '1'
       TRAVEL: cycling
       SPEED: '13'
 - waitForAnimationToEnd
+# The pin is a picture Maestro can't read, so give the map a few seconds to draw the new sign before the picture.
+- extendedWaitUntil:
+    visible: nothing shows this text
+    timeout: 4000
+    optional: true
 - takeScreenshot: 05-speed-does-not-fit
 
 # Your own switch on the Sharing tab, under On your pin.
@@ -97,6 +122,11 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: travel-sign-switch
 - waitForAnimationToEnd
+# The pin is a picture Maestro can't read, so give the map a few seconds to draw the new sign before the picture.
+- extendedWaitUntil:
+    visible: nothing shows this text
+    timeout: 4000
+    optional: true
 - takeScreenshot: 07-switch-off
 # Back on, as every flow leaves it.
 - tapOn:
