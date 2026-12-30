@@ -349,15 +349,6 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     if (isUndone) selection.exit();
   };
 
-  const begin = (ids: readonly string[]) => {
-    if (selection.isActive) {
-      selection.toggle(ids);
-      return;
-    }
-    selection.start();
-    selection.toggle(ids);
-  };
-
   const brands = purchases.reduce((byKey, purchase) => {
     const key = toMerchantKey(purchase.merchant);
     const logo = purchase.merchantLogo ?? null;
@@ -403,6 +394,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
     return (
       <ItemRow
         key={rule.id}
+        itemId={rule.id}
         name={subject}
         nameLines={3}
         leading={getRuleMark(rule)}
@@ -419,7 +411,7 @@ function RulesScreen({ onClose }: RulesScreenProps) {
             : undefined
         }
         onOpen={selection.isActive ? undefined : () => setOpenId(rule.id)}
-        onLongPress={() => begin([rule.id])}
+        onLongPress={() => selection.begin([rule.id])}
       />
     );
   };
@@ -741,7 +733,9 @@ function RulesScreen({ onClose }: RulesScreenProps) {
                     onToggle={() =>
                       selection.toggle(group.rows.map((rule) => rule.id))
                     }
-                    onHold={() => begin(group.rows.map((rule) => rule.id))}
+                    onHold={() =>
+                      selection.begin(group.rows.map((rule) => rule.id))
+                    }
                   />
                   <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                     {group.rows.map((rule) =>

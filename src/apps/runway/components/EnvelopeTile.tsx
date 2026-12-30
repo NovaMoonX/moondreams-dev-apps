@@ -275,7 +275,7 @@ function EnvelopeTile({
             monthly || (isFullMonth && isPlanRow) ? BILL_WORDS.aMonth : null
           }
           ariaLabel={`${envelope.name}, ${isPlanRow ? `${monthly ? `${monthly.figure} ${BILL_WORDS.aMonth}, ` : rowFigure ? `${rowFigure}, ` : ''}${detailLead ? `${detailLead.text}, ` : ''}${rowDetail}` : `${value} ${word}. ${funding}`}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
-          onOpen={reorder ? undefined : open}
+          onOpen={reorder || select ? undefined : open}
           reorder={reorder}
           isHighlighted={isHighlighted}
           isFaded={isFaded}

@@ -70,6 +70,7 @@ function MoveRow({
       <ul>
         <ItemRow
           name={amount}
+          isMarkless
           detailNode={
             <HopRoute
               fromAccountId={view.fromAccountId}
