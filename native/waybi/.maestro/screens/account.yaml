@@ -1,42 +1,12 @@
 # Your account, the standard way to picture it for any PR that changes it: the top of the screen, then each section
-# further down. The Distances choice (#1731) is picked both ways, with a picture of each, and put back to miles.
-# Places has "Suggest places" (Dec 29). Sections a branch doesn't have yet are skipped, so this flow works before and after they land.
+# further down, in the screen's own order, since every scroll here only goes down. maestroLint.sh checks that order. None
+# is optional: "Suggest places" came after Distances, which is below it, and was skipped without a word until #2041's
+# run (Dec 30).
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
 - runFlow: ../ci/to-account.yaml
 - takeScreenshot: 01-top
-# Distances: Miles and feet is the default. Picked or not is on the whole row (a radio), whose accessibility label is
-# its title then its line ("Miles and feet, Up close 300 ft, ..."), so the checks match the row, not the title's text.
-# Centred, so the choice is never left under the Sign out and Done footer, where a tap lands on Done (the photo
-# section from #1765 pushed Distances down to there).
-- scrollUntilVisible:
-    element:
-      text: Kilometers and meters
-    direction: DOWN
-    timeout: 15000
-    centerElement: true
-    optional: true
-- runFlow:
-    when:
-      visible: Kilometers and meters
-    commands:
-      - assertVisible:
-          text: Miles and feet,.*
-          checked: true
-      - takeScreenshot: 02-distances-miles
-      - tapOn: Kilometers and meters
-      - assertVisible:
-          text: Kilometers and meters,.*
-          checked: true
-      - assertVisible:
-          text: Miles and feet,.*
-          checked: false
-      - takeScreenshot: 03-distances-kilometers
-      - tapOn: Miles and feet
-      - assertVisible:
-          text: Miles and feet,.*
-          checked: true
 # If your location stops being shared (Nova, Dec 24 and Dec 29): two switches, each on by default, each turned off and
 # back on by itself.
 - scrollUntilVisible:
@@ -48,7 +18,7 @@ appId: dev.moondreams.waybi
 - assertVisible: Tell me right away
 - assertVisible: Keep reminding me
 - waitForAnimationToEnd
-- takeScreenshot: 04-stopped-alerts-on
+- takeScreenshot: 02-stopped-alerts-on
 - tapOn:
     id: stop-alerts-switch
 - assertVisible:
@@ -57,7 +27,7 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: quiet-alerts-switch
     checked: true
-- takeScreenshot: 05-right-away-off
+- takeScreenshot: 03-right-away-off
 - tapOn:
     id: stop-alerts-switch
 - assertVisible:
@@ -66,18 +36,49 @@ appId: dev.moondreams.waybi
 # Places (Dec 29): "Suggest places", on by default, turned off and back on.
 - scrollUntilVisible:
     element:
-      text: Suggest places
+      id: place-ideas-switch
     direction: DOWN
     timeout: 15000
     centerElement: true
-    optional: true
-- runFlow:
-    when:
-      visible: Suggest places
-    commands:
-      - takeScreenshot: 06-place-ideas-on
-      - tapOn:
-          id: place-ideas-switch
-      - takeScreenshot: 07-place-ideas-off
-      - tapOn:
-          id: place-ideas-switch
+- assertVisible:
+    id: place-ideas-switch
+    checked: true
+- takeScreenshot: 04-place-ideas-on
+- tapOn:
+    id: place-ideas-switch
+- assertVisible:
+    id: place-ideas-switch
+    checked: false
+- takeScreenshot: 05-place-ideas-off
+- tapOn:
+    id: place-ideas-switch
+- assertVisible:
+    id: place-ideas-switch
+    checked: true
+# Distances (#1731): picked both ways, with a picture of each, and put back to miles, the default. Picked or not is on
+# the whole row (a radio), whose accessibility label is its title then its line ("Miles and feet, Up close 300 ft,
+# ..."), so the checks match the row, not the title's text.
+# Centred, so the choice is never left under the Sign out and Done footer, where a tap lands on Done (the photo
+# section from #1765 pushed Distances down to there).
+- scrollUntilVisible:
+    element:
+      text: Kilometers and meters
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- assertVisible:
+    text: Miles and feet,.*
+    checked: true
+- takeScreenshot: 06-distances-miles
+- tapOn: Kilometers and meters
+- assertVisible:
+    text: Kilometers and meters,.*
+    checked: true
+- assertVisible:
+    text: Miles and feet,.*
+    checked: false
+- takeScreenshot: 07-distances-kilometers
+- tapOn: Miles and feet
+- assertVisible:
+    text: Miles and feet,.*
+    checked: true
