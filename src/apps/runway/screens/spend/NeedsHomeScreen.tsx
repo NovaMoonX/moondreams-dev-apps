@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ListChecks, ListPlus, Mail } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -19,7 +19,6 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
-import { keepInPlace } from '@/utils/keepInPlace';
 import { formatCents } from '@/utils/moneyUtils';
 import CoverShortfallSheet, {
   type CoverChoice,
@@ -145,6 +144,7 @@ function NeedsHomeRow({
   return (
     <ItemRow
       name={title}
+      itemId={purchase.id}
       nameMark={
         purchase.source === 'email' && (
           <>
@@ -258,7 +258,6 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const selection = useSelection();
-  const chargesRef = useRef<HTMLUListElement>(null);
   const [openId, setOpenIdNow] = useState<string | null>(null);
   const [openedSnapshot, setOpenedSnapshot] = useState<OpenPurchase | null>(
     null,
@@ -550,27 +549,6 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       : NEEDS_HOME_WORDS.moveKind;
   };
 
-  const holdRow = (id: string) => {
-    const index = charges.findIndex((entry) => entry.id === id);
-    keepInPlace(
-      () => chargesRef.current?.children[index] ?? null,
-      () => selection.begin([id]),
-    );
-  };
-
-  const keepRowsInPlace = (change: () => void) => {
-    const rows = [...(chargesRef.current?.children ?? [])];
-    const firstShown = rows.findIndex(
-      (row) => row.getBoundingClientRect().bottom > 0,
-    );
-    keepInPlace(
-      () => chargesRef.current?.children[Math.max(firstShown, 0)] ?? null,
-      change,
-    );
-  };
-
-  const cancelSelecting = () => keepRowsInPlace(selection.exit);
-
   const selectingHeader = (
     <SectionHeader
       title={NEEDS_HOME_WORDS.chargesHeading}
@@ -594,7 +572,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
             size='sm'
             rounded='full'
             className='h-7 px-3 whitespace-nowrap'
-            onClick={cancelSelecting}
+            onClick={selection.exit}
           >
             {NEEDS_HOME_WORDS.cancelSelect}
           </Button>
@@ -609,7 +587,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       variant='base'
       size='sm'
       className="bg-muted text-foreground! border-border hover:bg-accent relative h-7 min-h-0 gap-1 rounded-full border px-3 py-0 text-sm font-medium whitespace-nowrap after:absolute after:-inset-x-1 after:-inset-y-[7px] after:content-['']"
-      onClick={() => keepRowsInPlace(selection.start)}
+      onClick={selection.start}
     >
       <ListChecks className='h-3.5 w-3.5' aria-hidden='true' />
       {NEEDS_HOME_WORDS.select}
@@ -620,7 +598,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
     <Subview
       title={NEEDS_HOME_WORDS.title}
       onClose={onClose}
-      onBack={selection.isActive ? cancelSelecting : undefined}
+      onBack={selection.isActive ? selection.exit : undefined}
       headerAction={<ValuesEyeButton />}
     >
       <div className='space-y-4'>
@@ -728,10 +706,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                     trailing={selectChip}
                   />
                 )}
-                <ul
-                  ref={chargesRef}
-                  className='border-border divide-border bg-card divide-y rounded-2xl border'
-                >
+                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
                   {charges.map((purchase) => (
                     <NeedsHomeRow
                       key={purchase.id}
@@ -746,7 +721,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                           : undefined
                       }
                       onOpen={() => setOpenId(purchase.id)}
-                      onHold={() => holdRow(purchase.id)}
+                      onHold={() => selection.begin([purchase.id])}
                     />
                   ))}
                 </ul>

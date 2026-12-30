@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PausedSection from '@/components/PausedSection';
 import {
   ChevronRight,
   CircleCheck,
@@ -250,41 +251,46 @@ function GoalsScreen() {
     }
     return (
       <div className='space-y-3'>
-        {trackedGoals.length > 0 &&
-          !isSelecting &&
-          (behindGoals.length === 0 ? (
-            <div className='flex min-h-10 items-center gap-1'>
-              <CircleCheck
-                className='text-success h-4 w-4 shrink-0'
-                aria-hidden='true'
-              />
-              <p className='text-sm font-medium'>
-                {GOAL_TRACK_WORDS.allOnTrack}
-              </p>
-            </div>
-          ) : (
-            <Button
-              type='button'
-              variant='tertiary'
-              className='h-auto min-h-10 w-full items-center justify-start gap-1.5 px-0! py-1 text-left text-sm font-medium whitespace-normal text-(--runway-warning-ink)!'
-              aria-label={`${GOAL_TRACK_WORDS.behind(
-                behindGoals.map(({ payload }) => payload.name),
-              )}. ${GOAL_TRACK_WORDS.openBehind}`}
-              onClick={() => {
-                const first = behindGoals[0].item.id;
-                revealItem(first);
-                void openItemAt(first, 'amount');
-              }}
-            >
-              <TriangleAlert className='h-4 w-4 shrink-0' aria-hidden='true' />
-              <span className='min-w-0 flex-1'>
-                {GOAL_TRACK_WORDS.behind(
+        {trackedGoals.length > 0 && (
+          <PausedSection isPaused={isSelecting}>
+            {behindGoals.length === 0 ? (
+              <div className='flex min-h-10 items-center gap-1'>
+                <CircleCheck
+                  className='text-success h-4 w-4 shrink-0'
+                  aria-hidden='true'
+                />
+                <p className='text-sm font-medium'>
+                  {GOAL_TRACK_WORDS.allOnTrack}
+                </p>
+              </div>
+            ) : (
+              <Button
+                type='button'
+                variant='tertiary'
+                className='h-auto min-h-10 w-full items-center justify-start gap-1.5 px-0! py-1 text-left text-sm font-medium whitespace-normal text-(--runway-warning-ink)!'
+                aria-label={`${GOAL_TRACK_WORDS.behind(
                   behindGoals.map(({ payload }) => payload.name),
-                )}
-              </span>
-              <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
-            </Button>
-          ))}
+                )}. ${GOAL_TRACK_WORDS.openBehind}`}
+                onClick={() => {
+                  const first = behindGoals[0].item.id;
+                  revealItem(first);
+                  void openItemAt(first, 'amount');
+                }}
+              >
+                <TriangleAlert
+                  className='h-4 w-4 shrink-0'
+                  aria-hidden='true'
+                />
+                <span className='min-w-0 flex-1'>
+                  {GOAL_TRACK_WORDS.behind(
+                    behindGoals.map(({ payload }) => payload.name),
+                  )}
+                </span>
+                <ChevronRight className='h-4 w-4 shrink-0' aria-hidden='true' />
+              </Button>
+            )}
+          </PausedSection>
+        )}
         {hasSearch && (
           <SearchInput
             value={query}
@@ -378,7 +384,11 @@ function GoalsScreen() {
           }
         />
       )}
-      {isLoaded && behindGoals.length === 0 && !isSelecting && <HorizonNudge />}
+      {isLoaded && behindGoals.length === 0 && (
+        <PausedSection isPaused={isSelecting}>
+          <HorizonNudge />
+        </PausedSection>
+      )}
       {getBody()}
       {isLoaded && !isSelecting && goals.length >= 2 && (
         <NewGroupRow view='goals' />

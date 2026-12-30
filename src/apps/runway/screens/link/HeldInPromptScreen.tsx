@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
+import PausedSection from '@/components/PausedSection';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import { ChevronDown, CircleOff, ListChecks } from 'lucide-react';
 
@@ -369,7 +370,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     const isTicked = selection.ids.has(item.id);
     const account = findPicked(item.id);
     return (
-      <li key={item.id} className='flex items-center'>
+      <li key={item.id} data-item-id={item.id} className='flex items-center'>
         <span className='flex shrink-0 items-center pl-3'>
           <AppCheckbox
             checked={isTicked}
@@ -394,7 +395,11 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
     selection.isActive ? (
       renderTickRow(item)
     ) : (
-      <li key={item.id} className='flex flex-wrap items-center gap-3 p-3'>
+      <li
+        key={item.id}
+        data-item-id={item.id}
+        className='flex flex-wrap items-center gap-3 p-3'
+      >
         <HoldToSelect onHold={() => selection.begin([item.id])}>
           {renderRowText(item, item.howItBuilds)}
         </HoldToSelect>
@@ -432,8 +437,9 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
             }
           />
         )}
-        <div
-          className={selection.isActive ? 'hidden' : 'text-foreground text-sm'}
+        <PausedSection
+          isPaused={selection.isActive}
+          className='text-foreground text-sm'
         >
           {HOLDS_PROMPT_WORDS.intro}{' '}
           <HelpTip
@@ -448,30 +454,31 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
               </span>
             </span>
           </HelpTip>
-        </div>
+        </PausedSection>
         {mainAccount !== null &&
           unheld.length > 1 &&
-          unchosenIds.length > 0 &&
-          !selection.isActive && (
-            <Button
-              type='button'
-              variant='secondary'
-              className='h-auto min-h-12 w-full justify-start gap-2.5 rounded-xl px-2! py-1.5! text-left font-normal whitespace-normal'
-              disabled={isSaving}
-              onClick={() => stagePick(unchosenIds, mainAccount.id, true)}
-            >
-              <BankBadge
-                name={mainAccount.institution}
-                linkId={mainAccount.linkId}
-              />
-              <span className='min-w-0 flex-1 text-sm font-medium'>
-                {HOLDS_PROMPT_WORDS.allInMain(
-                  mainAccount.name,
-                  unchosenIds.length,
-                  unchosenIds.length < unheld.length,
-                )}
-              </span>
-            </Button>
+          unchosenIds.length > 0 && (
+            <PausedSection isPaused={selection.isActive}>
+              <Button
+                type='button'
+                variant='secondary'
+                className='h-auto min-h-12 w-full justify-start gap-2.5 rounded-xl px-2! py-1.5! text-left font-normal whitespace-normal'
+                disabled={isSaving}
+                onClick={() => stagePick(unchosenIds, mainAccount.id, true)}
+              >
+                <BankBadge
+                  name={mainAccount.institution}
+                  linkId={mainAccount.linkId}
+                />
+                <span className='min-w-0 flex-1 text-sm font-medium'>
+                  {HOLDS_PROMPT_WORDS.allInMain(
+                    mainAccount.name,
+                    unchosenIds.length,
+                    unchosenIds.length < unheld.length,
+                  )}
+                </span>
+              </Button>
+            </PausedSection>
           )}
         {unheld.length > 1 && (
           <div className='flex flex-wrap items-center gap-2'>

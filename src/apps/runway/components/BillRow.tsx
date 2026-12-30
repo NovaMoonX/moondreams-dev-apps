@@ -71,7 +71,7 @@ interface BillRowProps {
   /** The bill's id for its per-bill readings where the row carries no `itemId` (a list that names one bill on several days). */
   billId?: string;
   onOpen?: () => void;
-  /** While picking several: the row's tap ticks it and the chevron still opens the bill. */
+  /** While picking several: the row's tap ticks it and nothing opens. */
   select?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Press and hold (right-click on a computer): starts picking several with this bill ticked. */
   onHold?: () => void;
@@ -207,7 +207,7 @@ function BillRow({
       figure={amount}
       figureWord={figureWord}
       ariaLabel={`${bill.name}, ${amount}${figureWord ? ` ${figureWord}` : ''}. ${detailLead ? `${detailLead.text}. ` : ''}${shownLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
-      onOpen={reorder ? undefined : onOpen}
+      onOpen={reorder || select ? undefined : onOpen}
       reorder={reorder}
       isHighlighted={isHighlighted}
       isFaded={isFaded}
