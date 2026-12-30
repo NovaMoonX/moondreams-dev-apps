@@ -243,9 +243,11 @@ else
   done
 fi
 # The screens runs are shared over one to ten screens runners (scripts/ciScreensPlan.py, below); a part with none runs none.
-case "$PART" in all|screens|screens-[2-6]) ;; *) screens=() ;; esac
+# Any screens-<n>: listing 2 to 6 here left screens-7 and screens-8 running no flows and passing on #2022's run of Dec 30
+# (52687184154), when the plan had given them 37 runs (ciScreensPlanTest checks every part the plan can name).
+case "$PART" in all|screens|screens-[1-9]|screens-[1-9][0-9]) ;; *) screens=() ;; esac
 # Each screens runner writes its own failures file, since the runners' files land in one folder on the PR.
-FAILS_NAME=failures.txt; case "$PART" in screens-[2-6]) FAILS_NAME="failures-${PART#screens-}.txt" ;; esac
+FAILS_NAME=failures.txt; case "$PART" in screens-[1-9]|screens-[1-9][0-9]) FAILS_NAME="failures-${PART#screens-}.txt" ;; esac
 # The same flow named twice (its file and its after-theme file both changed) runs once.
 if [ ${#screens[@]} -gt 0 ]; then
   mapfile -t screens < <(printf '%s\n' "${screens[@]}" | sort -u)

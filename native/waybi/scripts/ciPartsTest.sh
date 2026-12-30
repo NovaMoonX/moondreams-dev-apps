@@ -15,7 +15,7 @@ run() { # name, expected lines (grep -x each), then env assignments
   rm -f "$out"
 }
 # The screens runners by the plan's rule, not a fixed count (the count moves with the flows and their measured times):
-# between one and six, the parts list names exactly that many, each runner's flows end by minute 60 (or it's six), and
+# between one and six, the parts list names exactly that many, each runner's flows end by END_BY_MIN (or it's MAX_RUNNERS), and
 # one fewer wouldn't (scripts/ciScreensPlan.py).
 by_rule() { # name, then env assignments for ciParts.sh; planned with the same changed flows and all-screens it gets
   local name=$1; shift
