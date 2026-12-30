@@ -628,18 +628,18 @@ export const toMatchBills = (
       planFrom,
       paysItself ? (paysItselfFrom[item.id] ?? 0) : 0,
     );
-    const firstPaidOn = (payments[item.id] ?? []).find(
-      ({ paid }) => paid !== null,
-    )?.dueOn;
+    // Read from the schedule as well as the first paid mark, since taking that mark back must leave its charge pickable.
+    const beganOn = Math.min(
+      version.payload.timing.schedule.anchor ?? addedOn,
+      (payments[item.id] ?? []).find(({ paid }) => paid !== null)?.dueOn ??
+        addedOn,
+    );
     return {
       id: item.id,
       name: version.payload.name,
       paysItself,
       since,
-      matchFrom:
-        firstPaidOn !== undefined && firstPaidOn < addedOn
-          ? Math.max(firstPaidOn, planFrom)
-          : since,
+      matchFrom: beganOn < addedOn ? Math.max(beganOn, planFrom) : since,
       cardId: version.payload.paidByCardId ?? null,
       accountId: resolvePayFromAccountId(version.payload.accountId, accounts),
       merchantKeys: matchKeys[item.id] ?? [],

@@ -2163,12 +2163,14 @@ export const selectUnheldIds = createSelector(
     selectBillPayments,
   ],
   (holderById, bills, goals, envelopes, payments) => {
-    const openBills = bills.filter(
-      ({ item, version }) =>
+    const openBills = bills.filter(({ item, version }) => {
+      const list = payments[item.id] ?? [];
+      return (
         version.payload.timing.schedule.kind !== 'once' ||
-        version.payload.timing.schedule.anchor === null ||
-        (payments[item.id] ?? []).some(({ paid }) => paid === null),
-    );
+        list.length === 0 ||
+        list.some(({ paid }) => paid === null)
+      );
+    });
     const result = new Set(
       [...openBills, ...goals, ...envelopes]
         .map(({ item }) => item.id)

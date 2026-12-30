@@ -330,7 +330,13 @@ assert.deepEqual(
 // toMatchBills / toAutoBills: every bill from Track up, the auto ones the old filter.
 {
   const version = (name: string, paysItself: boolean) => ({
-    payload: { name, paysItself, paidByCardId: null, accountId: null },
+    payload: {
+      name,
+      paysItself,
+      paidByCardId: null,
+      accountId: null,
+      timing: { schedule: { anchor: null } },
+    },
   });
   const bills = [
     { item: { id: 'a', createdAt: at(-90) }, version: version('Auto', true) },

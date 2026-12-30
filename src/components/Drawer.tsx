@@ -212,9 +212,17 @@ function Drawer({
     closeRef.current = onClose;
   });
 
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  // Closed and opened again before the library takes it down, it slides like any other.
+  useLayoutEffect(() => {
+    if (!props.isOpen && surfaceRef.current)
+      getDialog(surfaceRef.current)?.removeAttribute('data-swapped-in');
+  }, [props.isOpen]);
+
   useDrawnBeforePaint(isViewShown);
 
   const attach = useCallback((surface: HTMLDivElement | null) => {
+    surfaceRef.current = surface;
     if (!surface) return;
     markSwappedIn(surface);
     const detachSwipe = attachSwipe(surface, () => closeRef.current());

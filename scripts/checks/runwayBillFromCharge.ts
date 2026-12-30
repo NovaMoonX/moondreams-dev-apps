@@ -247,22 +247,30 @@ assert.equal(toChargePreset(charge).dueOn, chargedOn);
     [],
     'a month with no charge is never asked about',
   );
-  const [plain] = toMatchBills(
-    bills,
-    { mint: payments.mint.map((entry) => ({ ...entry, paid: null })) },
-    'link',
-    [],
-    [],
-    {},
-    utc(9, 1),
-    null,
-    {},
-    {},
+  const unpaid = {
+    mint: payments.mint.map((entry) => ({ ...entry, paid: null })),
+  };
+  const read = (list: typeof bills) =>
+    toMatchBills(list, unpaid, 'link', [], [], {}, utc(9, 1), null, {}, {});
+  assert.equal(
+    rankBillPayments({
+      charge: { ...waiting[0], date: first },
+      bills: read(bills),
+      matched: new Set(),
+    })[0]?.payment.dueOn,
+    first,
+    'the first charge can be picked again after it is taken back',
+  );
+  const [plain] = read(
+    bills.map((bill) => ({
+      ...bill,
+      item: { ...bill.item, createdAt: utc(10, 5) },
+    })),
   );
   assert.equal(
     plain.matchFrom,
     plain.since,
-    'a bill with no payment before it was added matches from that day',
+    'a bill that begins after it was added matches from that day',
   );
 }
 
@@ -280,6 +288,7 @@ assert.equal(toChargePreset(charge).dueOn, chargedOn);
     [
       bill('paid', 'once'),
       bill('open', 'once'),
+      bill('later', 'once'),
       bill('phone', 'monthly'),
     ] as unknown as Args[1],
     [],
@@ -287,10 +296,11 @@ assert.equal(toChargePreset(charge).dueOn, chargedOn);
     {
       paid: [{ paid: { on: utc(12, 26) } }],
       open: [{ paid: null }],
+      later: [],
       phone: [{ paid: { on: utc(12, 26) } }],
     } as unknown as Args[4],
   );
-  assert.deepEqual([...unheld], ['open', 'phone']);
+  assert.deepEqual([...unheld], ['open', 'later', 'phone']);
 }
 
 console.log('runway bill-from-charge checks passed');
