@@ -51,7 +51,17 @@ export type CircleRead = {
   name: string;
   members: CircleMember[];
   /** Who added each one (`createdBy`, `addedByName`), so two places with one name can be told apart. */
-  places: { pid: string; name: string; kind: string; createdBy?: string; addedByName?: string | null }[];
+  places: {
+    pid: string;
+    name: string;
+    kind: string;
+    createdBy?: string;
+    addedByName?: string | null;
+    /** Where it is, to tell whether someone's spot is in it. */
+    lat?: number;
+    lng?: number;
+    radiusM?: number;
+  }[];
 };
 
 /** Whether a member's circle hears when they come and go now: why not, if it doesn't. */
@@ -139,6 +149,89 @@ export function alertsFor(
   };
 }
 
+/** Whether a member's circle sees their spot now (`memberShows` in breakTimes.ts: `live`, `spot` or `goLive`). */
+export const showsSpot = ({ level, breakUntil, goLive }: CircleMember, nowMs: number): boolean => {
+  if (level === 'nothing' || (breakUntil !== null && breakUntil > nowMs)) return false;
+  return level !== 'places' || (goLive !== null && goLive.until > nowMs);
+};
+
+/** What the bell on their page hands over: the place they're at, and whether that was now or an older spot. */
+export type OpenedAt = { pid: string; isOld: boolean };
+
+/**
+ * The place the alerts open on when they come from the bell on someone's page (Nova, Dec 29): the one they're at, first
+ * and ready to change. Null, so the list stays as it is, unless a circle holding that place shows the viewer their spot
+ * right now. So a break, Hidden, a block or Arrive & leave never says where they are, even if it starts while this is
+ * open. The words come from the hand-over, since nothing here reads their spot: after `NOW_LASTS_MS` it isn't "now".
+ */
+export function placeNow(
+  view: AlertsFor,
+  ownerUid: string,
+  circles: CircleRead[],
+  openedAt: OpenedAt | null,
+  openForMs: number,
+  nowMs: number,
+): { place: AlertPlace; heading: string } | null {
+  if (openedAt === null) return null;
+  const place = view.places.find(({ pid }) => pid === openedAt.pid);
+  const isSeen = circles.some((circle) => {
+    const owner = circle.members.find((member) => member.uid === ownerUid);
+    if (!owner || !circle.places.some(({ pid }) => pid === openedAt.pid)) return false;
+    return showsSpot(owner, nowMs);
+  });
+  if (!place || !isSeen) return null;
+  return { place, heading: openedAt.isOld || openForMs > NOW_LASTS_MS ? 'Last seen there' : 'There now' };
+}
+
+/** Where someone is that isn't a place yet, as the bell on their page hands it over, and the circle they were seen in. */
+export type FromSpot = { cid: string; lat: number; lng: number; words: string };
+
+const EARTH_M = 6371000;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+/** Whether a spot is in a place, by the same measure as the map's line under their name (`placeAt`). */
+export function isIn(spot: { lat: number; lng: number }, place: { lat?: number; lng?: number; radiusM?: number }) {
+  if (place.lat === undefined || place.lng === undefined || place.radiusM === undefined) return false;
+  const h =
+    Math.sin(rad(place.lat - spot.lat) / 2) ** 2 +
+    Math.cos(rad(spot.lat)) * Math.cos(rad(place.lat)) * Math.sin(rad(place.lng - spot.lng) / 2) ** 2;
+  return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h))) <= place.radiusM;
+}
+
+/**
+ * What the alerts open on when they're somewhere the circle on the map has no place for. Another circle you share may
+ * have one: `place`, and it opens on that. Otherwise `add`, for **Add this place** in the circle you saw them in. Null,
+ * so the plain list, once that circle doesn't show you their spot (a break, Hidden, a block, Arrive & leave) or the
+ * spot is no longer new.
+ */
+export function newHere(
+  ownerUid: string,
+  circles: CircleRead[],
+  from: FromSpot | null,
+  openForMs: number,
+  nowMs: number,
+): { place: OpenedAt } | { add: FromSpot & { circleName: string } } | null {
+  if (from === null || openForMs > NOW_LASTS_MS) return null;
+  const seenIn = circles.filter((circle) =>
+    circle.members.some((member) => member.uid === ownerUid && showsSpot(member, nowMs)),
+  );
+  const circle = seenIn.find(({ cid }) => cid === from.cid);
+  if (!circle) return null;
+  const known = seenIn.flatMap(({ places }) => places).find((place) => isIn(from, place));
+  if (known) return { place: { pid: known.pid, isOld: false } };
+  return { add: { ...from, circleName: circle.name } };
+}
+
+/** How long "There now" stays true on a screen left open. */
+export const NOW_LASTS_MS = 5 * 60 * 1000;
+
+/** The rest of the places, once one is on top. */
+export const withoutPlace = (view: AlertsFor, pid: string | null): AlertsFor =>
+  pid === null ? view : { ...view, places: view.places.filter((place) => place.pid !== pid) };
+
+/** A group's places with the one on top, so a second Home under it still says who added it (addedByLine). */
+export const withPlaceNow = (places: AlertPlace[], now: AlertPlace | null): AlertPlace[] =>
+  now === null ? places : [now, ...places];
+
 /** One heading's places on Alerts about someone: the circle(s) they come from, or none with one shared circle. */
 export type AlertPlaceGroup = { key: string; heading: string | null; cid: string | null; places: AlertPlace[] };
 
@@ -206,9 +299,12 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
   return `${name} shares nothing with ${bold(circles)} right now`;
 }
 
-/** The heading over Kai's places: "Places in Family and Friends · Tell me when Kai". */
-export const placesHeading = (circles: SharedCircle[]) =>
-  `Places in ${listNames(circles.map((circle) => circle.name))}`;
+/** Whether the line under the title is needed: only when nothing reaches you, or you share no circle anymore. */
+export const saysWhyQuiet = ({ circles }: AlertsFor) => circles.every(({ state }) => state !== 'hears');
+
+/** The heading over Kai's places: "Places in Family and Friends", or "Other places" under the one they're at. */
+export const placesHeading = (circles: SharedCircle[], hasPlaceNow = false) =>
+  hasPlaceNow ? 'Other places' : `Places in ${listNames(circles.map((circle) => circle.name))}`;
 
 /**
  * Whether the line at the top (`ownerLine`) already says why no place sends anything: every circle you share is quiet, and

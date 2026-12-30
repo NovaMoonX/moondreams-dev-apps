@@ -93,8 +93,8 @@ export function roadRef(ref: string): string {
 }
 
 /** The place the spot is in, the nearest one when two overlap. */
-export function placeAt(spot: LatLon, places: readonly WherePlace[]): WherePlace | null {
-  let best: { place: WherePlace; meters: number } | null = null;
+export function placeAt<T extends WherePlace>(spot: LatLon, places: readonly T[]): T | null {
+  let best: { place: T; meters: number } | null = null;
   for (const place of places) {
     const meters = metersBetween(spot, { lat: place.lat, lon: place.lng });
     if (meters <= place.radiusM && (best === null || meters < best.meters)) best = { place, meters };
@@ -141,7 +141,8 @@ export function whereLine(input: WhereInput): string | null {
 
   if (isMoving(input)) {
     const speed = input.freshness === 'live' && input.speedMps !== null ? ` · ${formatSpeed(input.speedMps, units)}` : '';
-    const road = names?.road ?? null;
+    // A rough spot can be a street away, so it names no road (Dec 29, with the page's own exactness line gone).
+    const road = rough ? null : (names?.road ?? null);
     return `${road ? `On ${road}` : 'On the move'}${townPart}${speed}${awayPart}`;
   }
 

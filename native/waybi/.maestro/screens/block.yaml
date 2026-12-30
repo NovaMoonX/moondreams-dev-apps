@@ -41,17 +41,20 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 03-what-it-does
-# The message stays for four seconds, and waiting for the screen to settle can outlast it on a slow phone.
+# The message stays for four seconds, and one look at the screen can outlast that on a slow phone, so missing it is only
+# a warning (#2041's run, Dec 30: Kai was blocked and the message had been up and gone). What has to hold is that Kai is
+# blocked: their row says so, their page and usual row are gone, and their pin with them.
 - tapOn:
     id: person-sheet-block
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: You blocked Kai\.
-    timeout: 15000
+    timeout: 5000
+    optional: true
 - extendedWaitUntil:
     visible:
       id: blocked-row-seed-kai
-    timeout: 10000
+    timeout: 15000
 - assertNotVisible:
     id: person-page
 - assertNotVisible:
