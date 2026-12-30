@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import HelpTip from '@/components/HelpTip';
 import SectionDivider from '@/components/SectionDivider';
@@ -7,6 +7,7 @@ import { useNow } from '@/hooks/useNow';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
+import BankBadge from '@apps/runway/components/BankBadge';
 import { BillSheet } from '@apps/runway/components/BillRow';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { HELD_BREAKDOWN_WORDS } from '@apps/runway/constants';
@@ -40,6 +41,7 @@ interface HeldRow {
   id: string;
   name: string;
   emoji: string | null;
+  leading?: ReactNode;
   detail: string | null;
   cents: number;
   onOpen: () => void;
@@ -187,6 +189,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
       emoji: null,
       detail: null,
       cents: Math.max(0, balances.reserveByCard[card.id] ?? 0),
+      leading: <BankBadge name={card.issuer} linkId={card.linkId} />,
       onOpen: () => void leaveViewForTab('plan', 'cards'),
     }));
   };
@@ -228,6 +231,7 @@ function HeldBreakdownView({ kind, name, totalCents }: HeldBreakdownViewProps) {
                   itemId={row.id}
                   name={row.name}
                   emoji={row.emoji}
+                  leading={row.leading}
                   detail={row.detail}
                   figure={formatCents(row.cents)}
                   ariaLabel={mask(

@@ -16,7 +16,9 @@ import { formatCents } from '@/utils/moneyUtils';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
+import ItemBadge from '@apps/runway/components/ItemBadge';
 import RecordLineRow from '@apps/runway/components/RecordLineRow';
+import { useRecordedEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import {
   CONFIRM_WORDS,
   CORRECT_WORDS,
@@ -93,6 +95,7 @@ const describeDifference = (
 
 /** A confirmed day as it was planned and as it was confirmed: the figures, each difference with its note, and the lines that matched folded away. */
 function RecordScreen({ dayKey, onClose }: RecordScreenProps) {
+  const emojiOf = useRecordedEmojiResolver();
   const [isMatchedOpen, setIsMatchedOpen] = useState(false);
   const { isHidden } = useValuesHidden();
   const mask = useMaskedText();
@@ -256,6 +259,13 @@ function RecordScreen({ dayKey, onClose }: RecordScreenProps) {
                   {correction.payload.changes.map((change) => (
                     <BeforeAfterRow
                       key={change.lineId}
+                      leading={
+                        <ItemBadge
+                          name={change.name || DRAFT_WORDS.billFallback}
+                          emoji={emojiOf(change.emoji, change.itemId)}
+                          itemId={change.itemId}
+                        />
+                      }
                       title={
                         change.name === ''
                           ? DRAFT_WORDS.billFallback
