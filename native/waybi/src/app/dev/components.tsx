@@ -183,6 +183,12 @@ export default function Components() {
           <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' photo={null} onMap />
           <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' photo={null} onMap />
         </View>
+        {/* Power saving on: an old spot, a fresh one, and Live slowed for a low battery beside them, to tell apart. */}
+        <View testID='pin-saving-samples' collapsable={false} className='flex-row items-center gap-6 py-2'>
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' saving photo={null} onMap />
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' saving photo={SAMPLE_PHOTO} onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='recent' slowed photo={null} onMap />
+        </View>
       </View>
 
       <View className='gap-4'>

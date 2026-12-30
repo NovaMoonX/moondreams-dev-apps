@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
+import PausedSection from '@/components/PausedSection';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
+import { join } from '@moondreamsdev/dreamer-ui/utils';
 import { ChevronRight, FolderDown, Plus, X } from 'lucide-react';
 
 import { FacebookMark } from '@/components/BrandMarks';
@@ -268,7 +270,7 @@ function ItemsSection({
   }, [openId, openItem, status, items.length, onCloseThing]);
 
   const renderRow = (item: Item, index: number) => (
-    <li key={item.id}>
+    <li key={item.id} data-item-id={item.id}>
       <LazyMount estimatedHeight={ROW_HEIGHT} eager={index < EAGER_ROWS}>
         <ThingRow
           item={item}
@@ -427,23 +429,24 @@ function ItemsSection({
             <ChevronRight className='size-4' aria-hidden='true' />
           </Button>
         ))}
-      {hasMarketplaceThings &&
-        statusView === 'AVAILABLE' &&
-        !isSearching &&
-        !isPicking && (
-          <Button
-            type='button'
-            variant='tertiary'
-            className='border-border text-foreground! h-10 w-full justify-between gap-2 rounded-full border px-4 text-sm'
-            onClick={() => setIsExportingCsv(true)}
-          >
-            <FacebookMark className='size-4 shrink-0' />
-            <span className='flex-1 text-left'>
-              List these on Facebook Marketplace
-            </span>
-            <ChevronRight className='size-4' aria-hidden='true' />
-          </Button>
-        )}
+      {hasMarketplaceThings && statusView === 'AVAILABLE' && !isSearching && (
+        <Button
+          type='button'
+          variant='tertiary'
+          inert={isPicking}
+          className={join(
+            'border-border text-foreground! h-10 w-full justify-between gap-2 rounded-full border px-4 text-sm',
+            isPicking && 'opacity-50',
+          )}
+          onClick={() => setIsExportingCsv(true)}
+        >
+          <FacebookMark className='size-4 shrink-0' />
+          <span className='flex-1 text-left'>
+            List these on Facebook Marketplace
+          </span>
+          <ChevronRight className='size-4' aria-hidden='true' />
+        </Button>
+      )}
       {searched.length === 0 && items.length > 0 && (
         <p className='text-muted-foreground text-center text-sm'>
           Nothing matches that. Try another word.
@@ -458,8 +461,8 @@ function ItemsSection({
               : getEmptyText(statusView)}
           </p>
         )}
-      {bundlesInView.length > 0 && !isPicking && (
-        <>
+      {bundlesInView.length > 0 && (
+        <PausedSection isPaused={isPicking} className='space-y-4'>
           <SectionDivider label={`Bundles · ${bundlesInView.length}`} />
           <ul className='space-y-2'>
             {bundlesShown.map((bundle, index) => (
@@ -488,7 +491,7 @@ function ItemsSection({
             </Button>
           )}
           {shown.length > 0 && <SectionDivider label='Things' />}
-        </>
+        </PausedSection>
       )}
       {shown.length > 0 && (
         <ul className='space-y-2'>

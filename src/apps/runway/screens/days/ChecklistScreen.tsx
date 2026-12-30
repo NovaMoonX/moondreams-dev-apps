@@ -211,16 +211,6 @@ function ChecklistBillRow({
         logoItemId={line.itemId}
         detail={getDetail()}
         figure={amount}
-        slot={
-          isUnticked ? (
-            <span
-              className='grid size-5 shrink-0 place-items-center text-lg leading-none'
-              aria-hidden='true'
-            >
-              {emoji ?? Array.from(getLineTitle(line).trim())[0]?.toUpperCase()}
-            </span>
-          ) : undefined
-        }
         ariaLabel={`${getLineTitle(line)}, ${amount}`}
         tick={
           isUnticked
@@ -354,16 +344,6 @@ function ChecklistCostRow({
         detail={getProgress()}
         figure={amount}
         ariaLabel={`${name}, ${amount}`}
-        slot={
-          isAhead ? (
-            <span
-              className='grid size-5 shrink-0 place-items-center text-lg leading-none'
-              aria-hidden='true'
-            >
-              {horizon.emoji ?? Array.from(cost.name.trim())[0]?.toUpperCase()}
-            </span>
-          ) : undefined
-        }
         tick={
           isAhead
             ? undefined

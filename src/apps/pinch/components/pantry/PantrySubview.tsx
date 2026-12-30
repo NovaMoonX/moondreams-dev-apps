@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 
+import PausedSection from '@/components/PausedSection';
 import { Button } from '@moondreamsdev/dreamer-ui/components';
 import AppCheckbox from '@/components/AppCheckbox';
 import { useActionModal } from '@moondreamsdev/dreamer-ui/hooks';
@@ -227,7 +228,7 @@ function PantrySubview({
   const isWhole = isListShown && trimmed === '';
   const hasSwitch = isListShown && placesPresent.length > 1;
   const canSelect = isListShown && shownPackages.length >= 2;
-  const hasPastDueRow = isWhole && !isSelecting && pastBoxes.length > 0;
+  const hasPastDueRow = isWhole && pastBoxes.length > 0;
   const selectedPackages = shownPackages.filter((pkg) =>
     selection.ids.has(pkg.id),
   );
@@ -390,7 +391,7 @@ function PantrySubview({
     if (list.length === 1) {
       const [only] = list;
       return (
-        <li key={row.view.ingredientId}>
+        <li key={row.view.ingredientId} data-item-id={row.view.packages[0]?.id}>
           <PackageRow
             pkg={only}
             title={row.name}
@@ -405,7 +406,7 @@ function PantrySubview({
     const isListOpen = expanded.has(row.view.ingredientId);
     const tickedCount = list.filter((pkg) => selection.ids.has(pkg.id)).length;
     return (
-      <li key={row.view.ingredientId}>
+      <li key={row.view.ingredientId} data-item-id={row.view.packages[0]?.id}>
         <div className='flex items-start gap-1'>
           <label className='flex min-h-14 min-w-0 flex-1 cursor-pointer items-start gap-3 py-2 select-none'>
             <span className='mt-0.5 inline-flex shrink-0'>
@@ -463,7 +464,7 @@ function PantrySubview({
   };
 
   const renderRow = (row: PantryRowData) => (
-    <li key={row.view.ingredientId}>
+    <li key={row.view.ingredientId} data-item-id={row.view.packages[0]?.id}>
       <PantryRow
         view={row.view}
         name={row.name}
@@ -517,7 +518,6 @@ function PantrySubview({
       </p>
     );
     const isSplit =
-      !isSelecting &&
       rows.length >= PANTRY_SPLIT_MIN_ROWS &&
       rows.some(isNeedsLook) &&
       rows.some((row) => !isNeedsLook(row));
@@ -650,7 +650,6 @@ function PantrySubview({
     );
   const isIntroShown =
     isListShown &&
-    !isSelecting &&
     packages.length > 0 &&
     ingredientCount <= PANTRY_INTRO_MAX_INGREDIENTS;
 
@@ -676,10 +675,12 @@ function PantrySubview({
     >
       <div className='space-y-4'>
         {isIntroShown && (
-          <IntroCard icon='🥫' lead='What you have on hand.'>
-            Each package keeps its own amount and date, so two cartons of milk
-            can run out on different days.
-          </IntroCard>
+          <PausedSection isPaused={isSelecting}>
+            <IntroCard icon='🥫' lead='What you have on hand.'>
+              Each package keeps its own amount and date, so two cartons of milk
+              can run out on different days.
+            </IntroCard>
+          </PausedSection>
         )}
         <SectionHeader
           title={title}
@@ -743,16 +744,18 @@ function PantrySubview({
           />
         )}
         {hasPastDueRow && (
-          <PromptRow
-            icon='⏳'
-            title={getPackagesPastDueText(pastBoxes.length)}
-            actionLabel={getPackageTossAction(pastBoxes.length)}
-            isBusy={acting === 'TOSS'}
-            isDisabled={acting !== null}
-            onAction={() =>
-              void handleAct({ kind: 'TOSS', isPastOnly: true }, pastBoxes)
-            }
-          />
+          <PausedSection isPaused={isSelecting}>
+            <PromptRow
+              icon='⏳'
+              title={getPackagesPastDueText(pastBoxes.length)}
+              actionLabel={getPackageTossAction(pastBoxes.length)}
+              isBusy={acting === 'TOSS'}
+              isDisabled={acting !== null}
+              onAction={() =>
+                void handleAct({ kind: 'TOSS', isPastOnly: true }, pastBoxes)
+              }
+            />
+          </PausedSection>
         )}
         {getBody()}
       </div>

@@ -1186,7 +1186,7 @@ function PrioritiesScreen({ onClose }: PrioritiesScreenProps) {
         )}
         {lifted !== null ? (
           <div
-            className='sticky-day-bar bg-background border-border top-14! flex items-center justify-between gap-3 border-b py-1.5 [@media(max-height:499px)]:top-12! [@media(max-height:500px)]:py-0.5'
+            className='sticky-day-bar bg-background border-border top-[calc(var(--site-banner-inset,0px)+3.5rem)]! flex items-center justify-between gap-3 border-b py-1.5 [@media(max-height:499px)]:top-[calc(var(--site-banner-inset,0px)+3rem)]! [@media(max-height:500px)]:py-0.5'
             role='status'
           >
             <span className='block min-w-0 text-sm font-medium'>

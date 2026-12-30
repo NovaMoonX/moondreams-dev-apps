@@ -49,6 +49,8 @@ const FUNCTION_EXCEPTIONS: Record<string, string> = {
   'deletionCallables.ts': "the caller's own account",
   'inviteCallables.ts': 'making, using and removing from a circle; what members see of each other is up to the grants',
   'nudgeQuietPhones.ts': 'notifies people about their own phone',
+  'placeFromSpotCallable.ts':
+    'placeFromSpot.ts asks both ways before it saves or notifies (waybiPlaceFromSpot.ts checks it)',
   'placeSearchCallable.ts': 'looks up addresses, not people',
   'reportCallables.ts': "the caller's own report",
   'reportDeskJobs.ts': "Waybi's maker only, about the reports' own Drive folder",
