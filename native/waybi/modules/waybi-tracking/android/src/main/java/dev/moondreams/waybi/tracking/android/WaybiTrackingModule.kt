@@ -164,6 +164,8 @@ class WaybiTrackingModule : Module() {
         // they share with someone (src/tracking/powerSaveNotice.ts works it out from their circles and shares).
         Function("getPowerSaveNotice") { PowerSaveNotice.isOn(context) }
         Function("setPowerSaveNotice") { on: Boolean -> PowerSaveNotice.setOn(context, on) }
+        // The travel sign on this person's pin: their own switch, so an off sends no `travel` at all (#1786).
+        Function("setTravelSign") { on: Boolean -> LiveUploader.setTravelSign(context, on) }
         Function("setDevicePath") { path: String? -> PowerSaveNotice.setDevicePath(context, path) }
         Function("setSharingWindow") { fromMs: Double, untilMs: Double ->
             fun asMs(v: Double) = if (v.isFinite()) v.toLong() else if (v > 0) Long.MAX_VALUE else 0L

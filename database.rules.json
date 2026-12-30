@@ -20,6 +20,9 @@
           "stopAlerts": {
             ".validate": "newData.isBoolean()"
           },
+          "travelSign": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }

@@ -8,6 +8,12 @@ Everything the owner reports about Waybi, newest first: what he saw, where, what
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 30
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 9:10 AM | Asked about signs on a moving person's pin for walking, riding, biking or driving. At 9:13 AM, "Yes, that's fine" to a switch to turn your own sign off, on to start, and "Yes" to what it saves. | The travel sign comes back on main with the switch **Show how I get around** on the Sharing tab, under **On your pin** ([#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786)). Off, the phone never sends the sign. | In progress | Yes: "What is the small sign on someone's pin?" |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |

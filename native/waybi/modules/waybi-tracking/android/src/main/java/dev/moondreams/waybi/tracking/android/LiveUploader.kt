@@ -19,6 +19,7 @@ import dev.moondreams.waybi.tracking.Travel
 object LiveUploader {
     private const val PREFS = "waybi.live"
     private const val PAUSED = "pausedReason"
+    private const val TRAVEL_SIGN = "travelSign"
 
     /** One Live update as the core asked for it. */
     data class Update(val point: Point, val moving: Boolean, val travel: Travel?)
@@ -30,6 +31,17 @@ object LiveUploader {
     fun setPausedReason(context: Context, reason: String?) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PAUSED, reason).apply()
     }
+
+    /**
+     * The person's own switch for the travel sign (Sharing > How you get around, #1786). Off, the record never carries
+     * `travel`, so nobody sees a sign. On until they turn it off.
+     */
+    fun setTravelSign(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(TRAVEL_SIGN, on).apply()
+    }
+
+    private fun travelSignOn(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(TRAVEL_SIGN, true)
 
     private fun pausedReason(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAUSED, null)
@@ -78,7 +90,7 @@ object LiveUploader {
                 put("atMs", point.atMs)
                 point.speedMps?.let { put("speedMps", it) }
                 put("moving", update.moving)
-                update.travel?.let { put("travel", it.name.lowercase()) }
+                if (travelSignOn(context)) update.travel?.let { put("travel", it.name.lowercase()) }
                 pausedReason(context)?.let { put("paused", it) }
                 put("updatedAt", ServerValue.TIMESTAMP)
             }

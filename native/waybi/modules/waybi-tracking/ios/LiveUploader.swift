@@ -12,6 +12,12 @@ final class LiveUploader {
   private var waiting: (point: [String: Any], moving: Bool, travel: String?, uid: String)?
 
   private static let pausedKey = "waybi.live.pausedReason"
+  private static let travelSignKey = "waybi.live.travelSign"
+
+  /// The person's own switch for the travel sign (Sharing > How you get around, #1786): off, no `travel` is written.
+  static func setTravelSign(_ on: Bool) { UserDefaults.standard.set(on, forKey: travelSignKey) }
+
+  private var travelSignOn: Bool { UserDefaults.standard.object(forKey: Self.travelSignKey) as? Bool ?? true }
 
   /// Why Live is slowed, as the app said (`battery` or `saver`), or nil while it runs at the Live pace. Saved, so it
   /// outlives the app being closed while the core's restored state is still slowed.
@@ -69,7 +75,7 @@ final class LiveUploader {
     ]
     if let speed = point["speedMps"], !(speed is NSNull) { record["speedMps"] = speed }
     if let pausedReason { record["paused"] = pausedReason }
-    if let travel { record["travel"] = travel }
+    if let travel, travelSignOn { record["travel"] = travel }
     inFlight = true
     let sent = FirebaseBridge.update(["waybi/stream/\(uid)": record]) { [weak self] error in
       self?.queue.async {
