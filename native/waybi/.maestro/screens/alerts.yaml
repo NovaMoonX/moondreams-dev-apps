@@ -79,6 +79,11 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - takeScreenshot: alerts-about-you
 - tapOn: By place
+# Two places with one name in a circle (your School and Kai's) say who added each (Dec 30).
+- scrollUntilVisible:
+    element: Added by Kai
+    direction: DOWN
+- assertVisible: Added by you
 - scrollUntilVisible:
     element:
       id: heard-here-seed-circle-friends-seedplace-park
