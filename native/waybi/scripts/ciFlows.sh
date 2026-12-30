@@ -807,6 +807,11 @@ if { runs live || runs live-doze; } && [ "${LIVE_CLOSED:-false}" = true ]; then
     echo "Probe (#2051): Live with Waybi closed is left out."
   elif ! bash scripts/ciLiveClosed.sh; then
     status=1
+    # Where Live stopped: the tracking service's own lines (development builds), each event with its mode and Live,
+    # each wake planned and fired, each Live send asked and written (Dec 30, #2022's unexplained stop).
+    echo "::group::Live with Waybi closed: the tracking service's trace (newest 400 lines)"
+    timeout 30 adb logcat -d -s WaybiTracking:I < /dev/null 2>/dev/null | grep " trace " | cut -c1-300 | tail -n 400
+    echo "::endgroup::"
   fi
 fi
 check_planned

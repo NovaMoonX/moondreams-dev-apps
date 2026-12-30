@@ -248,9 +248,26 @@ internal object TrackingController {
     fun send(event: Event) {
         thread.execute {
             val r = engine.process(state, event)
+            traceEvent(event, r)
             commit(r.state, r.commands)
         }
     }
+
+    /**
+     * Development builds only (the phone checks' build): one line per event with the mode, Live, the next wake and the
+     * commands, so a failed Live check shows where Live stopped (#2022's run of Dec 30: one Live send, then none for 3
+     * minutes, unexplained). Release builds log nothing here: no places in a release's log.
+     */
+    private fun traceEvent(event: Event, r: dev.moondreams.waybi.tracking.Result) {
+        if (!debuggable()) return
+        val what = when (event) {
+            is Event.Sample -> "Sample(acc=${event.point.accuracyM} at=${event.point.atMs} speed=${event.point.speedMps} ${event.point.source})"
+            else -> event::class.simpleName ?: "event"
+        }
+        Log.i(TAG, "trace event=$what mode=${state.mode}->${r.state.mode} live=${r.state.liveMode} liveSentMs=${r.state.liveSentMs} wakeAt=${r.state.wakeAtMs} cmds=${r.commands.joinToString { it::class.simpleName ?: "?" }}")
+    }
+
+    fun debuggable(): Boolean = ::context.isInitialized && (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun attach(s: TrackingService) {
         service = s
@@ -601,10 +618,12 @@ internal object TrackingController {
     private val timer = Handler(Looper.getMainLooper())
     private val timerTick = Runnable {
         counters.add("wakes.timer")
+        if (debuggable()) Log.i(TAG, "trace timer wake fired now=${now()}")
         send(Event.Tick(now()))
     }
 
     private fun scheduleWake(atMs: Long?) {
+        if (debuggable()) Log.i(TAG, "trace wake planned at=$atMs in=${atMs?.let { it - now() }}")
         timer.removeCallbacks(timerTick)
         if (atMs != null) {
             val inMs = atMs - now()
