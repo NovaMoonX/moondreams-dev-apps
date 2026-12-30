@@ -38,4 +38,19 @@ PY
 else
   echo "::warning::PyYAML isn't installed here, so the flows weren't parsed as YAML."
 fi
-echo "Maestro selectors: no unescaped pattern characters, no bare yes or no; every flow parses."
+# After a sign-in, a flow can land on any of these. sign-in.yaml waits for them, so the rules step before it must too: it
+# left out the location ask, so location-ask's second try, signed in as someone who had agreed on the first, could
+# never pass (#2041's run, Dec 30).
+landings='Your account|Start a circle or join one|Your circles|Map|Waybi keeps an eye out'
+rules_wait=$(grep -m1 -P '^\s*visible: A few rules first\|' .maestro/ci/subflows/agree-to-rules.yaml || true)
+if ! grep -qF "visible: $landings" .maestro/ci/sign-in.yaml; then
+  echo "::error::sign-in.yaml's list of where a sign-in can land changed. Update it here and in subflows/agree-to-rules.yaml too."
+  exit 1
+fi
+while IFS= read -r landing; do
+  case "$rules_wait|" in
+    *"|$landing|"*) ;;
+    *) echo "::error::subflows/agree-to-rules.yaml doesn't wait for \"$landing\", where someone who already agreed can land."; exit 1 ;;
+  esac
+done <<< "${landings//|/$'\n'}"
+echo "Maestro selectors: no unescaped pattern characters, no bare yes or no; every flow parses; the rules step waits for every place a sign-in lands."
