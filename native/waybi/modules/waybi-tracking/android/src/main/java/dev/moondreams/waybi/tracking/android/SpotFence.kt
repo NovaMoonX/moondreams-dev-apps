@@ -57,7 +57,10 @@ object SpotFence {
             val client = LocationServices.getGeofencingClient(context)
             client.removeGeofences(SpotFenceReceiver.pendingIntent(context))
             client.addGeofences(request, SpotFenceReceiver.pendingIntent(context))
-                .addOnSuccessListener { TrackingController.counters.add("spotFence.put") }
+                .addOnSuccessListener {
+                    TrackingController.counters.add("spotFence.put")
+                    TrackingController.timeline("spot fence up")
+                }
                 .addOnFailureListener { TrackingController.counters.add("errors.spotFence") }
             null
         } catch (e: SecurityException) {
@@ -71,6 +74,7 @@ object SpotFence {
         if (!p.contains(TRIES)) return
         p.edit().clear().apply()
         remove(context)
+        TrackingController.timeline("spot fence removed: the service is back")
     }
 
     /** Tracking stopped or the person signed out. */
@@ -91,6 +95,7 @@ class SpotFenceReceiver : BroadcastReceiver() {
         }
         val entered = event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER
         TrackingController.counters.add(if (entered) "spotFence.enter" else "spotFence.exit")
+        TrackingController.timeline(if (entered) "spot fence event: enter" else "spot fence event: exit")
         TrackingController.resumeFromSpotFence(context)
     }
 

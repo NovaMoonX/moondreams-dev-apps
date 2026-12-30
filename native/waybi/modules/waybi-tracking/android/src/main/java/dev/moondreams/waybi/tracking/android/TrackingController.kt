@@ -193,6 +193,9 @@ internal object TrackingController {
 
     fun isServiceRunning() = service != null
 
+    /** One line per step of getting tracking back after a gap (#2051), for the power saving check to read in order. */
+    fun timeline(step: String) = Log.i("WaybiTimeline", step)
+
     /**
      * The 15-minute check found the service missing (#2051): put the spot fence up around the last spot, so its event
      * can start the service. Counted as spotFence.asked or spotFence.skipped.<why>.
@@ -213,7 +216,9 @@ internal object TrackingController {
             counters.add("spotFence.serviceAlready")
             return
         }
-        counters.add(if (startService(needBackground = true)) "spotFence.serviceStarted" else "spotFence.serviceRefused")
+        val started = startService(needBackground = true)
+        timeline(if (started) "service start asked from the spot fence" else "service start from the spot fence refused")
+        counters.add(if (started) "spotFence.serviceStarted" else "spotFence.serviceRefused")
         restoreState()
     }
 
@@ -250,6 +255,7 @@ internal object TrackingController {
     fun attach(s: TrackingService) {
         service = s
         counters.add("service.started")
+        timeline("service running")
         SpotFence.serviceBack(context)
         serviceStarting = false
         thread.execute {
@@ -269,6 +275,7 @@ internal object TrackingController {
         if (service !== s) return
         service = null
         counters.add("service.stopped")
+        timeline("service gone")
         // Gone while tracking (not stopped by the core): carry on without it rather than go quiet.
         thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
     }

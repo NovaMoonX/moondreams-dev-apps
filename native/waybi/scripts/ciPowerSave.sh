@@ -44,6 +44,13 @@ restore_phone() {
     feed; sleep 3; feed; sleep 3; feed
   fi
 }
+# One counter's value now (0 if none), from the same saved counters counters() prints.
+counter_now() {
+  local f
+  for f in $(timeout 20 adb shell "run-as $PKG ls shared_prefs" < /dev/null 2>/dev/null | tr -d '\r'); do
+    timeout 20 adb shell "run-as $PKG cat shared_prefs/$f" < /dev/null 2>/dev/null || true
+  done | grep -oE "$1&quot;:[0-9]+" | grep -oE '[0-9]+$' | sort -n | tail -n 1 | grep . || echo 0
+}
 counters() {
   local f
   echo "::group::Tracking counters on the phone${1:+ ($1)}"
@@ -345,11 +352,44 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   echo "::group::Morning: the phone's log after the mode ended"
   after_push | grep -E "WaybiTracking|WaybiCI|ActivityManager.*$PKG|can not have location|SpotFence|Geofence" | tail -n 60 || true
   echo "::endgroup::"
+  # The steps in order (#2051): mode off, the 15-minute check, the fence, its event, Android's reason for each service
+  # start, the service gone or the fence removed, and the first spot on the server.
+  echo "::group::Morning ($MORNING_CASE): the steps in order"
+  echo "$(date -u -d @"$PUSHED" '+%H:%M:%S') UTC  mode off (test's clock)"
+  after_push | grep -E "WaybiTimeline|Background started FGS|can not have location" \
+    | sed -E 's/^([0-9-]+ [0-9:.]+).*(WaybiTimeline: |W ActivityManager: |I ActivityManager: )/\1  /' \
+    | sed -E 's/(Background started FGS: [A-Za-z]+).*(reasonCode:[A-Z_]+).*/\1 (\2)/' | cut -c1-200
+  [ "$fresh" = yes ] && echo "$(date -u -d @"$(( PUSHED + TOOK ))" '+%H:%M:%S') UTC  first spot on the server (test's clock)"
+  echo "::endgroup::"
   if after_push | grep -q "can not have location"; then
     note "Morning ($MORNING_CASE): Android started the service from the background WITHOUT location access."
   fi
   note "Morning ($MORNING_CASE): a new spot came: $fresh (${TOOK} s after the mode ended)."
   [ "$fresh" = yes ] || fail "the morning after power saving ($MORNING_CASE): no new spot reached the server within 20 minutes of the mode ending."
+  # The probe's pass, named before it ran (#2051, the coordinator, Dec 30): only the fence may start the service
+  # (PROBE_MORNING), its event within 10 minutes of it going up, Android naming the geofence as the reason, and the
+  # service's own fixes still coming 10 minutes later at the pace Waybi asks for while still (one about every 5 min).
+  if [ -n "${PROBE_MORNING:-}" ]; then
+    up=$(after_push | grep -m1 "WaybiTimeline: spot fence up" | awk '{print $2}')
+    ev=$(after_push | grep -m1 -E "WaybiTimeline: spot fence event" | awk '{print $2}')
+    secs() { [ -n "$1" ] && date -u -d "1970-01-01 ${1%.*}" +%s || echo ""; }
+    [ -n "$up" ] || fail "probe ($MORNING_CASE): the spot fence never went up."
+    [ -n "$ev" ] || fail "probe ($MORNING_CASE): the spot fence went up at $up but sent no event."
+    gap=$(( $(secs "$ev") - $(secs "$up") ))
+    [ "$gap" -le 600 ] || fail "probe ($MORNING_CASE): the fence's event came $gap s after it went up (pass: 600)."
+    reason=$(after_push | grep "Background started FGS: Allowed" | grep -oE "reasonCode:[A-Z_]+" | tail -n 1)
+    note "probe ($MORNING_CASE): fence up $up, event $ev ($gap s), service allowed with $reason."
+    case "$reason" in *GEOFENC*) ;; *) fail "probe ($MORNING_CASE): Android allowed the service start with $reason, not a geofence.";; esac
+    own0=$(counter_now samples.requested)
+    gone0=$(counter_now service.stopped)
+    feed_for 600
+    own1=$(counter_now samples.requested)
+    gone1=$(counter_now service.stopped)
+    note "probe ($MORNING_CASE): the service's own fixes in the 10 minutes after: $(( own1 - own0 )); passive $(counter_now samples.passive), fallback $(counter_now samples.fallback); service stopped meanwhile: $(( gone1 - gone0 ))."
+    [ $(( own1 - own0 )) -ge 2 ] || fail "probe ($MORNING_CASE): the service got $(( own1 - own0 )) fixes of its own in 10 minutes (pass: 2, one every 5 minutes)."
+    [ "$gone1" = "$gone0" ] || fail "probe ($MORNING_CASE): the service stopped during the 10 minutes."
+    echo "Probe ($MORNING_CASE): a geofence event started the tracking service ($reason), and it kept getting fixes for 10 minutes." >> "$OUT/proved.txt"
+  fi
   echo "Tracking after power saving: the morning case ($MORNING_CASE), with the first push spent, brought a new spot ${TOOK} s after the mode ended." >> "$OUT/proved.txt"
 
   # The notifications, with Waybi in the background so Android shows them itself, as it would from the server.
