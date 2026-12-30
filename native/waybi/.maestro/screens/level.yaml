@@ -27,9 +27,12 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible: They hear when you come and go
     timeout: 5000
+# To the last member row, your own: on the folded Fold the heading was already on screen, so a scroll to it moved
+# nothing and the picture showed the last row behind Invite people (#2022's run of Dec 30).
 - scrollUntilVisible:
-    element: IN THIS CIRCLE
+    element: .*\(you\)
     direction: DOWN
+    timeout: 15000
 - takeScreenshot: circle-page-bottom
 - tapOn:
     id: circle-sees-link
