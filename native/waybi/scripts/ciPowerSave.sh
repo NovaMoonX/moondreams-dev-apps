@@ -341,11 +341,15 @@ if timeout 30 adb root < /dev/null > /dev/null 2>&1 && timeout 30 adb wait-for-d
   done
   [ "$MORNING_CASE" = moved ] && PLACE=C
   HELD=$(date +%s)
+  # The probes (#2054, #2055) only show that a fence event starts the service and fixes keep coming, and the fence
+  # doesn't look at the last spot's age (SpotFence, SpotFencePolicy), so they hold the mode 90 s (the coordinator,
+  # Dec 30). The real case, and #2053's rounds, keep the full wait past staleAfterMs.
+  HOLD_MS=1230000; [ -n "${PROBE_MORNING:-}" ] && HOLD_MS=90000
   while :; do
     phone_ms=$(timeout 10 adb shell date +%s%3N < /dev/null | tr -d '\r')
     age_ms=$(( ${phone_ms:-0} - $(newest_key) ))
-    [ "$age_ms" -gt 1230000 ] && break
-    [ $(( $(date +%s) - HELD )) -gt 1800 ] && fail "the last spot didn't pass 20 minutes old with the mode on."
+    [ "$age_ms" -gt "$HOLD_MS" ] && break
+    [ $(( $(date +%s) - HELD )) -gt 1800 ] && fail "the last spot didn't pass $(( HOLD_MS / 1000 )) s old with the mode on."
     feed; sleep 10
   done
   ALIVE=$(adb shell pidof $PKG < /dev/null | tr -d '\r')
