@@ -28,6 +28,8 @@ export interface Selection {
   isActive: boolean;
   ids: ReadonlySet<string>;
   start: () => void;
+  /** Starts the mode with these ids ticked (a row pressed and held), or ticks them like `toggle` when it is already on. */
+  begin: (ids: readonly string[]) => void;
   exit: () => void;
   /** Ticks every id given, or unticks them all when they are all ticked already: one tap on a row that stands for several, or on a "select all" shortcut. */
   toggle: (ids: readonly string[]) => void;
@@ -43,6 +45,11 @@ export function useSelection(
   const isActive = selected !== null;
 
   const start = useCallback(() => setSelected(NOTHING), []);
+  const begin = useCallback(
+    (ids: readonly string[]) =>
+      setSelected((current) => toggleIds(current ?? NOTHING, ids)),
+    [],
+  );
   const exit = useCallback(() => setSelected(null), []);
   const toggle = useCallback(
     (ids: readonly string[]) =>
@@ -95,8 +102,8 @@ export function useSelection(
   }, [isActive, exit]);
 
   const selection = useMemo(
-    () => ({ isActive, ids: selected ?? NOTHING, start, exit, toggle }),
-    [isActive, selected, start, exit, toggle],
+    () => ({ isActive, ids: selected ?? NOTHING, start, begin, exit, toggle }),
+    [isActive, selected, start, begin, exit, toggle],
   );
   return selection;
 }

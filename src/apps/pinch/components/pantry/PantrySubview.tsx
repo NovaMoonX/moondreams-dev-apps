@@ -373,6 +373,18 @@ function PantrySubview({
     [rows],
   );
 
+  const beginSelection = selection.begin;
+  const handleHoldRow = useCallback(
+    (ingredientId: string) => {
+      const row = rows.find(
+        (entry) => entry.view.ingredientId === ingredientId,
+      );
+      setExpanded(new Set());
+      beginSelection((row?.view.packages ?? []).map((pkg) => pkg.id));
+    },
+    [rows, beginSelection],
+  );
+
   const renderSelectRow = (row: PantryRowData) => {
     const list = row.view.packages;
     if (list.length === 1) {
@@ -457,6 +469,7 @@ function PantrySubview({
         name={row.name}
         soonDays={soonDays}
         onOpen={handleOpenRow}
+        onLongPress={canSelect ? handleHoldRow : undefined}
       />
     </li>
   );

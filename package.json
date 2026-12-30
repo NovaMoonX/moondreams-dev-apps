@@ -120,6 +120,7 @@
     "check:device-writes": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/deviceWrites.ts",
     "check:z-layers": "node scripts/checks/zLayers.ts",
     "check:back-layers": "node scripts/checks/backLayers.ts",
+    "check:selection-hold": "node scripts/checks/selectionHold.ts",
     "check:undo-window": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/undoWindow.ts",
     "check:app-people": "node scripts/checks/appPeople.ts",
     "check:journeys": "node scripts/checks/journeys.ts",

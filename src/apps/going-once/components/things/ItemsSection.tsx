@@ -278,8 +278,7 @@ function ItemsSection({
           onLongPress={
             !isFinished && !isPicking && isPickable(item)
               ? () => {
-                  selection.start();
-                  selection.toggle([item.id]);
+                  selection.begin([item.id]);
                 }
               : undefined
           }

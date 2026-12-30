@@ -211,10 +211,6 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
   const ticked = shown.filter((item) => selection.ids.has(item.id));
   const isAllShownTicked =
     shownIds.length > 0 && shownIds.every((id) => selection.ids.has(id));
-  const beginWith = (id: string) => {
-    selection.start();
-    selection.toggle([id]);
-  };
   const [lastBulk, setLastBulk] = useState<{
     before: Record<string, string>;
     accountName: string | null;
@@ -399,7 +395,7 @@ function HeldInPromptScreen({ onClose }: HeldInPromptScreenProps) {
       renderTickRow(item)
     ) : (
       <li key={item.id} className='flex flex-wrap items-center gap-3 p-3'>
-        <HoldToSelect onHold={() => beginWith(item.id)}>
+        <HoldToSelect onHold={() => selection.begin([item.id])}>
           {renderRowText(item, item.howItBuilds)}
         </HoldToSelect>
         <AccountField

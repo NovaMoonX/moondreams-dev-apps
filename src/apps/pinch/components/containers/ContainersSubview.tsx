@@ -416,6 +416,11 @@ function ContainersSubview({
     (boxes: Container[]) => toggleBoxes(boxes.map(({ id }) => id)),
     [toggleBoxes],
   );
+  const beginBoxes = selection.begin;
+  const handleHold = useCallback(
+    (boxes: Container[]) => beginBoxes(boxes.map(({ id }) => id)),
+    [beginBoxes],
+  );
   const getTitleOf = (box: Container) =>
     getContainerTitle(box, recipesById, mealsById);
 
@@ -548,6 +553,7 @@ function ContainersSubview({
           isSelecting={isSelecting}
           isSelected={boxes.every((box) => selection.ids.has(box.id))}
           onToggle={handleToggle}
+          onLongPress={canSelect ? handleHold : undefined}
         />
       </li>
     );

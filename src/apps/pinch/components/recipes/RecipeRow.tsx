@@ -8,6 +8,7 @@ import { ChevronRight } from 'lucide-react';
 
 import MacroStats from '@/components/MacroStats';
 import StarButton from '@/components/StarButton';
+import { useLongPress } from '@/hooks/useLongPress';
 import { useAppSelector } from '@/store';
 import StockLine from '@apps/pinch/components/containers/StockLine';
 import CoverImage from '@apps/pinch/components/shared/CoverImage';
@@ -39,6 +40,8 @@ interface RecipeRowProps {
   isSelecting?: boolean;
   isSelected?: boolean;
   onToggle?: (id: string) => void;
+  /** Press and hold (right-click on a computer): starts picking several. */
+  onLongPress?: (id: string) => void;
 }
 
 function RecipeRow({
@@ -52,7 +55,9 @@ function RecipeRow({
   isSelecting = false,
   isSelected = false,
   onToggle,
+  onLongPress,
 }: RecipeRowProps) {
+  const longPress = useLongPress(() => onLongPress?.(recipe.id));
   const nutrition = useAppSelector(selectRecipeNutrition).get(recipe.id);
   const show = useAppSelector(selectShowNutrition);
   const stock = useAppSelector(
@@ -133,8 +138,15 @@ function RecipeRow({
       <Button
         type='button'
         variant='tertiary'
-        onClick={() => onOpen(recipe.id)}
-        className='h-auto w-full items-start justify-start gap-3 px-0! py-2 text-left'
+        {...(onLongPress ? longPress : {})}
+        onClick={(event) => {
+          if (onLongPress) longPress.onClick(event);
+          if (!event.defaultPrevented) onOpen(recipe.id);
+        }}
+        className={join(
+          'h-auto w-full items-start justify-start gap-3 px-0! py-2 text-left',
+          onLongPress && 'select-none [-webkit-touch-callout:none]',
+        )}
       >
         {cover}
         {text}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ListChecks, ListPlus, Mail } from 'lucide-react';
 
 import { Button } from '@moondreamsdev/dreamer-ui/components';
@@ -6,6 +6,7 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 
 import HelpTip from '@/components/HelpTip';
 import SectionDivider from '@/components/SectionDivider';
+import SectionHeader from '@/components/SectionHeader';
 import SelectionBar from '@/components/SelectionBar';
 import { EMAIL_WORDS } from '@apps/runway/components/emailWords';
 import SortingPausedRow from '@apps/runway/components/SortingPausedRow';
@@ -17,6 +18,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { store, useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
+import { keepInPlace } from '@/utils/keepInPlace';
 import { formatCents } from '@/utils/moneyUtils';
 import CoverShortfallSheet, {
   type CoverChoice,
@@ -93,6 +95,7 @@ function NeedsHomeRow({
   kind = null,
   tick,
   onOpen,
+  onHold,
 }: {
   purchase: OpenPurchase;
   sourceName: string;
@@ -104,6 +107,8 @@ function NeedsHomeRow({
   /** Select mode: the row ticks instead of opening. */
   tick?: { checked: boolean; onChange: (checked: boolean) => void };
   onOpen: () => void;
+  /** Press and hold: starts select mode with this row ticked. */
+  onHold?: () => void;
 }) {
   const { isHidden } = useValuesHidden();
   const brand = borrowPurchaseBrand(
@@ -175,6 +180,7 @@ function NeedsHomeRow({
         tick ? { ...tick, label: NEEDS_HOME_WORDS.selectRow(title) } : undefined
       }
       onOpen={tick ? undefined : onOpen}
+      onLongPress={onHold}
     />
   );
 }
@@ -251,6 +257,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
   const { user } = useAuth();
   const { addToast } = useToast();
   const selection = useSelection();
+  const chargesRef = useRef<HTMLUListElement>(null);
   const [openId, setOpenIdNow] = useState<string | null>(null);
   const [openedSnapshot, setOpenedSnapshot] = useState<OpenPurchase | null>(
     null,
@@ -542,26 +549,47 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
       : NEEDS_HOME_WORDS.moveKind;
   };
 
-  const chargesTrailing = selection.isActive ? (
-    <span className='flex items-center gap-1'>
-      <Button
-        type='button'
-        variant='tertiary'
-        size='sm'
-        onClick={() => selection.toggle(charges.map((entry) => entry.id))}
-      >
-        {isAllTicked ? NEEDS_HOME_WORDS.clearAll : NEEDS_HOME_WORDS.selectAll}
-      </Button>
-      <Button
-        type='button'
-        variant='tertiary'
-        size='sm'
-        onClick={selection.exit}
-      >
-        {NEEDS_HOME_WORDS.cancelSelect}
-      </Button>
-    </span>
-  ) : (
+  const holdRow = (id: string) => {
+    const index = charges.findIndex((entry) => entry.id === id);
+    keepInPlace(
+      () => chargesRef.current?.children[index] ?? null,
+      () => selection.begin([id]),
+    );
+  };
+
+  const selectingHeader = (
+    <SectionHeader
+      title={NEEDS_HOME_WORDS.chargesHeading}
+      action={
+        <span className='flex items-center gap-2'>
+          <Button
+            type='button'
+            variant='secondary'
+            size='sm'
+            rounded='full'
+            className='h-7 px-3 whitespace-nowrap'
+            onClick={() => selection.toggle(charges.map((entry) => entry.id))}
+          >
+            {isAllTicked
+              ? NEEDS_HOME_WORDS.clearAll
+              : NEEDS_HOME_WORDS.selectAll}
+          </Button>
+          <Button
+            type='button'
+            variant='secondary'
+            size='sm'
+            rounded='full'
+            className='h-7 px-3 whitespace-nowrap'
+            onClick={selection.exit}
+          >
+            {NEEDS_HOME_WORDS.cancelSelect}
+          </Button>
+        </span>
+      }
+    />
+  );
+
+  const selectChip = (
     <Button
       type='button'
       variant='base'
@@ -668,11 +696,20 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
             )}
             {charges.length > 0 && (
               <div className='space-y-2'>
-                <SectionDivider
-                  label={NEEDS_HOME_WORDS.chargesHeading}
-                  trailing={chargesTrailing}
-                />
-                <ul className='border-border divide-border bg-card divide-y rounded-2xl border'>
+                {selection.isActive ? (
+                  <div className='sticky-day-bar bg-background py-2'>
+                    {selectingHeader}
+                  </div>
+                ) : (
+                  <SectionDivider
+                    label={NEEDS_HOME_WORDS.chargesHeading}
+                    trailing={selectChip}
+                  />
+                )}
+                <ul
+                  ref={chargesRef}
+                  className='border-border divide-border bg-card divide-y rounded-2xl border'
+                >
                   {charges.map((purchase) => (
                     <NeedsHomeRow
                       key={purchase.id}
@@ -687,6 +724,7 @@ function NeedsHomeList({ onClose }: NeedsHomeScreenProps) {
                           : undefined
                       }
                       onOpen={() => setOpenId(purchase.id)}
+                      onHold={() => holdRow(purchase.id)}
                     />
                   ))}
                 </ul>

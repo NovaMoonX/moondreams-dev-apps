@@ -819,6 +819,11 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
     (id: string) => toggleSelection([id]),
     [toggleSelection],
   );
+  const beginSelection = selection.begin;
+  const holdOne = useCallback(
+    (id: string) => beginSelection([id]),
+    [beginSelection],
+  );
   useBackStep(isSelecting, selection.exit);
 
   const isSectioned = activeSort.key === 'default' && !isSearching;
@@ -873,6 +878,7 @@ function RecipesScreen({ uid, openIdeaId, openRecipeId }: RecipesScreenProps) {
         isSelecting={isSelecting}
         isSelected={selection.ids.has(recipe.id)}
         onToggle={toggleOne}
+        onLongPress={canSelect ? holdOne : undefined}
       />
     </li>
   );

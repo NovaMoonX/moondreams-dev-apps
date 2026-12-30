@@ -207,6 +207,8 @@ function ChecklistBillRow({
     <>
       <ItemRow
         name={getLineTitle(line)}
+        emoji={emoji}
+        logoItemId={line.itemId}
         detail={getDetail()}
         figure={amount}
         slot={
@@ -348,6 +350,7 @@ function ChecklistCostRow({
     <>
       <ItemRow
         name={name}
+        emoji={horizon.emoji}
         detail={getProgress()}
         figure={amount}
         ariaLabel={`${name}, ${amount}`}

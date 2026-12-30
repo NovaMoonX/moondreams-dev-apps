@@ -7,7 +7,7 @@ Part of the repo conventions (see `CLAUDE.md` "Read before you touch"). These fi
 - Use the project import aliases instead of relative paths when available.
 - Timestamp display goes through the shared date/time helpers in `src/utils/formatUtils.ts` (`formatDateTime` for a shared timestamp), never inline `Date` formatting.
 - A user or member avatar is the shared `UserAvatar` (`src/ui/UserAvatar.tsx`), not a raw `Avatar`, given the person's photo (`useUserInfo`); a phone app has one such component of its own, with `photo` a required prop (Waybi's `PersonPicture`). `check:person-pictures` holds both (`design-ux.md` "A person looks the same everywhere").
-- Press and hold (with right-click and the context-menu key on a computer) is `@/hooks/useLongPress`, never a timer in a component.
+- Press and hold (with right-click and the context-menu key on a computer) is `@/hooks/useLongPress`, never a timer in a component. On a list with a pick-several mode it calls `useSelection`'s `begin([id])`, which starts the mode with that row ticked (`check:selection-hold`).
 - Debounce with `@/hooks/useDebounce` (`useDebouncedValue` / `useDebouncedCallback`) and its shared `DEBOUNCE_MS` presets, never a hand-rolled `setTimeout` debounce or a per-file delay constant.
 - Component syntax is `export function ComponentName` (or `function ComponentName` + `export default ComponentName`).
 

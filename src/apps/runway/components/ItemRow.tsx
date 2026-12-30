@@ -44,6 +44,8 @@ interface ItemRowProps {
   nameLines?: 2 | 3;
   /** Replaces the badge (a date chip on an income day). */
   leading?: ReactNode;
+  /** A ticked row that stands for no item (a move, named by its amount) has no badge beside its tick. */
+  isMarkless?: boolean;
   /** The single most useful fact, on one muted line. */
   detail?: string | null;
   /** A picture in the detail's place (two accounts and an arrow); its words belong in `ariaLabel`. */
@@ -113,6 +115,7 @@ function ItemRow({
   nameLines = 2,
   emoji = null,
   leading,
+  isMarkless = false,
   detail,
   detailNode,
   detailLead = null,
@@ -179,7 +182,7 @@ function ItemRow({
       itemId={logoItemId ?? itemId ?? null}
     />
   );
-  const badge = tick ? null : isFaded ? (
+  const badge = isFaded ? (
     <span className='contents [&>*]:opacity-45'>{shownBadge}</span>
   ) : (
     shownBadge
@@ -447,6 +450,7 @@ function ItemRow({
             else onOpen?.();
           }}
         >
+          {tick && !isMarkless && badge}
           {text}
         </Button>
         {onOpen && (
