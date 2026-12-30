@@ -4,6 +4,35 @@ The owner's decisions on Waybi, newest first, with her words where we have them.
 
 How the lanes work is in [lanes.md](lanes.md).
 
+## Agreed features
+
+Every feature the owner agreed to that people don't have yet. A row is written in the same turn as his answer ([pipeline.md](../conventions/pipeline.md) "A feature the owner agrees to goes on the app's list"). **Update** is the version it's planned for, `in 0.1.9` once it's in one, or `later: why, and the day the owner said so or was told`. A check on every PR reads this table (`scripts/checks/agreedFeatures.ts`).
+
+| Agreed | What people get | Issue or PR | Update |
+|---|---|---|---|
+| Dec 23 | Day history: your own day and its routes | [#1724](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1724), [#1819](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1819) | 0.1.9 |
+| Dec 23 | Day history: the day of someone who shares it with you | [#1698](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1698), [#1911](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1911), [#1913](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1913) | 0.1.9 |
+| Dec 23 | Signs on the map for walking, running, cycling or in a vehicle | [#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786) | 0.1.9 |
+| Dec 25 | Choose a place's icon | [#2063](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2063) | 0.1.9 |
+| Dec 30 | "I only want to see my people" asks whether to end a one-to-one share that is running | [#2070](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2070) | 0.1.9 |
+| Dec 30 | A choice made with no signal goes out sooner once it is back | [#2059](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2059) | 0.1.9 |
+| Dec 28 | Ask each person once about arrivals, and say when someone isn't sharing them | [#2004](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2004) | 0.1.9 |
+| Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.9 |
+| Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.9 |
+| Dec 23 | What time it is for someone in another time zone | [#1793](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1793) | 0.1.9 |
+| Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.10 |
+| Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.10 |
+| Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.10 |
+| Dec 29 | Who looked at your location, and later at your day | [#2032](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2032), [#1771](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1771) | 0.1.10 |
+| Dec 25 | How long someone has been at a place ("Here for 2 hr") | [#1899](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1899) | 0.1.10 |
+| Dec 23 | A help center | [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) | 0.1.11 |
+| Dec 28 | Clearer names and words for the sharing levels | [#1758](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1758) | 0.1.11 |
+| Dec 18 | Be notified when something seems off (not home by a time, away for days) | [#2068](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2068) | 0.1.11 |
+| Dec 23 | Everyone from all your circles on one map | [#1772](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1772) | 0.1.11 |
+| Dec 28 | A fresh TestFlight build before the 90 days run out | [#2069](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2069) | 0.1.11 |
+| Dec 23 | Live on an iPhone with Waybi closed | [#1807](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1807) | later: needs a real iPhone to test on, agreed Dec 23 |
+| Dec 29 | A blocked person can't tell from the saved data either | [#2027](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2027) | later: before the full release; the owner, Dec 29: "Yes, that's fine" for the family test |
+
 ## Open questions
 
 Questions for the owner that can wait. Each lane adds its own here and on its task, and moves it into the log below once she answers.
