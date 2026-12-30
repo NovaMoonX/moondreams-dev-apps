@@ -58,6 +58,7 @@ import {
   splitPassing,
 } from '@apps/runway/utils/accountContents';
 import type { ContentsRow } from '@apps/runway/utils/accountContents';
+import BankBadge from '@apps/runway/components/BankBadge';
 import ItemBadge from '@apps/runway/components/ItemBadge';
 import MemoriesSheet from '@apps/runway/components/MemoriesSheet';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
@@ -344,10 +345,19 @@ function AccountSheet({
       : linkedFact,
   ].filter((fact): fact is string => fact !== null);
 
+  const getRouteMark = (route: (typeof routes)[number]) => {
+    const card = allCards.find((entry) => entry.id === route.toCardId);
+    if (card) return <BankBadge name={card.issuer} linkId={card.linkId} />;
+    const other = openAccounts.find((entry) => entry.id === route.toAccountId);
+    return other === undefined ? undefined : (
+      <BankBadge name={other.institution} linkId={other.linkId} />
+    );
+  };
   const moveRows = routes
     .filter((route) => route.fromAccountId === account.id)
     .map((route) => ({
       id: route.id,
+      leading: getRouteMark(route),
       name:
         route.toCardId !== null
           ? MEMORY_WORDS.paymentTo(cardNameOf(route.toCardId))

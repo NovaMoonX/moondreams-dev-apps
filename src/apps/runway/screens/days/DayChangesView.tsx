@@ -49,6 +49,7 @@ export function DayChangesView({
           return (
             <ItemRow
               key={change.key}
+              itemId={change.itemId ?? undefined}
               name={change.name}
               emoji={change.emoji}
               detail={detail}

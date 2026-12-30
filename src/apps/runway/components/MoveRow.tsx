@@ -15,13 +15,31 @@ import { useAppSelector } from '@/store';
 import AccountSheets, {
   type OpenedAccount,
 } from '@apps/runway/components/AccountSheets';
+import BankBadge from '@apps/runway/components/BankBadge';
 import HopRoute from '@apps/runway/components/HopRoute';
+import ItemBadge from '@apps/runway/components/ItemBadge';
 import ItemRow from '@apps/runway/components/ItemRow';
 import { MaskedText } from '@apps/runway/components/MaskedText';
-import { ACCOUNT_MOVE_WORDS, MOVE_MONEY_WORDS } from '@apps/runway/constants';
+import PriorityMark from '@apps/runway/components/PriorityMark';
+import {
+  ACCOUNT_MOVE_WORDS,
+  MOVE_MONEY_WORDS,
+  MOVE_WORDS,
+} from '@apps/runway/constants';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { hasBankBalance } from '@apps/runway/engine/accounts';
+import { todayAsUtcDate } from '@apps/runway/engine/dates';
 import type { AccountMove } from '@apps/runway/engine/moves';
+import { FREE_TO_SPEND_PART_ID } from '@apps/runway/engine/payTransfers';
+import {
+  selectAccounts,
+  selectBills,
+  selectCards,
+  selectEnvelopes,
+  selectGoals,
+  selectHorizonItems,
+  selectItemLooks,
+} from '@apps/runway/store/selectors/runwaySelectors';
 import type { OpenAccount } from '@apps/runway/types';
 import {
   describeHopSummary,
@@ -38,6 +56,47 @@ interface MoveRowProps {
   toAccountId: string;
   isDone: boolean;
   onDone: (isDone: boolean) => void;
+}
+
+/** What a part of a transfer is for, by id; without one, by name only when a single live item, card or account has it. */
+function PartMark({ itemId, name }: { itemId: string | null; name: string }) {
+  const today = todayAsUtcDate();
+  const looks = useAppSelector(selectItemLooks);
+  const cards = useAppSelector(selectCards);
+  const accounts = useAppSelector(selectAccounts);
+  const envelopes = useAppSelector((state) => selectEnvelopes(state, today));
+  const bills = useAppSelector((state) => selectBills(state, today));
+  const goals = useAppSelector((state) => selectGoals(state, today));
+  const events = useAppSelector((state) => selectHorizonItems(state, today));
+  const findByName = () => {
+    const named = [
+      ...[...envelopes, ...bills, ...goals, ...events].map(
+        ({ item, version }) => ({ id: item.id, name: version.payload.name }),
+      ),
+      ...cards,
+      ...accounts,
+    ].filter((entry) => entry.name === name);
+    return named.length === 1 ? named[0].id : null;
+  };
+  if (itemId === FREE_TO_SPEND_PART_ID || name === MOVE_WORDS.freeToSpend) {
+    return (
+      <PriorityMark kind='free' className='size-10 rounded-xl [&_svg]:size-5' />
+    );
+  }
+  const id = itemId ?? findByName();
+  const card = cards.find((entry) => entry.id === id);
+  if (card) return <BankBadge name={card.issuer} linkId={card.linkId} />;
+  const account = accounts.find((entry) => entry.id === id);
+  if (account) {
+    return <BankBadge name={account.institution} linkId={account.linkId} />;
+  }
+  return (
+    <ItemBadge
+      name={name}
+      emoji={(id && looks.get(id)?.emoji) || null}
+      itemId={id}
+    />
+  );
 }
 
 /** One transfer between the person's accounts: ticking it says it is done (Runway moves nothing), the code goes in the bank transfer's memo, and its chevron lists what the money is for. */
@@ -114,9 +173,10 @@ function MoveRow({
               {view.parts.map((part, index) => (
                 <li
                   key={`${part.name}:${part.finalName}:${index}`}
-                  className='flex items-start justify-between gap-3 p-3'
+                  className='flex items-start gap-3 p-3'
                 >
-                  <span className='min-w-0'>
+                  <PartMark itemId={part.itemId} name={part.name} />
+                  <span className='min-w-0 flex-1'>
                     <span className='block font-medium break-words'>
                       {part.name}
                     </span>
