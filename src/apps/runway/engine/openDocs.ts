@@ -355,7 +355,18 @@ export async function openDay(
     confirmedAt: entry.confirmedAt ?? null,
     status: entry.status,
     doneLineIds: entry.doneLineIds ?? [],
-    moveNotes: notes?.notes ?? {},
+    moveNotes: Object.fromEntries(
+      Object.entries(notes?.notes ?? {}).map(([lineId, note]) => [
+        lineId,
+        {
+          ...note,
+          parts: note.parts.map((part) => ({
+            ...part,
+            itemId: part.itemId ?? null,
+          })),
+        },
+      ]),
+    ),
     override: {
       pairings: opened?.pairings ?? null,
       holdResolutions: opened?.holdResolutions ?? {},

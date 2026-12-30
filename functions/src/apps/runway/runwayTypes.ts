@@ -357,7 +357,13 @@ export interface MoveNote {
   fromName: string | null;
   toName: string;
   cents: Cents;
-  parts: { name: string; cents: Cents; finalName: string }[];
+  parts: {
+    /** The item or card the money is for; null in a note saved before it was kept. */
+    itemId: string | null;
+    name: string;
+    cents: Cents;
+    finalName: string;
+  }[];
   tickedAt: number;
 }
 

@@ -3,17 +3,20 @@ import { Undo2 } from 'lucide-react';
 
 import ActionGroup from '@/components/ActionGroup';
 import ActionRow from '@/components/ActionRow';
+import CodeChip from '@/components/CodeChip';
 import DebugDetails from '@/components/DebugDetails';
 import FormSheet from '@/components/FormSheet';
 import ValuesEyeButton from '@/components/ValuesEyeButton';
 import { useAuth } from '@/hooks/useAuth';
+import { useAppSelector } from '@/store';
 import { getErrorMessage } from '@/utils/errorUtils';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import SheetHead from '@apps/runway/components/SheetHead';
-import { PAIR_WORDS } from '@apps/runway/constants';
+import { ACCOUNT_MOVE_WORDS, PAIR_WORDS } from '@apps/runway/constants';
 import { useUnpairAccounts } from '@apps/runway/hooks/useBankMatch';
 import { usePairNames } from '@apps/runway/hooks/usePairNames';
+import { selectPairCodes } from '@apps/runway/store/selectors/carriedMoveSelectors';
 import type { AccountPairEntry } from '@apps/runway/store/selectors/runwaySelectors';
 
 /** A matched move between two of the person's accounts: the amount, the day, both sides, and taking the match apart. */
@@ -27,6 +30,8 @@ function PairSheet({
   const { user } = useAuth();
   const namesOf = usePairNames();
   const unpairPair = useUnpairAccounts();
+  const codes = useAppSelector(selectPairCodes);
+  const code = pair.kind === 'transfer' ? codes[pair.out.id] : undefined;
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<{ text: string; raw: string } | null>(
     null,
@@ -64,6 +69,14 @@ function PairSheet({
           fact={formatDateOrdinalUTC(pair.out.date)}
         />
         <p className='text-muted-foreground text-sm'>{text}</p>
+        {code !== undefined && (
+          <div className='space-y-2'>
+            <span className='text-muted-foreground block text-sm'>
+              {PAIR_WORDS.memoCode}
+            </span>
+            <CodeChip code={code} label={ACCOUNT_MOVE_WORDS.copyCode} isLarge />
+          </div>
+        )}
         <ActionGroup isRoomy>
           <ActionRow
             isGrouped

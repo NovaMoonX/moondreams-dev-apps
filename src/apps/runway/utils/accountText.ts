@@ -1,6 +1,7 @@
 import { formatDateOrdinalUTC, toDayOrdinal } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_KIND_LABELS, ACCOUNT_WORDS } from '@apps/runway/constants';
+import { getAccountMoveName } from '@apps/runway/engine/accounts';
 import { cleanBankName } from '@apps/runway/engine/openDocs';
 import type { ReactNode } from 'react';
 
@@ -95,22 +96,7 @@ export const describeAccountBalance = (
     formatDateOrdinalUTC(on),
   );
 
-/** The name an account goes by in a sentence: its name, with the last 4 digits when another open account goes by the same name (its bank is drawn beside it). */
-export const getAccountMoveName = (
-  account: Pick<OpenAccount, 'id' | 'name' | 'lastFour'>,
-  accounts: readonly Pick<OpenAccount, 'id' | 'name'>[],
-) => {
-  const isShared = accounts.some(
-    (other) =>
-      other.id !== account.id &&
-      other.name.trim().toLowerCase() === account.name.trim().toLowerCase(),
-  );
-  return isShared && account.lastFour
-    ? `${account.name}\u00a0••${account.lastFour}`
-    : account.name;
-};
-
-export { cleanBankName };
+export { cleanBankName, getAccountMoveName };
 
 export interface BankChoice {
   id: string;

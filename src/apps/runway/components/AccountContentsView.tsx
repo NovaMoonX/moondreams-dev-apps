@@ -418,7 +418,7 @@ function AccountContentsView({
           ? ACCOUNT_WORDS.whyBelowZero
           : selected.rows[0].id === 'rest'
             ? ACCOUNT_WORDS.whyRest
-            : WHY[selected.rows[0].kind];
+            : (selected.rows[0].why ?? WHY[selected.rows[0].kind]);
 
   const getOpener = (row: ContentsRow) =>
     row.kind === 'free' || hasBreakdown(row)

@@ -18,7 +18,23 @@ import {
   getStartedOut,
 } from '../../src/apps/runway/engine/cash.ts';
 import { getBankOwedByCard } from '../../src/apps/runway/engine/cards.ts';
-import type { OpenAccount } from '../../src/apps/runway/types.ts';
+import type { BillPayment } from '../../src/apps/runway/engine/demands.ts';
+import { getHolderMoveCode } from '../../src/apps/runway/engine/holderMoves.ts';
+import { toTickRef } from '../../src/apps/runway/engine/payTransfers.ts';
+import {
+  getCarriedMoves,
+  getTickedNotes,
+} from '../../src/apps/runway/utils/carriedMoves.ts';
+import type { NamedOwnAccountMove } from '../../src/apps/runway/utils/cardMoveRecords.ts';
+import {
+  getPairCodes,
+  type PairCodesInput,
+} from '../../src/apps/runway/utils/pairCodes.ts';
+import type {
+  MoveNote,
+  OpenAccount,
+  OpenMove,
+} from '../../src/apps/runway/types.ts';
 
 const day = (d: number) => Date.UTC(2026, 11, d);
 
@@ -118,6 +134,8 @@ interface Setup {
   started?: AccountSharesInput['startedPayments'];
   startedOut?: AccountSharesInput['startedOut'];
   leftPurchaseIds?: AccountSharesInput['leftPurchaseIds'];
+  carried?: AccountSharesInput['carried'];
+  cardCentsByMove?: AccountSharesInput['cardCentsByMove'];
   today?: number;
 }
 
@@ -179,6 +197,8 @@ const run = (setup: Setup) => {
     waitingMoves: setup.waiting,
     startedPayments: setup.started,
     leftPurchaseIds: setup.leftPurchaseIds,
+    carried: setup.carried,
+    cardCentsByMove: setup.cardCentsByMove,
     today: setup.today ?? day(60),
     startedOut: setup.startedOut,
   };
@@ -591,7 +611,7 @@ const hop = (
   assert.equal(byId.a.waitingOut[0].door.kind, 'todo');
 }
 
-// Money for an item kept in the source, a bill pulled from another account, or Free to Spend, is not laid over: the source already holds it.
+// Until a move is ticked, money for an item kept in the source, a bill pulled from another account, or Free to Spend is not laid over: the source has the money and already counts it. The bill's part goes with the tick, in the payday cases below.
 {
   const base: Setup = {
     accounts: [account('a', 100_000), account('b', 10_000)],
@@ -1239,6 +1259,514 @@ const sinceCharges = [
     getStartedOut(owedFor(0, []), cards, accounts, bankOf('a')),
     [],
     'no balance from the bank yet',
+  );
+}
+
+// Bills kept in a (nothing chosen) and paid from b, moved a -> b on the payday; c is at another bank.
+{
+  const RENT = 120_000;
+  const CAR = 40_000;
+  const names = { rent: 'Rent', car: 'Car', goal: 'Trip', card: 'Card' };
+  const part = (
+    itemId: keyof typeof names,
+    cents: number,
+    finalName = 'b',
+  ): MoveNote['parts'][number] => ({
+    itemId,
+    name: names[itemId],
+    cents,
+    finalName,
+  });
+  const noteOf = (
+    parts: MoveNote['parts'],
+    from = 'a',
+    to = 'b',
+  ): MoveNote => ({
+    code: 'RW-AB23',
+    fromAccountId: from,
+    toAccountId: to,
+    fromName: from,
+    toName: to,
+    cents: parts.reduce((sum, entry) => sum + entry.cents, 0),
+    parts,
+    tickedAt: day(2),
+  });
+  const payment = (
+    payOn: number,
+    totalCents: number,
+    extra: Partial<BillPayment> = {},
+  ) =>
+    ({
+      dueOn: payOn,
+      payOn,
+      totalCents,
+      heldNowCents: totalCents,
+      paid: null,
+      ...extra,
+    }) as BillPayment;
+  const paid = { paid: { on: day(4) } } as unknown as Partial<BillPayment>;
+
+  interface Scene {
+    notes: Record<string, MoveNote>;
+    done?: string[];
+    hasLanded?: boolean;
+    assigned?: Record<string, number>;
+    payments?: Record<string, BillPayment[]>;
+    live?: { id: string; name: string }[];
+    setup?: Partial<Setup>;
+    waiting?: WaitingMoveInput[];
+    movedCents?: number;
+  }
+  const scene = (input: Scene) => {
+    const landed = input.hasLanded
+      ? (input.movedCents ?? input.notes['move:b'].cents)
+      : 0;
+    const purchases = [
+      ...(input.setup?.purchases ?? []),
+      ...(landed > 0 ? move('t', day(3), 'a', 'b', landed) : []),
+    ];
+    const { carried, cardCentsByMove } = getCarriedMoves({
+      notes: getTickedNotes(
+        [
+          {
+            id: 'd1',
+            status: 'confirmed',
+            expectedOn: day(2),
+            arrivedOn: null,
+            doneLineIds: input.done ?? Object.keys(input.notes),
+            moveNotes: input.notes,
+          },
+        ],
+        [day(2), day(16)],
+      ),
+      moves:
+        landed > 0
+          ? [
+              {
+                id: 't-out',
+                fromAccountId: 'a',
+                toAccountId: 'b',
+                cents: landed,
+                on: day(3),
+                purchaseIds: ['t-out', 't-in'],
+                text: 'Online transfer',
+              },
+            ]
+          : [],
+      tickRefById: {},
+      billPayments: input.payments ?? {
+        rent: [payment(day(5), RENT)],
+        car: [payment(day(9), CAR)],
+      },
+      coveredByBill: {},
+      live:
+        input.live ?? Object.entries(names).map(([id, name]) => ({ id, name })),
+      cardIds: new Set(['card', 'later']),
+      accounts: ['a', 'b', 'c'].map((id) => ({ id, name: id, lastFour: null })),
+    });
+    return {
+      carried,
+      ...run({
+        accounts: [
+          account('a', 400_000 - landed),
+          account('b', 90_000 + landed),
+          account('c', 200_000, { holds: ['goal'], institution: 'Other' }),
+        ],
+        main: 'a',
+        assigned: input.assigned ?? { rent: RENT, car: CAR, goal: 50_000 },
+        items: [
+          item('rent', 'bill'),
+          item('car', 'bill'),
+          item('goal', 'goal'),
+        ],
+        ...input.setup,
+        purchases,
+        waiting: input.waiting,
+        carried,
+        cardCentsByMove,
+      }),
+    };
+  };
+  const heldOf = (result: ReturnType<typeof scene>, id: string) =>
+    Object.fromEntries(
+      [...result.byId[id].held, ...result.byId[id].counted].map((entry) => [
+        entry.id,
+        entry.cents,
+      ]),
+    );
+  const notes = { 'move:b': noteOf([part('rent', RENT), part('car', CAR)]) };
+
+  const before = scene({ notes, done: [] });
+  assert.deepEqual(heldOf(before, 'a'), { rent: RENT, car: CAR });
+  assert.equal(before.byId.a.freeCents, 240_000);
+  assert.equal(before.byId.b.freeCents, 90_000);
+
+  const ticked = scene({ notes });
+  assert.deepEqual(heldOf(ticked, 'a'), {}, 'the tick takes the bills along');
+  assert.deepEqual(heldOf(ticked, 'b'), { rent: RENT, car: CAR });
+  const tickedGoal = scene({
+    notes: {},
+    setup: {
+      accounts: [
+        account('a', 400_000),
+        account('b', 90_000, { holds: ['goal'] }),
+        account('c', 200_000),
+      ],
+      assigned: { goal: RENT + CAR },
+      items: [item('goal', 'goal')],
+    },
+  });
+  ['a', 'b'].forEach((id) =>
+    assert.equal(
+      ticked.byId[id].freeCents,
+      tickedGoal.byId[id].freeCents,
+      'a bill ticked and not landed reads as a goal ticked and not landed',
+    ),
+  );
+  assert.deepEqual(
+    [ticked.byId.a.waitingOut, ticked.byId.b.waitingIn],
+    [[], []],
+    'and shows no waiting row, as a ticked goal shows none',
+  );
+
+  const landed = scene({ notes, hasLanded: true });
+  assert.deepEqual(heldOf(landed, 'a'), {});
+  assert.deepEqual(heldOf(landed, 'b'), { rent: RENT, car: CAR });
+  assert.equal(landed.byId.a.freeCents, before.byId.a.freeCents, 'a is even');
+  assert.equal(landed.byId.b.freeCents, before.byId.b.freeCents, 'and so is b');
+  assert.equal(landed.byId.b.carried.length, 2);
+
+  const rentPaid = scene({
+    notes,
+    hasLanded: true,
+    assigned: { rent: 0, car: CAR, goal: 50_000 },
+    payments: {
+      rent: [
+        payment(day(5), RENT, paid),
+        payment(day(36), RENT, { heldNowCents: 0 }),
+      ],
+      car: [payment(day(9), CAR)],
+    },
+    setup: {
+      accounts: [
+        account('a', 240_000),
+        account('b', 90_000 + CAR),
+        account('c', 200_000, { holds: ['goal'] }),
+      ],
+    },
+  });
+  assert.deepEqual(heldOf(rentPaid, 'b'), { car: CAR }, 'paid is gone');
+  assert.equal(rentPaid.byId.a.freeCents, 240_000);
+  assert.equal(rentPaid.byId.b.freeCents, 90_000);
+
+  const nextMonth = scene({
+    notes,
+    assigned: { rent: 50_000 },
+    payments: {
+      rent: [
+        payment(day(5), RENT, paid),
+        payment(day(36), RENT, { heldNowCents: 50_000 }),
+      ],
+    },
+  });
+  assert.deepEqual(
+    heldOf(nextMonth, 'a'),
+    { rent: 50_000 },
+    'what is set aside for the next payment is where the bill is kept',
+  );
+
+  const undone = scene({ notes, done: [], hasLanded: false });
+  assert.deepEqual(undone.shares, before.shares, 'an undone tick changes back');
+
+  const legacy = (name: string, cents: number) => ({
+    ...part('rent', cents),
+    itemId: null,
+    name,
+  });
+  const legacyNotes = {
+    'move:b': noteOf([legacy('Rent', RENT), legacy('Car', CAR)]),
+  };
+  assert.deepEqual(
+    scene({ notes: legacyNotes, hasLanded: true }).shares,
+    landed.shares,
+    'a note saved with no id is read by name',
+  );
+  const twins = [
+    { id: 'rent', name: 'Rent' },
+    { id: 'rent2', name: 'Rent' },
+    { id: 'car', name: 'Car' },
+  ];
+  const sameName = scene({ notes: legacyNotes, hasLanded: true, live: twins });
+  assert.deepEqual(
+    [heldOf(sameName, 'a'), heldOf(sameName, 'b')],
+    [{ rent: RENT }, { car: CAR }],
+    'a name two items share settles nothing',
+  );
+  assert.deepEqual(
+    heldOf(scene({ notes, hasLanded: true, live: twins }), 'b'),
+    { rent: RENT, car: CAR },
+    'and an id settles it whatever the names',
+  );
+
+  const less = scene({
+    notes,
+    hasLanded: true,
+    assigned: { rent: 70_000, car: CAR },
+    payments: {
+      rent: [payment(day(5), RENT, { heldNowCents: 70_000 })],
+      car: [payment(day(9), CAR)],
+    },
+  });
+  assert.deepEqual(
+    heldOf(less, 'b'),
+    { rent: 70_000, car: CAR },
+    'never more than the bill still holds',
+  );
+  const twice = scene({
+    notes,
+    hasLanded: true,
+    assigned: { rent: 60_000, car: CAR },
+    payments: {
+      rent: [payment(day(5), 60_000, paid), payment(day(12), 60_000)],
+      car: [payment(day(9), CAR)],
+    },
+  });
+  assert.deepEqual(
+    heldOf(twice, 'b'),
+    { rent: 60_000, car: CAR },
+    'a bill paid twice in the window leaves the payment still to make',
+  );
+  const split = scene({
+    notes: { 'move:b': noteOf([part('rent', 80_000)]) },
+    hasLanded: true,
+  });
+  assert.deepEqual(
+    [heldOf(split, 'a'), heldOf(split, 'b')],
+    [{ rent: 40_000, car: CAR }, { rent: 80_000 }],
+    'what the move did not carry stays where the bill is kept',
+  );
+
+  // Rent, 30,000 for a card, and 50,000 for the goal passing through b to c; a second card is owed 60,000 the move was not for.
+  const mixedNotes = {
+    'move:b': noteOf([
+      part('rent', RENT),
+      part('card', 30_000),
+      part('goal', 50_000, 'c'),
+    ]),
+  };
+  const onward = {
+    ...hop('b', 'c', 50_000, 'c', null),
+  };
+  const mixedSetup: Partial<Setup> = {
+    reserve: { card: 30_000, later: 60_000 },
+    cards: [
+      { id: 'card', payFromAccountId: 'b' },
+      { id: 'later', payFromAccountId: 'b' },
+    ],
+    purchases: [
+      charge('p1', day(1), 'card', [[null, 30_000]]),
+      charge('p2', day(1), 'later', [[null, 60_000]]),
+    ],
+    today: day(3),
+  };
+  const mixed = scene({
+    notes: mixedNotes,
+    hasLanded: true,
+    setup: mixedSetup,
+    waiting: [onward],
+  });
+  assert.deepEqual(heldOf(mixed, 'b'), { rent: RENT });
+  assert.deepEqual(
+    mixed.byId.b.cardMoney.map(({ cardId, cents }) => [cardId, cents]),
+    [['card', 30_000]],
+    'the move gives cards only what it carried for them',
+  );
+  assert.deepEqual(
+    mixed.byId.a.cardMoney.map(({ cardId, cents }) => [cardId, cents]),
+    [['later', 60_000]],
+    'a card the move was not for still waits where it did',
+  );
+  assert.deepEqual(
+    mixed.byId.b.waitingOut.map((entry) => [entry.otherAccountId, entry.cents]),
+    [['c', 50_000]],
+    'the goal is only passing through b',
+  );
+  assert.equal(mixed.byId.b.freeCents, 90_000, 'so b is where it was');
+  const reached = scene({
+    notes: {
+      ...mixedNotes,
+      'move:b>c': noteOf([part('goal', 50_000, 'c')], 'b', 'c'),
+    },
+    hasLanded: true,
+    setup: {
+      ...mixedSetup,
+      accounts: [
+        account('a', 200_000),
+        account('b', 240_000),
+        account('c', 250_000, { holds: ['goal'] }),
+      ],
+    },
+  });
+  assert.equal(reached.byId.b.freeCents, 90_000);
+  assert.equal(reached.byId.c.freeCents, 200_000, 'until it reaches c');
+
+  const twoHops = {
+    'move:b': noteOf([part('rent', RENT, 'c')]),
+    'move:b>c': noteOf([part('rent', RENT, 'c')], 'b', 'c'),
+  };
+  const through = scene({
+    notes: twoHops,
+    done: ['move:b'],
+    hasLanded: true,
+    waiting: [
+      {
+        ...hop('b', 'c', RENT, 'c', null),
+        parts: [
+          { itemId: 'rent', name: 'Rent', cents: RENT, finalAccountId: 'c' },
+        ],
+      },
+    ],
+  });
+  assert.equal(through.byId.b.freeCents, 90_000, 'b only passes the bill on');
+  assert.deepEqual(
+    through.byId.c.waitingIn.map((entry) => entry.cents),
+    [RENT],
+  );
+  const arrived = scene({ notes: twoHops });
+  assert.deepEqual(
+    arrived.carried.map((entry) => [entry.accountId, entry.cents]),
+    [['c', RENT]],
+    'two hops with the same bill count it once, where it ends',
+  );
+
+  const legacyCard = scene({
+    notes: {
+      'move:b': noteOf([
+        part('rent', RENT),
+        { ...part('card', 30_000), itemId: null, name: 'Old card name' },
+      ]),
+    },
+    hasLanded: true,
+    setup: mixedSetup,
+  });
+  assert.equal(
+    legacyCard.byId.b.cardMoney.reduce((sum, entry) => sum + entry.cents, 0),
+    30_000,
+    'a card since renamed still gets its money, and only that much',
+  );
+}
+
+// The memo code a paired transfer went by.
+{
+  const transfer = (
+    id: string,
+    extra: Partial<NamedOwnAccountMove> = {},
+  ): NamedOwnAccountMove => ({
+    id,
+    fromAccountId: 'a',
+    toAccountId: 'b',
+    cents: 25_000,
+    on: day(3),
+    purchaseIds: [id, `${id}-in`],
+    text: 'Online transfer',
+    ...extra,
+  });
+  const noted = {
+    dayKey: 'd1',
+    lineId: 'move:b',
+    start: day(2),
+    end: day(16),
+    note: {
+      code: 'RW-AB23',
+      fromAccountId: 'a',
+      toAccountId: 'b',
+      fromName: 'a',
+      toName: 'b',
+      cents: 25_000,
+      parts: [],
+      tickedAt: day(2),
+    },
+  };
+  const accounts = [
+    { id: 'a', institution: 'Bank' },
+    { id: 'b', institution: 'Bank' },
+    { id: 'c', institution: 'Other' },
+  ];
+  const holderMove = {
+    id: 'm1',
+    kind: 'transfer',
+    date: day(3),
+    reversesMoveId: null,
+    payload: {
+      cents: 25_000,
+      route: { fromAccountId: 'a', toAccountId: 'b' },
+    },
+  } as unknown as OpenMove;
+  const codes = (input: Partial<PairCodesInput>) =>
+    getPairCodes({
+      transfers: [transfer('t')],
+      tickRefById: {},
+      notes: [],
+      moves: [],
+      accounts,
+      ...input,
+    });
+  assert.deepEqual(codes({}), {}, 'a transfer nothing explains has none');
+  assert.deepEqual(codes({ notes: [noted] }), { t: 'RW-AB23' });
+  assert.deepEqual(
+    codes({
+      notes: [noted],
+      transfers: [transfer('t', { text: 'Transfer memo RW-CD45' })],
+    }),
+    { t: 'RW-CD45' },
+    'the bank text comes first',
+  );
+  assert.deepEqual(codes({ moves: [holderMove] }), {
+    t: getHolderMoveCode(
+      'm1',
+      { fromAccountId: 'a', toAccountId: 'b' },
+      accounts,
+    ),
+  });
+  assert.deepEqual(
+    codes({
+      notes: [noted],
+      transfers: [transfer('t', { cents: 24_000 })],
+    }),
+    {},
+    'another amount is another move',
+  );
+  assert.deepEqual(
+    codes({ notes: [noted], transfers: [transfer('t', { on: day(17) })] }),
+    {},
+    'and so is one after the payday’s days',
+  );
+  assert.deepEqual(
+    codes({ notes: [noted], transfers: [transfer('t'), transfer('u')] }),
+    {},
+    'two transfers one move could be get none',
+  );
+  assert.deepEqual(
+    codes({ notes: [noted], moves: [holderMove] }),
+    {},
+    'nor does a transfer two moves could be',
+  );
+  assert.deepEqual(
+    codes({
+      notes: [noted],
+      moves: [holderMove],
+      tickRefById: { 't-in': toTickRef('d1', 'move:b') },
+    }),
+    { t: 'RW-AB23' },
+    'unless its pairing ticked one of them',
+  );
+  assert.deepEqual(
+    codes({
+      notes: [{ ...noted, note: { ...noted.note, toAccountId: 'c' } }],
+      transfers: [transfer('t', { toAccountId: 'c', text: 'RW-CD45' })],
+    }),
+    {},
+    'no code between two banks',
   );
 }
 

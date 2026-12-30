@@ -15,6 +15,7 @@ import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
 import {
   getTransferTick,
+  toMoveNotes,
   type DayMovesInput,
   type MoveTick,
 } from '../../engine/moveTick.js';
@@ -31,8 +32,10 @@ import { toSealedPayload } from '../../engine/purchases.js';
 import type {
   CardPaymentSealed,
   CardStatementSealed,
+  IncomeDayDoc,
   LinkDoc,
   MoveDoc,
+  MoveNotesSealed,
   OpenCard,
   OpenCardStatement,
   OpenPurchase,
@@ -294,8 +297,26 @@ async function pairOne(
       oldTick.write();
     }
     if (tick !== null && tickDayKey !== null) {
+      const sealedNotes = (daySnap?.get('moveNotes') ??
+        null) as IncomeDayDoc['moveNotes'];
+      const [[lineId, note]] = Object.entries(
+        toMoveNotes([tick.transfer], ctx.input.accounts),
+      );
       transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
         doneLineIds: FieldValue.arrayUnion(tick.lineId),
+        // A move ticked before keeps the note of what it was then.
+        ...(freshDone.includes(tick.lineId)
+          ? {}
+          : {
+              moveNotes: sealFor(ctx, {
+                notes: {
+                  ...(sealedNotes === null
+                    ? {}
+                    : openFor<MoveNotesSealed>(ctx, sealedNotes).notes),
+                  [lineId]: { ...note, tickedAt: now },
+                },
+              } satisfies MoveNotesSealed),
+            }),
       });
     }
     transaction.update(outRef, {

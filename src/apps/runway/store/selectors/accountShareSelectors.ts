@@ -15,6 +15,7 @@ import {
 } from '@apps/runway/store/selectors/emailSelectors';
 import { selectBankOwedByCard } from '@apps/runway/store/selectors/cardBankSelectors';
 import { selectBillCover } from '@apps/runway/store/selectors/billCoverSelectors';
+import { selectCarriedMoves } from '@apps/runway/store/selectors/carriedMoveSelectors';
 import { selectHolderClaimedPurchaseIds } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectMainAccountId } from '@apps/runway/store/selectors/runwaySelectors';
 
@@ -34,6 +35,7 @@ export const selectAccountShares = createSelector(
     selectHolderClaimedPurchaseIds,
     selectBankOwedByCard,
     selectStartedOut,
+    selectCarriedMoves,
     () => todayAsUtcDate(),
   ],
   (
@@ -50,6 +52,7 @@ export const selectAccountShares = createSelector(
     claimedPurchaseIds,
     bankOwed,
     startedOut,
+    carriedMoves,
     today,
   ) =>
     getAccountShares({
@@ -94,6 +97,7 @@ export const selectAccountShares = createSelector(
       purchases,
       twinnedEmailIds,
       claimedPurchaseIds,
+      ...carriedMoves,
       startedOut,
       startedPayments: Object.entries(bankOwed).flatMap(([cardId, owed]) =>
         [

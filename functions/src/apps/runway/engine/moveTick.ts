@@ -8,7 +8,11 @@ import {
   type CoveringPayment,
   type DueCard,
 } from './cards.js';
-import { getMainAccountId, keepOpenAccountId } from './accounts.js';
+import {
+  getAccountMoveName,
+  getMainAccountId,
+  keepOpenAccountId,
+} from './accounts.js';
 import { getEffectiveSplit } from './correct.js';
 import { getCardName } from './cardNames.js';
 import { dayInZone, DAY_MS } from './dates.js';
@@ -26,6 +30,7 @@ import type {
   DateOnly,
   Level,
   MoneyRoute,
+  MoveNoteDraft,
   OpenAccount,
   OpenCard,
   OpenCardStatement,
@@ -294,6 +299,8 @@ export interface MoveTick {
   /** Ticks already on the day, which a tick is added to. */
   doneIds: readonly string[];
   isDone: boolean;
+  /** The transfer as it stands, for the note sealed with the tick. */
+  transfer: PayTransfer;
 }
 
 const NO_DONE: string[] = [];
@@ -421,6 +428,7 @@ export const getTransferTick = (
       lineId: hop.lineId,
       doneIds,
       isDone: doneIds.includes(hop.lineId),
+      transfer: hop,
     };
   };
   const coded =
@@ -463,3 +471,33 @@ export const getTransferTick = (
 /** Whether ticking one more line would fill the checklist. */
 export const isChecklistFull = (current: readonly string[], lineId: string) =>
   new Set([...current, lineId]).size > MAX_DONE_LINE_IDS;
+
+/** What each transfer is now, by line id, for the note sealed when it is ticked. */
+export const toMoveNotes = (
+  transfers: readonly PayTransfer[],
+  accounts: readonly OpenAccount[],
+): Record<string, MoveNoteDraft> => {
+  const nameOf = (id: string | null) => {
+    const found = accounts.find((account) => account.id === id);
+    return found ? getAccountMoveName(found, accounts) : null;
+  };
+  return Object.fromEntries(
+    transfers.map((transfer): [string, MoveNoteDraft] => [
+      transfer.lineId,
+      {
+        code: transfer.code,
+        fromAccountId: transfer.fromAccountId,
+        toAccountId: transfer.toAccountId,
+        fromName: nameOf(transfer.fromAccountId),
+        toName: nameOf(transfer.toAccountId) ?? '',
+        cents: transfer.cents,
+        parts: transfer.parts.map((part) => ({
+          itemId: part.itemId,
+          name: part.name,
+          cents: part.cents,
+          finalName: nameOf(part.finalAccountId) ?? '',
+        })),
+      },
+    ]),
+  );
+};

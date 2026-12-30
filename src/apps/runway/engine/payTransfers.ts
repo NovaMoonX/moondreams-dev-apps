@@ -82,6 +82,7 @@ export interface PayTransfersPlan {
 
 /** The part id of Free to Spend when it is sent on to a main account the pay did not land in. */
 export const FREE_TO_SPEND_PART_ID = 'free-to-spend';
+export const FREE_TO_SPEND_PART_NAME = 'Free to Spend';
 
 export const NO_TRANSFERS: PayTransfersPlan = { transfers: [], stays: null };
 
@@ -278,7 +279,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
           parts: [
             {
               itemId: FREE_TO_SPEND_PART_ID,
-              name: 'Free to Spend',
+              name: FREE_TO_SPEND_PART_NAME,
               cents: input.freeToSpendCents,
               dueOn: null,
             },

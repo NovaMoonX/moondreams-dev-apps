@@ -2,12 +2,7 @@ import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { formatCents } from '@/utils/moneyUtils';
 import { ACCOUNT_MOVE_WORDS } from '@apps/runway/constants';
 import type { PayTransfer } from '@apps/runway/engine/payTransfers';
-import type {
-  DateOnly,
-  MoveNote,
-  MoveNoteDraft,
-  OpenAccount,
-} from '@apps/runway/types';
+import type { DateOnly, MoveNote, OpenAccount } from '@apps/runway/types';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 
 /** A transfer as the checklist draws it, whether it is read from the live plan or from the note sealed when it was ticked. */
@@ -70,35 +65,13 @@ export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   cents: note.cents,
   byOn: null,
   isUnrouted: false,
-  parts: note.parts.map((part) => ({ ...part, dueOn: null })),
+  parts: note.parts.map(({ name, cents, finalName }) => ({
+    name,
+    cents,
+    finalName,
+    dueOn: null,
+  })),
 });
-
-/** What each transfer is now, by line id, for the note sealed when it is ticked. */
-export const toMoveNotes = (
-  transfers: readonly PayTransfer[],
-  accounts: readonly OpenAccount[],
-): Record<string, MoveNoteDraft> =>
-  Object.fromEntries(
-    transfers.map((transfer): [string, MoveNoteDraft] => {
-      const view = toHopView(transfer, accounts);
-      return [
-        transfer.lineId,
-        {
-          code: transfer.code,
-          fromAccountId: transfer.fromAccountId,
-          toAccountId: transfer.toAccountId,
-          fromName: view.fromName,
-          toName: view.toName,
-          cents: transfer.cents,
-          parts: view.parts.map(({ name, cents, finalName }) => ({
-            name,
-            cents,
-            finalName,
-          })),
-        },
-      ];
-    }),
-  );
 
 /** "Move $1,240.00 from Capital One A to Capital One B". */
 export const describeHopTitle = (view: HopView) =>

@@ -87,11 +87,8 @@ import { needsPaidAmount, useBillPaid } from '@apps/runway/hooks/useBillPaid';
 import { getBillCardName, getCardName } from '@apps/runway/utils/cardText';
 import { getMarkCardId } from '@apps/runway/engine/autoPayWrite';
 import { isTrackingLevel } from '@apps/runway/engine/level';
-import {
-  toHopView,
-  toMoveNotes,
-  toNoteView,
-} from '@apps/runway/utils/moveText';
+import { toMoveNotes } from '@apps/runway/engine/moveTick';
+import { toHopView, toNoteView } from '@apps/runway/utils/moveText';
 import { useRunwayUrlState } from '@apps/runway/useRunwayUrlState';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { UNDO_WINDOW_MS } from '@/lib/undo';

@@ -31,6 +31,7 @@ import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useUndoTransfer } from '@apps/runway/hooks/useUndoTransfer';
 import { getAccountMoveName } from '@apps/runway/utils/accountText';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
+import { selectPairCodes } from '@apps/runway/store/selectors/carriedMoveSelectors';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { usePairNames } from '@apps/runway/hooks/usePairNames';
 import {
@@ -357,6 +358,7 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
   const todos = useAppSelector(selectHolderMoveTodos);
   const [isMoving, setIsMoving] = useState(false);
   const namesOf = usePairNames();
+  const codes = useAppSelector(selectPairCodes);
   const sideName = useSideName();
   const [openId, setOpenId] = useState<string | null>(null);
   const [waitingId, setWaitingId] = useState<string | null>(null);
@@ -415,7 +417,11 @@ function AccountMovesScreen({ onClose }: AccountMovesScreenProps) {
                 const { from, title } = namesOf(pair);
                 const detail = [
                   formatDateOrdinalUTC(pair.out.date),
-                  ...(pair.kind === 'cardPayment' ? [from] : []),
+                  ...(pair.kind === 'cardPayment'
+                    ? [from]
+                    : pair.out.id in codes
+                      ? [codes[pair.out.id]]
+                      : []),
                 ].join(' · ');
                 const figure = formatCents(pair.out.amountCents);
                 return (

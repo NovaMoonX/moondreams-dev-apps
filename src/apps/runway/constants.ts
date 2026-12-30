@@ -5202,6 +5202,7 @@ export const ACCOUNT_WORDS = {
   smaller: (count: number) => `${count} smaller`,
   belowZero: (count: number) => `${count} below zero`,
   whyHeld: 'Kept here because you chose this account for it.',
+  whyCarried: 'Moved here on payday, to be paid from this account.',
   whyCounted: 'No account holds it, so it counts in your main account.',
   whyFree: "What's left with no job yet.",
   whyRest: 'What is left once every other row is counted.',
@@ -6193,6 +6194,7 @@ export const PAIR_WORDS = {
     `You moved this from ${from} to ${to}.`,
   sheetCardPayment: (from: string, card: string) =>
     `You paid ${card} from ${from}.`,
+  memoCode: 'The code its transfer went by',
   waitingTitle: 'Waiting to pair',
   pairedTitle: 'Paired',
   waitingCardPayment: 'Your bank calls this a card payment',

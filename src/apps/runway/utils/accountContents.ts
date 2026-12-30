@@ -30,6 +30,8 @@ export interface ContentsRow {
   kind: ContentsKind;
   /** A line under the name, for rows that say what their money is for. */
   detail?: string | null;
+  /** Why the row is here, when its kind's own line would be untrue. */
+  why?: string;
   /** The card a row's money is for. */
   card?: { id: string; issuer: string; linkId: string | null };
   /** What a card's money is made of, here or on its way here, adding up to `cents`. */

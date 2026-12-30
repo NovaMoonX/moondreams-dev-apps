@@ -782,7 +782,15 @@ function AccountSheet({
         (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
       )?.code ?? null;
     const rows: ContentsRow[] = [
-      ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
+      ...own.held.flatMap((line) =>
+        toNamedRow(line, 'held')
+          .map(withArriving)
+          .map((row) =>
+            own.carried.some((part) => part.itemId === row.id)
+              ? { ...row, why: ACCOUNT_WORDS.whyCarried }
+              : row,
+          ),
+      ),
       ...own.counted.flatMap((line) =>
         toNamedRow(line, 'counted').map(withArriving),
       ),
