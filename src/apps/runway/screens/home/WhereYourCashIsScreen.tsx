@@ -168,13 +168,13 @@ export function WhereYourCashIsBody() {
               </span>
               <span
                 className={join(
-                  'min-w-0 text-left break-words',
+                  'flex min-w-0 items-start gap-1.5 text-left break-words',
                   row.isEmphasised && 'font-medium',
                 )}
               >
                 {row.bank && (
                   <span
-                    className='mr-1.5 inline-block align-middle'
+                    className='flex h-5 shrink-0 items-center'
                     aria-hidden='true'
                   >
                     <BankDot
@@ -183,17 +183,19 @@ export function WhereYourCashIsBody() {
                     />
                   </span>
                 )}
-                {row.name}
-                {row.help && (
-                  <span className='relative z-10 ml-1 inline-block align-middle'>
-                    <HelpTip title={row.name}>{row.help}</HelpTip>
-                  </span>
-                )}
-                {row.subtext && (
-                  <span className='text-muted-foreground block text-xs'>
-                    {row.subtext}
-                  </span>
-                )}
+                <span className='min-w-0'>
+                  {row.name}
+                  {row.help && (
+                    <span className='relative z-10 ml-1 inline-block align-middle'>
+                      <HelpTip title={row.name}>{row.help}</HelpTip>
+                    </span>
+                  )}
+                  {row.subtext && (
+                    <span className='text-muted-foreground block text-xs'>
+                      {row.subtext}
+                    </span>
+                  )}
+                </span>
               </span>
               <span
                 className={join(

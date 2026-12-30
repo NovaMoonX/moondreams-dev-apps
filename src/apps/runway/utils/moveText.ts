@@ -57,10 +57,20 @@ export const toHopView = (
   };
 };
 
-const readPartId = (part: object) =>
-  'itemId' in part && typeof part.itemId === 'string' ? part.itemId : null;
+/** Which item a noted name stands for, or null when two of the transfer's items share the name. */
+const findPartItemId = (live: PayTransfer | undefined, name: string) => {
+  const ids = new Set(
+    live?.parts.filter((part) => part.name === name).map((part) => part.itemId),
+  );
+  return ids.size === 1 ? ([...ids][0] ?? null) : null;
+};
 
-export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
+/** A ticked transfer as its note recorded it; the transfer as it is now, when it still exists, only says which item each part is for. */
+export const toNoteView = (
+  lineId: string,
+  note: MoveNote,
+  live?: PayTransfer,
+): HopView => ({
   lineId,
   code: note.code,
   fromAccountId: note.fromAccountId,
@@ -72,7 +82,7 @@ export const toNoteView = (lineId: string, note: MoveNote): HopView => ({
   isUnrouted: false,
   parts: note.parts.map((part) => ({
     ...part,
-    itemId: readPartId(part),
+    itemId: findPartItemId(live, part.name),
     dueOn: null,
   })),
 });

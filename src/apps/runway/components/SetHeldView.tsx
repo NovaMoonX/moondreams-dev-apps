@@ -25,6 +25,7 @@ import {
 import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
 import ItemMark from '@apps/runway/components/ItemMark';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
@@ -518,12 +519,19 @@ function SetHeldView({
                 {
                   name: MOVE_WORDS.freeToSpendNow,
                   text: change(before.freeToSpendCents, after.freeToSpendCents),
+                  mark: <PriorityMark kind='free' />,
                 },
               ]
             : []),
           ...(freeChange === null
             ? []
-            : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
+            : [
+                {
+                  name: freeChange.name,
+                  text: freeIn(freeChange.spare),
+                  mark: <PriorityMark kind='free' />,
+                },
+              ]),
         ];
 
   const getFreeName = () => {
