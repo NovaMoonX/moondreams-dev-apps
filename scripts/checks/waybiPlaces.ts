@@ -18,6 +18,8 @@ import {
   mapPlacesFor,
   placeHolding,
   kindForName,
+  kindWhileNaming,
+  KIND_NAMES,
   leavePlacesWrites,
   MIN_PLACE_RADIUS_M,
   OLDEST_MIN_PLACE_RADIUS_M,
@@ -539,6 +541,59 @@ check(
     assert.equal(kindForName('412 Oak Street', 'building.residential'), 'home');
     assert.equal(kindForName("Jordan's"), 'pin');
     assert.equal(kindForName('412 Oak Street'), 'pin');
+  },
+);
+
+check(
+  'a picked icon stays when the name changes, and an automatic one follows the name',
+  () => {
+    // A new place: the icon follows the name until the person picks one, then stays.
+    assert.equal(
+      kindWhileNaming({ picked: null, name: 'Corner Market' }),
+      'store',
+    );
+    assert.equal(
+      kindWhileNaming({ picked: 'cafe', name: 'Corner Market' }),
+      'cafe',
+    );
+    assert.equal(kindWhileNaming({ picked: 'cafe', name: 'Grandma' }), 'cafe');
+    // A saved place whose icon came from its name follows a new name.
+    const auto = { savedKind: 'store' as const, savedName: 'Corner Market' };
+    assert.equal(
+      kindWhileNaming({ picked: null, ...auto, name: 'Corner Market' }),
+      'store',
+    );
+    assert.equal(
+      kindWhileNaming({ picked: null, ...auto, name: 'Lincoln Elementary' }),
+      'school',
+    );
+    // A saved place whose icon was picked keeps it through a rename.
+    const chosen = { savedKind: 'park' as const, savedName: 'Grandma' };
+    assert.equal(
+      kindWhileNaming({ picked: null, ...chosen, name: "Grandma's house" }),
+      'park',
+    );
+    assert.equal(
+      kindWhileNaming({ picked: null, ...chosen, name: 'Gym' }),
+      'park',
+    );
+    // The search's kind counts as automatic too.
+    assert.equal(
+      kindWhileNaming({
+        picked: null,
+        savedKind: 'store',
+        savedName: 'Target',
+        name: 'Target South',
+        category: 'commercial',
+      }),
+      'store',
+    );
+    // Every picture has a name for its row.
+    assert.ok(
+      Object.values(KIND_NAMES).every(
+        (label) => label.length > 0 && label.length <= 8,
+      ),
+    );
   },
 );
 

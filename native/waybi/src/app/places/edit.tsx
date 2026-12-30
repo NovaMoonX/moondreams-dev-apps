@@ -31,12 +31,13 @@ import {
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
+import { KindRow, KindSheet } from '@/places/KindPicker';
 import { PlaceMap } from '@/places/PlaceMap';
 import {
   cleanPlaceName,
   defaultRadius,
   distanceM,
-  kindForName,
+  kindWhileNaming,
   pinAddress,
   PLACE_KINDS,
   type PlaceKind,
@@ -95,16 +96,27 @@ export default function EditPlace() {
   const startRadius = Number(params.radiusM) || defaultRadius(unit);
   const [radiusM, setRadiusM] = useState(startRadius);
   const [isSaving, setIsSaving] = useState(false);
+  // The icon the person picked here, if any; until then it follows the name (kindWhileNaming).
+  const [picked, setPicked] = useState<PlaceKind | null>(null);
+  const [isPicking, setIsPicking] = useState(false);
   // A new place's id is made once for the whole flow, so a save that's retried after timing out rewrites the same
   // place instead of making a second one.
   const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
+  const kind = kindWhileNaming({
+    picked,
+    savedKind: isNew || !params.kind ? undefined : asKind(params.kind),
+    savedName: isNew ? undefined : params.name,
+    name,
+    category: params.category,
+  });
   const isUnkind = hasBlockedWord(name);
   const isChanged =
     center.lat !== start.lat ||
     center.lng !== start.lng ||
     name !== (params.name ?? '') ||
+    (picked !== null && picked !== asKind(params.kind)) ||
     radiusM !== startRadius;
 
   // Leaving with changes asks first (owner, Dec 18: a flow that could lose work asks to confirm).
@@ -138,10 +150,7 @@ export default function EditPlace() {
 
   const fields = (address: string) => ({
     name: cleanName ?? '',
-    kind:
-      params.kind && name === params.name
-        ? asKind(params.kind)
-        : kindForName(name, params.category),
+    kind,
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -157,7 +166,7 @@ export default function EditPlace() {
       params: {
         pid: newPid,
         name: cleanName ?? '',
-        kind: kindForName(name, params.category),
+        kind,
         lat: String(center.lat),
         lng: String(center.lng),
         radiusM: String(radiusM),
@@ -260,6 +269,7 @@ export default function EditPlace() {
             height={mapHeight}
             onCenterChange={setCenter}
             startZoomedOut={params.noSpot === '1'}
+            kind={kind}
           />
           {largeText ? null : (
             <View
@@ -327,6 +337,8 @@ export default function EditPlace() {
           </View>
         </View>
 
+        <KindRow kind={kind} onChange={() => setIsPicking(true)} />
+
         <View className='gap-1'>
           {/* The size goes under the heading when both don't fit on one line, with a gap when they do (Dec 30: at the
               largest text they touched, "How big is this place?Block, 500 ft"). */}
@@ -345,6 +357,15 @@ export default function EditPlace() {
           <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
         </View>
       </ScrollView>
+      <KindSheet
+        isOpen={isPicking}
+        kind={kind}
+        onPick={(each) => {
+          setPicked(each);
+          setIsPicking(false);
+        }}
+        onClose={() => setIsPicking(false)}
+      />
     </Screen>
   );
 }

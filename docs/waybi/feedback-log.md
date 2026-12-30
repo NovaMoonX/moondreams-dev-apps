@@ -8,6 +8,12 @@ Everything the owner reports about Waybi, newest first: what he saw, where, what
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 30
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 9:08 AM | Waiting on "the place edits, like being able to set like a photo icon or something for a place." | An **Icon** row on Name this place and on changing a place: Waybi picks the icon from the name or the search, **Change** opens every icon, the small map shows it live, and a picked icon stays when the name changes. Icons only, no photos (Dec 25). Uses the place's existing saved icon, so no new data and no rule change. | In progress (after 0.1.8) | Yes: "How do I change a place's icon?" |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |
