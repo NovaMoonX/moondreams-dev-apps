@@ -34,6 +34,7 @@ object LiveUploader {
             TrackingController.counters.add("live.signedOut")
             return
         }
+        android.util.Log.i("WaybiTracking", "probe live send asked at=${point.atMs} inFlight=$inFlight held=${TrackingController.uploadsHeld()}")
         if (TrackingController.uploadsHeld()) {
             // A change that shows a circle less waits to reach the server first; the next point goes once it has.
             TrackingController.counters.add("live.held")
@@ -73,7 +74,9 @@ object LiveUploader {
                 pausedReason(context)?.let { put("paused", it) }
                 put("updatedAt", ServerValue.TIMESTAMP)
             }
+            android.util.Log.i("WaybiTracking", "probe live write at=${point.atMs} moving=$moving")
             FirebaseSetup.database(context).reference.child("waybi/stream/$uid").setValue(record) { error, _ ->
+                android.util.Log.i("WaybiTracking", "probe live write done error=${error?.code}")
                 TrackingController.counters.add(
                     when (error?.code) {
                         null -> "live.sent"

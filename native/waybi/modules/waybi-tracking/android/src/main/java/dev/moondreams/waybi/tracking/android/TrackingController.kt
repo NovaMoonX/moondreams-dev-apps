@@ -217,6 +217,12 @@ internal object TrackingController {
     fun send(event: Event) {
         thread.execute {
             val r = engine.process(state, event)
+            // Probe only (#2022, Dec 30): every event, the mode and Live, and the commands, for the still-here probe.
+            val ev = when (event) {
+                is Event.Sample -> "Sample(${event.point.lat},${event.point.lon} acc=${event.point.accuracyM} at=${event.point.atMs} speed=${event.point.speedMps})"
+                else -> event::class.simpleName ?: "event"
+            }
+            Log.i(TAG, "probe event=$ev now=${now()} mode=${state.mode}->${r.state.mode} live=${r.state.liveMode} liveSentMs=${r.state.liveSentMs} wakeAt=${r.state.wakeAtMs} cmds=${r.commands.joinToString { it::class.simpleName ?: "?" }}")
             commit(r.state, r.commands)
         }
     }
@@ -567,10 +573,12 @@ internal object TrackingController {
     private val timer = Handler(Looper.getMainLooper())
     private val timerTick = Runnable {
         counters.add("wakes.timer")
+        Log.i(TAG, "probe timer fired now=${now()}")
         send(Event.Tick(now()))
     }
 
     private fun scheduleWake(atMs: Long?) {
+        Log.i(TAG, "probe wake planned at=$atMs in=${atMs?.let { it - now() }}")
         timer.removeCallbacks(timerTick)
         if (atMs != null) {
             val inMs = atMs - now()

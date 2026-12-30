@@ -114,6 +114,8 @@ crash_log() {
   adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|Killing [0-9]+:dev.moondreams|dev.moondreams.waybi.* (has died|exited)|Force finishing activity" | tail -n 30 || true
   echo "::endgroup::"
 }
+# Throwaway probe (#2022, Dec 30): no other flow runs; the probe block below picks the shape from the part.
+[ -n "${PROBE_LIVE_STILL:-}" ] && { PROBE_PART=$PART; PART=probe; }
 if runs core; then
 mtest "The smoke flow" smoke.yaml --format junit --output "../../$OUT/report.xml" --test-output-dir "../../$OUT" > "../../$OUT/maestro.log" 2>&1 || status=$?
 # The screen and the app's log at the moment the smoke flow stopped, before the flows below change both (on Dec 24 the
@@ -781,6 +783,27 @@ fi
 # and PRs that change tracking or Live (mobile-qa.yml sets LIVE_CLOSED). It runs last.
 # In two parts, so each fits its limit: live (Waybi closed for 13 minutes, the renewals, no new fix) and live-doze
 # (Doze, 20 minutes). Run as one (PART=all, by hand), every stage runs.
+# Throwaway probe (#2022, Dec 30): Live's still-here on a fresh phone, three shapes on three parts.
+if [ -n "${PROBE_LIVE_STILL:-}" ]; then
+  case "$PROBE_PART" in live) shape=fed ;; live-doze) shape=none ;; places) shape=repro ;; *) echo "Probe: nothing runs in $PROBE_PART."; exit 0 ;; esac
+  mkdir -p "$OUT/live-still"
+  set_arg=()
+  if [ "$shape" != repro ]; then
+    bash scripts/ciLocationFollows.sh "before the flow ($shape)" || { echo "::error::Probe ($shape): the fused location doesn't follow the feed before the flow."; status=1; }
+    set_arg=(-e PHONE_SET=yes)
+  fi
+  echo "::group::Live still-here probe ($shape): sign in and go Live with Waybi open"
+  (cd .maestro/ci && mtest "Live still-here probe" live-closed.yaml "${set_arg[@]}" --test-output-dir "../../$OUT/live-still" > "../../$OUT/live-still/maestro.log" 2>&1)
+  rc=$?
+  cat "$OUT/live-still/maestro.log"
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    echo "::error::Live still-here probe ($shape): the flow failed."; crash_log "Live still-here probe"; exit 1
+  fi
+  SHAPE=$shape bash scripts/ciLiveStill.sh || status=1
+  crash_log "Live still-here probe"
+  exit "$status"
+fi
 if { runs live || runs live-doze; } && [ "${LIVE_CLOSED:-false}" = true ]; then
   case "$PART" in live) export LIVE_STAGES=closed ;; live-doze) export LIVE_STAGES=doze ;; *) export LIVE_STAGES=all ;; esac
   mkdir -p "$OUT/live-closed"
