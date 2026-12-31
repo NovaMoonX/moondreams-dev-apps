@@ -61,6 +61,7 @@ jobs:
       run-screens-8: ${{ steps.parts.outputs.run-screens-8 }}
       run-screens-9: ${{ steps.parts.outputs.run-screens-9 }}
       run-screens-10: ${{ steps.parts.outputs.run-screens-10 }}
+      run-screens-11: ${{ steps.parts.outputs.run-screens-11 }}
       # How many screens runners share the screens runs (scripts/ciScreensPlan.py), 0 when none run.
       screens-runners: ${{ steps.parts.outputs.screens-runners }}
       run-places: ${{ steps.parts.outputs.run-places }}
@@ -70,6 +71,7 @@ jobs:
       run-power-save-moved: ${{ steps.parts.outputs.run-power-save-moved }}
       run-live-doze: ${{ steps.parts.outputs.run-live-doze }}
       run-more: ${{ steps.parts.outputs.run-more }}
+      run-loads: ${{ steps.parts.outputs.run-loads }}
       wait-checks: ${{ steps.parts.outputs.wait-checks }}
       not-run: ${{ steps.parts.outputs.not-run }}
       # An earlier commit's passed run that still counts, when only docs changed since (scripts/ciCarry.sh).
@@ -266,7 +268,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2, live, places and more, plus screens-3 to screens-10 when the screens plan needs them
+        # core, screens, screens-2, live, places, more and loads, plus screens-3 to screens-11 when the screens plan needs them
         # (scripts/ciParts.sh, scripts/ciScreensPlan.py).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.

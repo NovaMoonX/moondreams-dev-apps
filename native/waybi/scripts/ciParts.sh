@@ -7,7 +7,7 @@
 # A change to the screens flows' test data or shared steps (.maestro/screens/lib) runs every screens flow too (Dec 28:
 # new test data folded Your places' Work out of sight, unseen for days).
 # The screens runs are shared by measured time over one to ten screens runners (scripts/ciScreensPlan.py), only as many
-# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-10 when the plan uses them.
+# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-11 when the plan uses them.
 # parts is the matrix's list of parts, as JSON.
 # Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, DARK_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
@@ -34,8 +34,8 @@ if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS
 fi
 echo "screens-runners=$runners" >> "$out"
 list='"core","screens","screens-2"'
-for k in 3 4 5 6 7 8 9 10; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
-echo "parts=[$list,\"live\",\"live-doze\",\"power-save\",\"power-save-moved\",\"places\",\"more\"]" >> "$out"
+for k in 3 4 5 6 7 8 9 10 11; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
+echo "parts=[$list,\"live\",\"live-doze\",\"power-save\",\"power-save-moved\",\"places\",\"more\",\"loads\"]" >> "$out"
 # A merge train's phone parts wait until the checks that need no phone have passed (scripts/ciWaitChecks.sh).
 wait_checks=false
 [ "$EVENT" = pull_request ] && [ "${TRAIN_LABEL:-false}" = true ] && wait_checks=true
@@ -52,8 +52,12 @@ if [ "$EVENT" = push ]; then
   skip power-save-moved "pushes to main run no flows."
   skip places "pushes to main run no flows."
   skip more "pushes to main run no flows."
+  skip loads "pushes to main run no flows."
 else
   echo "run-core=true" >> "$out"
+  # How long each tab takes to show, a fresh phone against a used one (scripts/ciLoadTime.sh), wherever core runs its
+  # flows, on its own runner: its two passes add 4 to 5 minutes, and core is already near its 40 (Dec 31).
+  echo "run-loads=true" >> "$out"
   if [ "$runners" -ge 1 ]; then
     echo "run-screens=true" >> "$out"
     if [ "$runners" -ge 2 ]; then echo "run-screens-2=true" >> "$out"; else skip screens-2 "the screens runs fit on one runner."; fi

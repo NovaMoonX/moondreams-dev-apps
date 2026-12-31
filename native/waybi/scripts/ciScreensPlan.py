@@ -36,7 +36,7 @@ BUDGET_MIN = (DEADLINE_MIN - SETUP_MIN) / SLOW_FACTOR
 END_BY_MIN = SETUP_MIN + BUDGET_MIN
 # Enough that every screens flow in light plus the changed ones on four phones fits with a slow runner (#2022 needs
 # nine); the rest is room for more flows. The matrix (mobile-qa.yml) and ciParts.sh list the same parts.
-MAX_RUNNERS = 10
+MAX_RUNNERS = 11
 # The screens parts' job limit is 70 minutes (Nova, Dec 23; mobile-qa.yml), build and emulator included: a share past
 # this many minutes of flows can't finish in it.
 HARD_MIN = 70.0 - SETUP_MIN

@@ -215,8 +215,9 @@ if runs core && [ "${OPEN_TIME:-false}" = true ]; then
   echo "::group::How long opening Waybi takes"; open_time; rc=$?; echo "::endgroup::"
   [ "$rc" -eq 0 ] || status=1
 fi
-# How long each tab takes to show, opened and gone back to, on every PR that runs core (scripts/ciLoadTime.sh).
-if runs core; then
+# How long each tab takes to show, opened and gone back to, a fresh phone against a used one (scripts/ciLoadTime.sh), in
+# its own part beside core on every PR that runs core's flows.
+if runs loads; then
   source scripts/ciLoadTime.sh
   echo "::group::How long each tab takes to show"; load_time; rc=$?; echo "::endgroup::"
   [ "$rc" -eq 0 ] || status=1
