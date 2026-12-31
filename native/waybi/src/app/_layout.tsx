@@ -30,11 +30,7 @@ import { startRoute } from '@/onboarding/startRoute';
 import { PermissionWatch } from '@/permissions/PermissionWatch';
 import { UpdateRequired } from '@/versionGate/UpdateRequired';
 import { OpeningCover } from '@/versionGate/OpeningCover';
-import {
-  appReady,
-  startVersionGate,
-  useVersionGate,
-} from '@/versionGate/versionGate';
+import { appReady, startVersionGate, useVersionGate } from '@/versionGate/versionGate';
 import { useKeepPhotoInCircles } from '@/data/photos';
 import { useWaitingChoices } from '@/data/useWaitingChoices';
 import { useWatchPlaces } from '@/places/useWatchPlaces';
@@ -63,11 +59,7 @@ export default function RootLayout() {
     Nunito_800ExtraBold,
   });
   useEffect(() => {
-    if (fontError)
-      console.error(
-        'Waybi fonts failed to load; showing the system font',
-        fontError,
-      );
+    if (fontError) console.error('Waybi fonts failed to load; showing the system font', fontError);
   }, [fontError]);
 
   if (!fontsLoaded && fontError === null) return null;
@@ -112,8 +104,7 @@ function Routes() {
   const [hasOpened, setHasOpened] = useState(false);
   const signedIn = user !== null && rules !== 'checking';
   const agreed = rules === 'agreed';
-  const ready =
-    !checking && introSeen !== null && (user === null || signedIn || hasOpened);
+  const ready = !checking && introSeen !== null && (user === null || signedIn || hasOpened);
   if (ready && !hasOpened) setHasOpened(true);
   const isIn = ready && signedIn && agreed;
   // A deleted account signs out here, wherever the person is in the app.
@@ -131,10 +122,7 @@ function Routes() {
   // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
   useReportOutbox(user?.uid ?? null);
   useReportNews(isIn && !gate.updateRequired);
-  useEffect(
-    () => reportsAreClosed.set(gate.updateRequired || !agreed),
-    [gate.updateRequired, agreed],
-  );
+  useEffect(() => reportsAreClosed.set(gate.updateRequired || !agreed), [gate.updateRequired, agreed]);
 
   useEffect(() => {
     if (!ready) return;
@@ -149,13 +137,7 @@ function Routes() {
 
   if (!ready) return null;
   if (gate.updateRequired) {
-    return (
-      <UpdateRequired
-        installed={gate.installed}
-        minimum={gate.minimum}
-        store={gate.store}
-      />
-    );
+    return <UpdateRequired installed={gate.installed} minimum={gate.minimum} store={gate.store} />;
   }
   // Every guard names where a blocked screen goes. Without one, Expo Router falls back to the shortest route name
   // (sign-in beat welcome), not the first screen written here, so a fresh install skipped the intro. Every group goes
@@ -164,10 +146,7 @@ function Routes() {
   const start = startRoute({ signedIn, agreed, introSeen: introSeen === true });
   return (
     <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: background },
-      }}
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}
       // Development builds only: how long each screen took to show after the move that asked for it (src/debug/loadTime.ts).
       screenListeners={({ route }) => ({ focus: () => logLoad(route.name) })}
     >
@@ -191,14 +170,8 @@ function Routes() {
         <Stack.Screen name='places/add' />
         {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
         <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
-        <Stack.Screen
-          name='places/circles'
-          options={{ gestureEnabled: false }}
-        />
-        <Stack.Screen
-          name='places/from-spot'
-          options={{ gestureEnabled: false }}
-        />
+        <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/from-spot' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='alerts/index' />

@@ -12,15 +12,28 @@ appId: dev.moondreams.waybi
     visible:
       id: history-screen
     timeout: 10000
+# The day's map card sits on top, so the timeline starts under it: the top first, then the rows by scrolling.
 - extendedWaitUntil:
-    visible: 'Elm Street Library.*'
+    visible:
+      id: history-map-card
     timeout: 10000
 - assertVisible:
     id: history-day-picker
-- assertVisible: '.*Here now'
-- assertVisible:
-    id: history-map-card
 - takeScreenshot: history-today
+- scrollUntilVisible:
+    element: 'Elm Street Library.*'
+    direction: DOWN
+    timeout: 15000
+- scrollUntilVisible:
+    element: '.*Here now'
+    direction: DOWN
+    timeout: 15000
+- takeScreenshot: history-today-timeline
+- scrollUntilVisible:
+    element:
+      id: history-map-card
+    direction: UP
+    timeout: 15000
 # The tab's load, timed in test builds (Nova, Dec 31): read from the probe line.
 - extendedWaitUntil:
     visible: 'history open [0-9]+ms.*'

@@ -862,7 +862,11 @@ export default function MapHome() {
   // The credit is on the other side, so it only gives way to the circle button; the card is under both.
   // The new-place card sits under the top row, so the map keeps people clear of it too.
   const [newPlaceHeight, setNewPlaceHeight] = useState(0);
-  const topCovered = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
+  const placeCardBottom = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
+  // The day card sits under the new place card, so the map frames people below both (none hidden under a card).
+  const [dayNudgeHeight, setDayNudgeHeight] = useState(0);
+  const dayNudgeUp = circle !== null && sheetIndex !== TOP_SNAP && dayNudgeHeight > 0;
+  const topCovered = placeCardBottom + (dayNudgeUp ? dayNudgeHeight + 8 : 0);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -1928,7 +1932,14 @@ export default function MapHome() {
         ) : null}
 
         {hasCircle && sheetIndex !== TOP_SNAP ? (
-          <View pointerEvents='box-none' className='absolute left-4 right-4 top-[68px]'>
+          <View
+            pointerEvents='box-none'
+            className='absolute'
+            // Like the new place card: under the circle button and left of the round buttons down the right side, so
+            // it covers none of them, and under that card when both are up.
+            style={{ top: placeCardBottom, left: 16, right: CARD_CLEAR_RIGHT }}
+            onLayout={(event) => setDayNudgeHeight(Math.round(event.nativeEvent.layout.height))}
+          >
             <DayNudge circleName={circleName} />
           </View>
         ) : null}

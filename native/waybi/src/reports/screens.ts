@@ -6,10 +6,7 @@
 export type PictureShows = 'where' | 'places' | 'people' | 'code' | 'account';
 export type ReportScreen = { name: string; shows: readonly PictureShows[] };
 
-const screen = (name: string, ...shows: PictureShows[]): ReportScreen => ({
-  name,
-  shows,
-});
+const screen = (name: string, ...shows: PictureShows[]): ReportScreen => ({ name, shows });
 
 export const REPORT_SCREENS: Record<string, ReportScreen> = {
   '(tabs)/history': screen('History', 'where'),
@@ -42,12 +39,7 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   'places/add': screen('Add a place', 'where', 'places'),
   'places/circles': screen('Who sees a place', 'places', 'people'),
   'places/edit': screen('Change a place', 'where', 'places'),
-  'places/from-spot': screen(
-    'Add a place where someone is',
-    'where',
-    'places',
-    'people',
-  ),
+  'places/from-spot': screen('Add a place where someone is', 'where', 'places', 'people'),
   'places/yours': screen('Your places', 'places'),
   'report/index': screen('Report a problem'),
   'report/person': screen('Report someone', 'people'),

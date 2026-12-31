@@ -1,8 +1,4 @@
-import {
-  type ClockStyle,
-  phoneClockStyle,
-  zoneClockTime,
-} from '../data/clock.ts';
+import { type ClockStyle, phoneClockStyle, zoneClockTime } from '../data/clock.ts';
 import type { DayEntry, RoutePoint, Stop, Trip, Unknown } from './dayHistory';
 
 // What the History tab shows of one stored day (`waybi/history/{uid}/days/{key}`, written by the server's
@@ -18,23 +14,13 @@ export type { ClockStyle };
  * nulls. `throughKey` is the newest point the day was worked out from (the time the person was last known), or null
  * for a day stored without one.
  */
-export type StoredDay = {
-  zone: string;
-  entries: ShownEntry[];
-  computedAt: number;
-  throughKey: number | null;
-};
+export type StoredDay = { zone: string; entries: ShownEntry[]; computedAt: number; throughKey: number | null };
 
 /**
  * What someone else's copy of a day can hold besides stops and trips (the server's historyShare.ts): at Arrive & leave
  * a time at one of the circle's places and "Away from" the rest, and a break or Hidden time, each with no where at all.
  */
-export type AtPlace = {
-  kind: 'atPlace';
-  place: string;
-  fromMs: number;
-  toMs: number | null;
-};
+export type AtPlace = { kind: 'atPlace'; place: string; fromMs: number; toMs: number | null };
 export type Faded =
   | { kind: 'away'; circle: string; fromMs: number; toMs: number }
   | { kind: 'break'; fromMs: number; toMs: number }
@@ -57,12 +43,7 @@ export type DayRule = {
 };
 
 /** A saved place a stop can take its name from: the person's own or one of their circles'. */
-export type NamedPlace = {
-  name: string;
-  lat: number;
-  lng: number;
-  radiusM: number;
-};
+export type NamedPlace = { name: string; lat: number; lng: number; radiusM: number };
 
 export type DayRow =
   | {
@@ -85,25 +66,11 @@ export const DAYS_OFFERED = 31;
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A zone the runtime knows, or UTC, as the server falls back. */
 export function zoneOrUtc(zone: unknown): string {
-  if (typeof zone !== 'string' || zone.length === 0 || zone.length > 64)
-    return 'UTC';
+  if (typeof zone !== 'string' || zone.length === 0 || zone.length > 64) return 'UTC';
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: zone });
     return zone;
@@ -131,8 +98,7 @@ function partsIn(ms: number, zone: string): Record<string, number> {
     formatters.set(zone, f);
   }
   const out: Record<string, number> = {};
-  for (const p of f.formatToParts(ms))
-    if (p.type !== 'literal') out[p.type] = Number(p.value);
+  for (const p of f.formatToParts(ms)) if (p.type !== 'literal') out[p.type] = Number(p.value);
   // Some runtimes write midnight as 24 under h23.
   if (out.hour === 24) out.hour = 0;
   return out;
@@ -149,24 +115,18 @@ const keyToUtc = (key: string) => {
   return Date.UTC(y, m - 1, d);
 };
 const utcToKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-export const addDays = (key: string, days: number) =>
-  utcToKey(keyToUtc(key) + days * 86_400_000);
+export const addDays = (key: string, days: number) => utcToKey(keyToUtc(key) + days * 86_400_000);
 
 /** When local midnight starts `key` in `zone` (the server's dayStartMs, so a row never runs past the day). */
 export function dayStartIn(key: string, zone: string): number {
   const local = keyToUtc(key);
   const offset = (ms: number) => {
     const p = partsIn(ms, zone);
-    return (
-      Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) -
-      Math.floor(ms / 1000) * 1000
-    );
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
   };
   const g1 = local - offset(local);
   const g2 = local - offset(g1);
-  const onDay = [g1, g2].filter(
-    (g) => dayKeyIn(g, zone) === key && dayKeyIn(g - 1, zone) !== key,
-  );
+  const onDay = [g1, g2].filter((g) => dayKeyIn(g, zone) === key && dayKeyIn(g - 1, zone) !== key);
   if (onDay.length > 0) return Math.min(...onDay);
   let t = Math.min(g1, g2);
   while (dayKeyIn(t, zone) !== key) t += 60_000;
@@ -190,24 +150,17 @@ export function dayLabel(key: string, today: string): string {
   return `${WEEKDAYS[at.getUTCDay()]}, ${MONTHS[at.getUTCMonth()]} ${at.getUTCDate()}`;
 }
 
-const num = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isFinite(value) ? value : null;
+const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 function readRoute(value: unknown): RoutePoint[] | undefined {
-  const raw = Array.isArray(value)
-    ? value
-    : value && typeof value === 'object'
-      ? Object.values(value)
-      : null;
+  const raw = Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : null;
   if (!raw) return undefined;
   const points = raw.flatMap((p): RoutePoint[] => {
     const r = (p ?? {}) as Record<string, unknown>;
     const lat = num(r.lat);
     const lon = num(r.lon);
     const atMs = num(r.atMs);
-    return lat === null || lon === null || atMs === null
-      ? []
-      : [{ lat, lon, atMs }];
+    return lat === null || lon === null || atMs === null ? [] : [{ lat, lon, atMs }];
   });
   return points.length > 0 ? points : undefined;
 }
@@ -218,9 +171,7 @@ function readEntry(value: unknown): ShownEntry | null {
   const fromMs = num(e.fromMs);
   if (fromMs === null) return null;
   if (e.kind === 'atPlace')
-    return typeof e.place === 'string'
-      ? { kind: 'atPlace', place: e.place, fromMs, toMs: num(e.toMs) }
-      : null;
+    return typeof e.place === 'string' ? { kind: 'atPlace', place: e.place, fromMs, toMs: num(e.toMs) } : null;
   if (e.kind === 'stop') {
     const lat = num(e.lat);
     const lon = num(e.lon);
@@ -241,15 +192,8 @@ function readEntry(value: unknown): ShownEntry | null {
     };
   }
   if (e.kind === 'unknown') return { kind: 'unknown', fromMs, toMs };
-  if (e.kind === 'away')
-    return {
-      kind: 'away',
-      circle: typeof e.circle === 'string' ? e.circle : 'the circle',
-      fromMs,
-      toMs,
-    };
-  if (e.kind === 'break' || e.kind === 'hidden')
-    return { kind: e.kind, fromMs, toMs };
+  if (e.kind === 'away') return { kind: 'away', circle: typeof e.circle === 'string' ? e.circle : 'the circle', fromMs, toMs };
+  if (e.kind === 'break' || e.kind === 'hidden') return { kind: e.kind, fromMs, toMs };
   return null;
 }
 
@@ -279,23 +223,13 @@ export function readStoredDay(value: unknown): StoredDay | null {
 }
 
 /** A clock time in `zone`: "7:10 AM" or "19:10" (src/data/clock.ts writes it). */
-export const clockTime = (
-  ms: number,
-  zone: string,
-  clock: ClockStyle,
-): string => zoneClockTime(ms, zone, clock);
+export const clockTime = (ms: number, zone: string, clock: ClockStyle): string => zoneClockTime(ms, zone, clock);
 
 /** "7:10 to 8:02 AM" (one AM or PM when both share it, as the board writes it), "8:20 AM to 3:05 PM" or "07:10 to 08:02". */
-export function timeRange(
-  fromMs: number,
-  toMs: number,
-  zone: string,
-  clock: ClockStyle,
-): string {
+export function timeRange(fromMs: number, toMs: number, zone: string, clock: ClockStyle): string {
   const from = clockTime(fromMs, zone, clock);
   const to = clockTime(toMs, zone, clock);
-  if (clock === '12h' && from.slice(-2) === to.slice(-2))
-    return `${from.slice(0, -3)} to ${to}`;
+  if (clock === '12h' && from.slice(-2) === to.slice(-2)) return `${from.slice(0, -3)} to ${to}`;
   return `${from} to ${to}`;
 }
 
@@ -322,28 +256,19 @@ function tripLine(trip: Trip, nowMs: number, rule: DayRule): string {
 
 const EARTH_M = 6_371_000;
 const rad = (deg: number) => (deg * Math.PI) / 180;
-function metersBetween(
-  a: { lat: number; lon: number },
-  b: { lat: number; lng: number },
-): number {
+function metersBetween(a: { lat: number; lon: number }, b: { lat: number; lng: number }): number {
   const dLat = rad(b.lat - a.lat);
   const dLon = rad(b.lng - a.lon);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * EARTH_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 /** The saved place a stop is inside, the nearest centre first, or null. */
-export function placeFor(
-  stop: { lat: number; lon: number },
-  places: NamedPlace[],
-): NamedPlace | null {
+export function placeFor(stop: { lat: number; lon: number }, places: NamedPlace[]): NamedPlace | null {
   let best: { place: NamedPlace; meters: number } | null = null;
   for (const place of places) {
     const meters = metersBetween(stop, place);
-    if (meters <= place.radiusM && (best === null || meters < best.meters))
-      best = { place, meters };
+    if (meters <= place.radiusM && (best === null || meters < best.meters)) best = { place, meters };
   }
   return best?.place ?? null;
 }
@@ -355,9 +280,7 @@ export const UNNAMED_STOP = 'Unnamed spot';
  * A stop with no saved place takes the street it's near (owner, Dec 29: "Near Halsey Street"), the way the map's line
  * reads it; '' or null when no street is known, and the stop keeps UNNAMED_STOP.
  */
-export function nearStreetTitle(
-  road: string | null | undefined,
-): string | null {
+export function nearStreetTitle(road: string | null | undefined): string | null {
   const name = road?.trim() ?? '';
   return name ? `Near ${name}` : null;
 }
@@ -368,12 +291,7 @@ export function nearStreetTitle(
  * trip on the move only within MOVING_SILENCE_MS. Past that, a stop closes where it was last known, never later, and a
  * trip where its points end, each followed by time that isn't known: a stale day never shows someone still somewhere.
  */
-export function settleEntries(
-  day: StoredDay,
-  dayEndMs: number,
-  nowMs: number,
-  rule: DayRule,
-): ShownEntry[] {
+export function settleEntries(day: StoredDay, dayEndMs: number, nowMs: number, rule: DayRule): ShownEntry[] {
   const out: ShownEntry[] = [];
   const end = Math.min(nowMs, dayEndMs);
   const isToday = nowMs < dayEndMs;
@@ -381,22 +299,13 @@ export function settleEntries(
   const silentMs = end - lastKnown;
   for (const entry of day.entries) {
     const isOpen =
-      ((entry.kind === 'stop' || entry.kind === 'atPlace') &&
-        entry.toMs === null) ||
+      ((entry.kind === 'stop' || entry.kind === 'atPlace') && entry.toMs === null) ||
       (entry.kind === 'trip' && entry.ongoing);
-    if (
-      !isOpen ||
-      (entry.kind !== 'stop' &&
-        entry.kind !== 'trip' &&
-        entry.kind !== 'atPlace')
-    ) {
+    if (!isOpen || (entry.kind !== 'stop' && entry.kind !== 'trip' && entry.kind !== 'atPlace')) {
       out.push(entry);
       continue;
     }
-    const recent =
-      entry.kind === 'trip'
-        ? silentMs < rule.MOVING_SILENCE_MS
-        : silentMs <= rule.GAP_MS;
+    const recent = entry.kind === 'trip' ? silentMs < rule.MOVING_SILENCE_MS : silentMs <= rule.GAP_MS;
     if (recent && isToday) {
       out.push(entry);
       continue;
@@ -404,34 +313,19 @@ export function settleEntries(
     // A day that ended with the person still known (a point just before midnight) runs to its end, as the rule does.
     if (recent) {
       out.push(
-        entry.kind === 'trip'
-          ? ({ ...entry, toMs: end, ongoing: false } as Trip)
-          : ({ ...entry, toMs: end } as Stop | AtPlace),
+        entry.kind === 'trip' ? ({ ...entry, toMs: end, ongoing: false } as Trip) : ({ ...entry, toMs: end } as Stop | AtPlace),
       );
       continue;
     }
-    const from =
-      entry.kind === 'trip' ? entry.toMs : Math.max(entry.fromMs, lastKnown);
-    out.push(
-      entry.kind === 'trip'
-        ? ({ ...entry, ongoing: false } as Trip)
-        : ({ ...entry, toMs: from } as Stop | AtPlace),
-    );
-    if (end > from)
-      out.push({ kind: 'unknown', fromMs: from, toMs: end } as Unknown);
+    const from = entry.kind === 'trip' ? entry.toMs : Math.max(entry.fromMs, lastKnown);
+    out.push(entry.kind === 'trip' ? ({ ...entry, ongoing: false } as Trip) : ({ ...entry, toMs: from } as Stop | AtPlace));
+    if (end > from) out.push({ kind: 'unknown', fromMs: from, toMs: end } as Unknown);
   }
   return out;
 }
 
 /** The words for a stretch of the day, with the day's own midnights read as "Until" and "From". */
-function stretch(
-  fromMs: number,
-  toMs: number,
-  dayStartMs: number,
-  dayEndMs: number,
-  zone: string,
-  clock: ClockStyle,
-) {
+function stretch(fromMs: number, toMs: number, dayStartMs: number, dayEndMs: number, zone: string, clock: ClockStyle) {
   const fromStart = fromMs <= dayStartMs;
   const toEnd = toMs >= dayEndMs;
   if (fromStart && toEnd) return 'All day';
@@ -458,40 +352,22 @@ export function dayRows(input: {
   return settleEntries(day, end, nowMs, rule).map((entry, i): DayRow => {
     const key = `${entry.kind}-${entry.fromMs}-${i}`;
     if (entry.kind === 'trip')
-      return {
-        kind: 'trip',
-        key,
-        mode: rule.tripSummary(entry).mode,
-        line: tripLine(entry, nowMs, rule),
-      };
-    if (
-      entry.kind === 'unknown' ||
-      entry.kind === 'away' ||
-      entry.kind === 'break' ||
-      entry.kind === 'hidden'
-    )
+      return { kind: 'trip', key, mode: rule.tripSummary(entry).mode, line: tripLine(entry, nowMs, rule) };
+    if (entry.kind === 'unknown' || entry.kind === 'away' || entry.kind === 'break' || entry.kind === 'hidden')
       return {
         kind: 'unknown',
         key,
         title: fadedTitle(entry),
         time: stretch(entry.fromMs, entry.toMs, start, end, zone, clock),
       };
-    const place =
-      entry.kind === 'atPlace'
-        ? { name: entry.place }
-        : placeFor(entry, places);
+    const place = entry.kind === 'atPlace' ? { name: entry.place } : placeFor(entry, places);
     const isHereNow = entry.toMs === null;
     return {
       kind: 'stop',
       key,
-      title:
-        place?.name ??
-        (entry.kind === 'stop' ? nearStreetTitle(streetAt?.(entry)) : null) ??
-        UNNAMED_STOP,
+      title: place?.name ?? (entry.kind === 'stop' ? nearStreetTitle(streetAt?.(entry)) : null) ?? UNNAMED_STOP,
       isNamed: place !== null,
-      ...(entry.kind === 'stop' && place === null
-        ? { spot: { lat: entry.lat, lon: entry.lon } }
-        : {}),
+      ...(entry.kind === 'stop' && place === null ? { spot: { lat: entry.lat, lon: entry.lon } } : {}),
       time: isHereNow
         ? entry.fromMs <= start
           ? 'Since midnight'
