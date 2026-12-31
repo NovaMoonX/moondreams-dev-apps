@@ -3,10 +3,12 @@ import { WAYBI_URLS } from '@shared/waybi/copy';
 import { router } from 'expo-router';
 import { Heart, type LucideIcon, MapPin, Shield, UserRound } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { usePendingDeletion } from '@/account/PendingDeletion';
+import { FitArt } from '@/art/FitArt';
+import { WaybiArt } from '@/art/WaybiArt';
 import { useAuth } from '@/auth/AuthProvider';
 import { signOut } from '@/auth/signIn';
 import { BreakFromAll } from '@/circles/BreakFromAll';
@@ -15,7 +17,7 @@ import { news } from '@/news/news';
 import { RULE_POINTS, type RulesIcon } from '@/rules/rulesModel';
 import { agreeToRules } from '@/rules/rulesOk';
 
-// A few rules first (drawing approved Dec 28): once after signing in and before anything else, and again only when the
+// A few rules first (words approved Dec 28, the drawing on top Dec 31): once after signing in and before anything else, and again only when the
 // rules change in a way that matters. Both stores ask for it. The way on is **I agree**. Nobody is held here: someone
 // already in Waybi can take a break from their circles, and anyone can sign out or delete their account (Apple 5.1.1(v)).
 
@@ -23,9 +25,14 @@ const ICONS: Record<RulesIcon, LucideIcon> = { spot: MapPin, shield: Shield, hea
 
 const WIDTH = 'w-full max-w-[560px] self-center';
 
+/** The drawing gives way before the rules do: smaller at larger text, and to what a short screen has left. */
+const RULES_ART = { ratio: 342 / 250, minHeight: 96 };
+const LARGE_TEXT = 1.15;
+
 export default function Rules() {
   const { user } = useAuth();
   const showError = useShowError();
+  const { fontScale } = useWindowDimensions();
   const deletion = usePendingDeletion(user?.uid ?? null);
   const [isLeaving, setIsLeaving] = useState(false);
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
@@ -48,7 +55,7 @@ export default function Rules() {
 
   return (
     <Screen
-      className='pt-6'
+      className='pt-4'
       footer={
         <View className={`${WIDTH} gap-2`}>
           <Pressable
@@ -74,11 +81,14 @@ export default function Rules() {
         </View>
       }
     >
-      <View className={`${WIDTH} gap-6`}>
-        <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
+      <View className={`${WIDTH} flex-1 gap-4`}>
+        <FitArt {...RULES_ART} maxWidth={fontScale > LARGE_TEXT ? 190 : 260}>
+          <WaybiArt id='rulesBoard' />
+        </FitArt>
+        <Text accessibilityRole='header' className='font-title text-foreground text-center text-[28px] leading-[34px]'>
           A few rules first
         </Text>
-        <View className='gap-4'>
+        <View className='gap-3'>
           {RULE_POINTS.map(({ icon, text }) => {
             const Icon = ICONS[icon];
             return (

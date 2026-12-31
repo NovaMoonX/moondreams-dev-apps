@@ -1,5 +1,6 @@
-import { person, pin, PIP, pip, placePin, SKIN } from './parts';
-import type { Art } from './types';
+import { BREAK_ICON } from './breakIcon';
+import { lineIcon, person, pin, PIP, pip, placePin, ring, SKIN } from './parts';
+import type { Art, ArtNode } from './types';
 
 // The drawings, ported from the onboarding boards on the Waybi look and feel canvas (the design's source of truth).
 // Each names the unDraw scene it stands in for; the app's intro and the web page both draw these, never a copy.
@@ -301,6 +302,53 @@ const whoSeesWhat: Art = {
   ],
 };
 
+/** The rules' own icons, down the board: keep people safe, be kind, be yourself. */
+const RULE_LINES = [
+  {
+    y: 80,
+    width: 52,
+    lines: [
+      'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z',
+    ],
+  },
+  {
+    y: 134,
+    width: 66,
+    lines: [
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    ],
+  },
+  { y: 188, width: 52, lines: ['M18 20a6 6 0 0 0-12 0', ring(12, 10, 4)] },
+];
+
+/** A few rules first (owner's pick, Dec 31): the same person as page 3, pointing at a board of the rules' own icons. */
+const rulesBoard: Art = {
+  about:
+    "A few rules first: someone pointing at a board with the rules' own icons on it, Pip peeking over its corner.",
+  width: 342,
+  height: 250,
+  card: 'tint',
+  nodes: [
+    { kind: 'ellipse', cx: 171, cy: 230, rx: 150, ry: 10, fill: 'bg', opacity: 0.7 },
+    { kind: 'rect', x: 150, y: 40, width: 150, height: 190, rx: 22, fill: 'sheet', stroke: 'edge', strokeWidth: 2 },
+    ...RULE_LINES.flatMap(({ y, width, lines }): ArtNode[] => [
+      lineIcon({ x: 188, y, size: 30, lines, stroke: 'first' }),
+      { kind: 'rect', x: 216, y: y - 5, width, height: 10, rx: 5, fill: 'figSoft' },
+    ]),
+    person({ x: 102, y: 230, scale: 1.05, body: 'first', skin: SKIN.deep, fig: 'fig' }),
+    {
+      kind: 'path',
+      d: 'M110 150 L155.5 136',
+      stroke: 'first',
+      strokeWidth: 5.5,
+      strokeLinecap: 'round',
+      fill: 'none',
+    },
+    { kind: 'circle', cx: 159.6, cy: 134.8, r: 3.2, fill: SKIN.deep },
+    pip('translate(250 8) scale(0.2)'),
+  ],
+};
+
 /** Page 4, taking a break (unDraw "Relaxing at home"): someone stretched out on the sofa under a crescent moon, a "Taking a break" pill above them and Pip keeping watch. */
 const breakScene: Art = {
   about:
@@ -407,24 +455,13 @@ const breakScene: Art = {
       stroke: 'edge',
       strokeWidth: 1.5,
     },
-    {
-      kind: 'rect',
-      x: 54,
-      y: 61,
-      width: 4,
-      height: 12,
-      rx: 2,
-      fill: 'first',
-    },
-    {
-      kind: 'rect',
-      x: 62,
-      y: 61,
-      width: 4,
-      height: 12,
-      rx: 2,
-      fill: 'first',
-    },
+    lineIcon({
+      x: 60,
+      y: 67,
+      size: 18,
+      lines: [ring(BREAK_ICON.head.cx, BREAK_ICON.head.cy, BREAK_ICON.head.r), ...BREAK_ICON.lines],
+      stroke: 'first',
+    }),
     {
       kind: 'text',
       x: 74,
@@ -943,6 +980,7 @@ export const WAYBI_ART = {
   places,
   whoSeesWhat,
   break: breakScene,
+  rulesBoard,
   invite,
   celebrate,
   levelLive,

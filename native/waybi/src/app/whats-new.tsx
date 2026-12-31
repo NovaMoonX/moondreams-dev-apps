@@ -2,7 +2,6 @@ import { Button, Screen } from '@moondreams/native-ui';
 import { type Href, router } from 'expo-router';
 import {
   CircleArrowUp,
-  Coffee,
   Eye,
   HeartHandshake,
   House,
@@ -23,13 +22,14 @@ import { useCSSVariable } from 'uniwind';
 import { GroupHeading, PageHeader } from '@/circles/parts';
 import { type NewsIcon, WHATS_NEW, type WhatsNewEntry } from '@/constants/whatsNew';
 import { news } from '@/news/news';
+import { BreakIcon } from '@/ui/BreakIcon';
 
 // What's new: every version and what it brought, newest first. Opened from the card on the map and from its row on
 // Your account, and opening it puts the card away. From 0.1.4 on, each version starts with what changed in what others
 // see of you.
 
 const ICONS: Record<NewsIcon, LucideIcon> = {
-  break: Coffee,
+  break: BreakIcon,
   checkIn: HeartHandshake,
   dark: Moon,
   eye: Eye,

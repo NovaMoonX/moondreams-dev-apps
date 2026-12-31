@@ -19,6 +19,7 @@ import { type PlaceNow } from '@/person/bellModel';
 import { AlertsBell } from '@/person/AlertsBell';
 import { DirectionsIcon } from '@/person/DirectionsIcon';
 import { keepUnits, type PersonStatus } from '@/person/personLine';
+import { BreakIcon } from '@/ui/BreakIcon';
 import { closeFact, directionsButton, type MySpot, updatedFact } from '@/person/personSummary';
 import type { StoredPhoto } from '@/photos/photoModel';
 
@@ -207,6 +208,7 @@ export function PersonPage({
             onPress={onExplainLive}
             className='flex-row items-center gap-1.5 self-start active:opacity-70'
           >
+            {freshness === 'break' ? <BreakIcon size={18} color={muted} strokeWidth={2} /> : null}
             <Text
               testID='person-page-line'
               accessibilityLabel={spokenLine(line)}

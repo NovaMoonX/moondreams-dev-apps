@@ -24,8 +24,8 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.10 |
 | Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.10 |
 | Dec 23 | What time it is for someone in another time zone | [#1793](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1793) | 0.1.10 |
-| Dec 31 | One icon for taking a break ("Feet up"), used everywhere | [#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082) | 0.1.10 |
-| Dec 31 | The rules screen with the drawing on top | [#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083) | 0.1.10 |
+| Dec 31 | One icon for taking a break ("Feet up"), used everywhere | [#2093](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2093), [#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082) | 0.1.10 |
+| Dec 31 | The rules screen with the drawing on top | [#2093](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2093), [#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083) | 0.1.10 |
 | Dec 31 | A short intro the first time you use Check in, drawings first | [#2087](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2087) | 0.1.10 |
 | Dec 31 | Opening Waybi says your own Live is slowed, and why, drawings first | [#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088) | 0.1.10 |
 | Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.11 |

@@ -1,5 +1,6 @@
 import { cn } from '@moondreams/native-ui';
 import { Text, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
 import { memberShows } from '@/data/breakTimes';
 import { LEVEL_CHOICES } from '@/data/circles';
@@ -7,6 +8,7 @@ import { useStillOnServer } from '@/data/pendingChoices';
 import type { CircleMember, SharingLevel } from '@/data/sharing';
 import { requiredMissing, usePermissions } from '@/lib/permissions';
 import type { LivePause } from '@/live/liveDot';
+import { BreakIcon } from '@/ui/BreakIcon';
 
 import { type MyBadge, myBadge, shareBadge } from './myBadge';
 import { notSentLine, stillSees, useNotSentShown } from './NotSentYet';
@@ -81,6 +83,7 @@ export function MyLevelBadge({
   onTint?: boolean;
   maxScale?: number;
 }) {
+  const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
   return (
     <View
       testID='my-level-badge'
@@ -90,7 +93,9 @@ export function MyLevelBadge({
         onTint ? 'bg-popover' : 'bg-secondary',
       )}
     >
-      {badge.tone === 'plain' ? null : (
+      {badge.tone === 'plain' ? null : badge.tone === 'break' ? (
+        <BreakIcon size={14} color={ink} strokeWidth={2.2} />
+      ) : (
         <View className={cn('h-2 w-2 rounded-full', badge.tone === 'live' ? 'bg-live' : 'bg-stale')} />
       )}
       <Text

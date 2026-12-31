@@ -13,6 +13,7 @@ import { addedByLine, type AlertsAboutMe, alertsAboutMe, listNames, type MyAlert
 import { useMyBlocks } from '@/data/blocks';
 import { setHeardHere } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
+import { BreakIcon } from '@/ui/BreakIcon';
 
 type Tab = 'person' | 'place';
 
@@ -104,16 +105,22 @@ function TabButton({ label, isOn, onPress }: { label: string; isOn: boolean; onP
 
 /** "You're taking a break from **Family**, so nobody there hears when you come and go." */
 function QuietCircleLines({ view }: { view: AlertsAboutMe }) {
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   return view.quietCircles.map((circle) => (
-    <Text key={circle.cid} className='text-muted-foreground font-sans text-sm leading-5'>
-      <Copy
-        text={
-          circle.state === 'break'
-            ? `You're taking a break from **${circle.name}**, so nobody there hears when you come and go.`
-            : `**${circle.name}** sees nothing of you right now, so nobody there hears when you come and go.`
-        }
-      />
-    </Text>
+    <View key={circle.cid} className='flex-row items-start gap-2'>
+      {circle.state === 'break' ? (
+        <BreakIcon size={16} color={muted} strokeWidth={2.2} style={{ marginTop: 2 }} />
+      ) : null}
+      <Text className='text-muted-foreground min-w-0 flex-1 font-sans text-sm leading-5'>
+        <Copy
+          text={
+            circle.state === 'break'
+              ? `You're taking a break from **${circle.name}**, so nobody there hears when you come and go.`
+              : `**${circle.name}** sees nothing of you right now, so nobody there hears when you come and go.`
+          }
+        />
+      </Text>
+    </View>
   ));
 }
 

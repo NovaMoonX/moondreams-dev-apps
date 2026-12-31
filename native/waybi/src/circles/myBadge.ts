@@ -27,9 +27,10 @@ export type BadgeInputs = {
 /**
  * - `live`: the green dot, only for Live at its full pace.
  * - `attention`: the circle sees less, or something else, than the person may expect.
+ * - `break`: on a break, with its own icon.
  * - `plain`: everything else.
  */
-export type MyBadge = { word: string; tone: 'live' | 'plain' | 'attention' };
+export type MyBadge = { word: string; tone: 'live' | 'break' | 'plain' | 'attention' };
 
 const attention = (word: string): MyBadge => ({ word, tone: 'attention' });
 
@@ -39,7 +40,7 @@ const attention = (word: string): MyBadge => ({ word, tone: 'attention' });
  */
 export function myBadge({ shows, words, notSent, missing, pause, noSignal }: BadgeInputs): MyBadge | null {
   if (notSent) return attention('Not sent yet');
-  if (shows === 'onBreak') return { word: 'On a break', tone: 'plain' };
+  if (shows === 'onBreak') return { word: 'On a break', tone: 'break' };
   // Hidden sends nothing, so a phone with no location changes nothing for this circle.
   if (shows === 'nothing') return { word: words.nothing, tone: 'plain' };
   if (missing === 'location' || missing === 'phone-location') return attention('Location off');

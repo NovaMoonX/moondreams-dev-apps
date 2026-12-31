@@ -1,12 +1,13 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { type ComponentRef, type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 
 import type { WaybiArtId } from '@shared/waybi/art';
 
+import { FitArt } from '@/art/FitArt';
 import { WaybiArt } from '@/art/WaybiArt';
 import { markIntroSeen } from '@/onboarding/introSeen';
 
@@ -170,37 +171,6 @@ function Fade({ step, children }: { step: number; children: ReactNode }) {
     <Animated.View key={step} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={styles.fill}>
       {children}
     </Animated.View>
-  );
-}
-
-// The drawing takes the height the words and buttons leave, up to its full size, so on a short (16:9) phone it
-// shrinks before a line of copy slips under the footer; below minHeight the screen scrolls instead.
-function FitArt({
-  ratio,
-  maxWidth,
-  minHeight,
-  children,
-}: {
-  ratio: number;
-  maxWidth: number;
-  minHeight: number;
-  children: ReactNode;
-}) {
-  const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
-  const onLayout = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setSpace((last) => (last?.width === width && last.height === height ? last : { width, height }));
-  };
-  const fullWidth = space ? Math.min(space.width, maxWidth) : 0;
-  const width = space ? Math.min(fullWidth, space.height * ratio) : 0;
-  return (
-    <View
-      onLayout={onLayout}
-      className='items-center justify-center'
-      style={{ flex: 1, minHeight, maxHeight: space ? Math.max(minHeight, fullWidth / ratio) : undefined }}
-    >
-      {width > 0 ? <View style={{ width }}>{children}</View> : null}
-    </View>
   );
 }
 

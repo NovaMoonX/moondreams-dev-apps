@@ -1,6 +1,7 @@
 import { Button } from '@moondreams/native-ui';
 import { useState } from 'react';
 import { Text } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { useOtherCircles } from '@/circles/useCircleSees';
@@ -8,6 +9,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { BREAK_TILL_BACK, breakIsOpenEnded } from '@/data/breakTimes';
 import { useMyCircleIds } from '@/data/circles';
 import { takeBreak } from '@/data/levels';
+import { BreakIcon } from '@/ui/BreakIcon';
 
 // While a screen stands in for the app (**Time for an update**, **A few rules first**), the phone can keep sharing where
 // it is (its tracking service runs either way), so the person needs a way to stop being seen without doing what the
@@ -28,6 +30,7 @@ export function BreakFromAll({ after, testID }: BreakFromAllProps) {
   const { others } = useOtherCircles(uid, cids, '');
   const showError = useShowError();
   const [sending, setSending] = useState(false);
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
 
   if (!user || cids === null || cids.length === 0 || others.length < cids.length) return null;
 
@@ -52,7 +55,14 @@ export function BreakFromAll({ after, testID }: BreakFromAllProps) {
   };
 
   return (
-    <Button testID={testID} variant='tertiary' className='w-full' loading={sending} onPress={pause}>
+    <Button
+      testID={testID}
+      variant='tertiary'
+      className='w-full'
+      icon={<BreakIcon size={18} color={ink} strokeWidth={2} />}
+      loading={sending}
+      onPress={pause}
+    >
       Take a break from all circles
     </Button>
   );
