@@ -29,6 +29,7 @@ import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
 import { useStillOnServer, useWaitingBreak, useWaitingLevel, useWaitingSet } from '@/data/pendingChoices';
 import { stillOnServer } from '@/data/pendingModel';
+import { BreakIcon } from '@/ui/BreakIcon';
 
 // What a circle sees (canvas ScreenCircleLevel, #1599): what this circle sees of the person, a break from it, and
 // the places it hears about. Every choice is written at once to the person's own member record, so there is nothing
@@ -55,6 +56,7 @@ export default function CircleSeesScreen() {
   const showError = useShowError();
   const { addToast } = useToast();
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
   const name = meta?.name ?? '';
   const mine = members?.find((member) => member.uid === uid) ?? null;
   // A break or a Go Live ending by itself redraws the screen, here and in the other circles' line.
@@ -147,11 +149,14 @@ export default function CircleSeesScreen() {
               <>
                 <GroupHeading>{`On a break from ${name}`}</GroupHeading>
                 <View testID='break-on' className='bg-secondary gap-3 rounded-[18px] px-4 py-[14px]'>
-                  <Text className='font-sans-extrabold text-foreground text-base'>
-                    {breakWaiting
-                      ? `Break ${breakUntilLine(breakUntil, nowMs)}. Not sent yet.`
-                      : `You're on a break ${breakUntilLine(breakUntil, nowMs)}`}
-                  </Text>
+                  <View className='flex-row items-center gap-2.5'>
+                    <BreakIcon size={20} color={ink} strokeWidth={2} />
+                    <Text className='font-sans-extrabold text-foreground min-w-0 flex-1 text-base'>
+                      {breakWaiting
+                        ? `Break ${breakUntilLine(breakUntil, nowMs)}. Not sent yet.`
+                        : `You're on a break ${breakUntilLine(breakUntil, nowMs)}`}
+                    </Text>
+                  </View>
                   {breakWaiting ? (
                     <Text testID='break-not-sent' className='text-foreground font-sans text-sm'>
                       {`Until you're back online, ${name || 'this circle'} still ${STILL_SEES[stillSees(server ?? mine, nowMs)]}.`}

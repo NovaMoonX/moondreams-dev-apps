@@ -1,8 +1,10 @@
 import { cn } from '@moondreams/native-ui';
 import { Text, useWindowDimensions, View } from 'react-native';
+import { useCSSVariable } from 'uniwind';
 
 import type { MyBadge } from '@/circles/myBadge';
 import { LEVEL_CHOICES } from '@/data/circles';
+import { BreakIcon } from '@/ui/BreakIcon';
 
 import { seesLines } from './seesNow';
 
@@ -20,7 +22,7 @@ const together = (words: string) => words.replace(/ /g, '\u00a0');
 
 /**
  * What someone sees of you now, the same for a circle and for one person: the level in bold, with a dot for Live or for
- * something off, then a quieter fact ("3 people", "until 9 PM").
+ * something off and the break icon on a break, then a quieter fact ("3 people", "until 9 PM").
  */
 export function SeesLine({
   tone,
@@ -41,13 +43,18 @@ export function SeesLine({
   hasOwnLine?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
+  const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const { level, beside, under } = seesLines({ sees, ends, rest, hasOwnLine, fontScale });
   return (
     <View>
       <View className='flex-row'>
         {tone === 'plain' ? null : (
           <View className='justify-center pr-1.5' style={{ height: LINE * fontScale }}>
-            <View className={cn('size-2 rounded-full', tone === 'live' ? 'bg-live' : 'bg-stale')} />
+            {tone === 'break' ? (
+              <BreakIcon size={16} color={muted} strokeWidth={2.2} />
+            ) : (
+              <View className={cn('size-2 rounded-full', tone === 'live' ? 'bg-live' : 'bg-stale')} />
+            )}
           </View>
         )}
         <Text className='text-muted-foreground min-w-0 shrink font-sans text-sm'>

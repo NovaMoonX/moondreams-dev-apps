@@ -228,3 +228,37 @@ export function placePin({
     ],
   };
 }
+
+/** A line icon from a 24 × 24 box, centred on x and y at `size`, as the app draws its icons. */
+export function lineIcon({
+  x,
+  y,
+  size,
+  lines,
+  stroke,
+}: {
+  x: number;
+  y: number;
+  size: number;
+  lines: readonly string[];
+  stroke: ArtRole;
+}): ArtNode {
+  const scale = size / 24;
+  return {
+    kind: 'group',
+    transform: `translate(${x - size / 2} ${y - size / 2}) scale(${scale})`,
+    children: lines.map((d) => ({
+      kind: 'path',
+      d,
+      stroke,
+      strokeWidth: 2.2,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      fill: 'none',
+    })),
+  };
+}
+
+/** A circle as a path, for an icon's round parts. */
+export const ring = (cx: number, cy: number, r: number) =>
+  `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;

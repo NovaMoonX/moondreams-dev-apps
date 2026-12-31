@@ -117,7 +117,7 @@ check("the badge says the level's own name, and only Live at full pace gets the 
 
 check('the badge never reads as plain Live while the circle sees something else', () => {
   const live = m('stream');
-  assert.equal(badge(m('stream', { breakUntil: NOW + HOUR })).word, 'On a break');
+  assert.deepEqual(badge(m('stream', { breakUntil: NOW + HOUR })), { word: 'On a break', tone: 'break' });
   for (const [extra, word] of [
     [{ notSent: true }, 'Not sent yet'],
     [{ noSignal: true }, 'No signal'],
@@ -267,6 +267,35 @@ check('an end on the hour drops its minutes only beside AM or PM', () => {
   assert.equal(shortHour('Tue 9:00\u202fPM'), 'Tue 9\u202fPM');
   assert.equal(shortHour('9:30 PM'), '9:30 PM');
   assert.equal(shortHour('15:00'), '15:00');
+});
+
+check('a break has one icon everywhere, and nothing else has it (owner, Dec 31)', () => {
+  const src = new URL('../src/', import.meta.url);
+  const read = (file) => readFileSync(new URL(file, src), 'utf8');
+  const files = readdirSync(src, { recursive: true }).map(String).filter((file) => /\.tsx$/.test(file));
+  const drawn = files.filter((file) => /<BreakIcon\b|: BreakIcon\b/.test(read(file))).sort();
+  assert.deepEqual(drawn, [
+    'app/alerts/index.tsx',
+    'app/circles/[cid]/sees.tsx',
+    'app/whats-new.tsx',
+    'circles/BreakFromAll.tsx',
+    'circles/MyLevelBadge.tsx',
+    'circles/SeesLink.tsx',
+    'components/FreshnessBadge.tsx',
+    'person/PersonPage.tsx',
+    'sharing/SeesLine.tsx',
+  ]);
+  // A new place that says a break is on, or offers one, draws it too: words that stay plain are named here.
+  const plain = new Set([
+    'app/welcome.tsx', // The drawing above the words has it.
+    'app/rules.tsx', // Through BreakFromAll.
+    'versionGate/UpdateRequired.tsx', // Through BreakFromAll.
+    'circles/NotSentYet.tsx', // About what the circle still sees.
+  ]);
+  const says = files.filter((file) =>
+    /(?:Take|Taking|taking|You're on|On) a break\b/.test(read(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')),
+  );
+  assert.deepEqual(says.filter((file) => !drawn.includes(file) && !plain.has(file)), [], 'draw <BreakIcon> beside the words');
 });
 
 console.log(`Level checks: ${passed}/${passed + failed} passed`);
