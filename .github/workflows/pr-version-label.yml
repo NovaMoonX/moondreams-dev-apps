@@ -7,6 +7,7 @@ permissions:
 jobs:
   version-label:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # Runs on every PR and passes on its own for one that only changes a mobile app (native/**, packages/native-ui/** or a mobile workflow),
       # since that PR never bumps the site version. Kept as a step, not a path filter, so the check always reports.
