@@ -1,4 +1,12 @@
-import { get, getDatabase, limitToLast, orderByKey, query, ref } from '@react-native-firebase/database';
+import { watchPatiently } from '@/data/patientWatch';
+import {
+  get,
+  getDatabase,
+  limitToLast,
+  orderByKey,
+  query,
+  ref,
+} from '@react-native-firebase/database';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useMyCircleIds } from '@/data/circles';
@@ -28,8 +36,9 @@ export function usePeopleInMyCircles(
   useEffect(() => {
     const list = key ? key.split(',') : [];
     const stops = list.map((cid) =>
-      watchCircleMembers(
-        cid,
+      // Patient, like the map: a refused first read (a grant not written yet) is tried again before it counts.
+      watchPatiently<CircleMember[]>(
+        (onValue, onError) => watchCircleMembers(cid, onValue, onError),
         (members) =>
           setByCircle((now) => ({
             key,
@@ -38,7 +47,7 @@ export function usePeopleInMyCircles(
               [cid]: members,
             },
           })),
-        // A circle just left refuses its members; the rest still list people.
+        // A circle just left still refuses after the waits; the rest still list people.
         () =>
           setByCircle((now) => ({
             key,
@@ -68,15 +77,22 @@ export function usePeopleInMyCircles(
 }
 
 /** The person's own copy of `owner`'s days (the server's historyShare.ts): only they can read it. */
-const copyPath = (owner: string, me: string) => `waybi/historyShared/${owner}/${me}/days`;
+const copyPath = (owner: string, me: string) =>
+  `waybi/historyShared/${owner}/${me}/days`;
 
 /**
  * Whether `owner`'s day reaches the person now: their copy holds at least one day. Reads only the newest day's key
  * once, not the days themselves. The rules refuse it while turned off for them or blocked, which reads as no.
  */
-export function useDayReachesMe(uid: string | null, owner: string | null): boolean | undefined {
+export function useDayReachesMe(
+  uid: string | null,
+  owner: string | null,
+): boolean | undefined {
   const path = uid && owner ? copyPath(owner, uid) : null;
-  const [state, setState] = useState<{ path: string | null; value: boolean | undefined }>({
+  const [state, setState] = useState<{
+    path: string | null;
+    value: boolean | undefined;
+  }>({
     path: null,
     value: undefined,
   });
@@ -108,7 +124,10 @@ export function useTheirDay(
   isToday: boolean,
 ): { value: StoredDay | null | 'refused' | undefined } {
   const path = me && owner && key ? `${copyPath(owner, me)}/${key}` : null;
-  const [state, setState] = useState<{ path: string | null; value: StoredDay | null | 'refused' | undefined }>({
+  const [state, setState] = useState<{
+    path: string | null;
+    value: StoredDay | null | 'refused' | undefined;
+  }>({
     path: null,
     value: undefined,
   });
@@ -117,7 +136,10 @@ export function useTheirDay(
     let live = true;
     const read = () =>
       get(ref(getDatabase(), path))
-        .then((snapshot) => live && setState({ path, value: readStoredDay(snapshot.val()) }))
+        .then(
+          (snapshot) =>
+            live && setState({ path, value: readStoredDay(snapshot.val()) }),
+        )
         .catch(() => live && setState({ path, value: 'refused' }));
     void read();
     const timer = isToday ? setInterval(read, THEIR_DAY_EVERY_MS) : null;
