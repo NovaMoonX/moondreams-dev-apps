@@ -6,8 +6,8 @@
 # release and runs every part, with no label (Dec 27: 0.1.6's two screens parts passed in 5 seconds as skips).
 # A change to the screens flows' test data or shared steps (.maestro/screens/lib) runs every screens flow too (Dec 28:
 # new test data folded Your places' Work out of sight, unseen for days).
-# The screens runs are shared by measured time over one to six screens runners (scripts/ciScreensPlan.py), only as many
-# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-6 when the plan uses them.
+# The screens runs are shared by measured time over one to ten screens runners (scripts/ciScreensPlan.py), only as many
+# as the work needs; the matrix lists screens and screens-2 always and screens-3 to screens-10 when the plan uses them.
 # parts is the matrix's list of parts, as JSON.
 # Env: EVENT, APP, MORE, TRAIN_LABEL, SCREENS, LIVE, TRACKING, ALL_SCREENS, DARK_SCREENS, LIVE_LABEL, RELEASE, SCREENS_LIB. Tested by scripts/ciPartsTest.sh.
 set -euo pipefail
@@ -26,7 +26,7 @@ all_screens=false
 [ "$EVENT" = pull_request ] && { [ "$release" = true ] || [ "${ALL_SCREENS:-false}" = true ] || [ "${SCREENS_LIB:-false}" = true ]; } && all_screens=true
 echo "all-screens=$all_screens" >> "$out"
 # How many screens runners the screens runs need (scripts/ciScreensPlan.py): 0 when none run. It stops here, failing the
-# changes job, when even six can't finish in the job's limit, so such a PR is split instead of running out of time.
+# changes job, when even ten can't finish in the job's limit, so such a PR is split instead of running out of time.
 runners=0
 if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS:-}" ]; }; then
   here="$(cd "$(dirname "$0")" && pwd)"
@@ -34,8 +34,8 @@ if [ "$EVENT" = pull_request ] && { [ "$all_screens" = true ] || [ -n "${SCREENS
 fi
 echo "screens-runners=$runners" >> "$out"
 list='"core","screens","screens-2"'
-for k in 3 4 5 6; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
-echo "parts=[$list,\"live\",\"places\",\"more\"]" >> "$out"
+for k in 3 4 5 6 7 8 9 10; do [ "$runners" -ge "$k" ] && list+=",\"screens-$k\"" && echo "run-screens-$k=true" >> "$out"; done
+echo "parts=[$list,\"live\",\"live-doze\",\"power-save\",\"power-save-moved\",\"places\",\"more\"]" >> "$out"
 # A merge train's phone parts wait until the checks that need no phone have passed (scripts/ciWaitChecks.sh).
 wait_checks=false
 [ "$EVENT" = pull_request ] && [ "${TRAIN_LABEL:-false}" = true ] && wait_checks=true
@@ -47,6 +47,9 @@ if [ "$EVENT" = push ]; then
   skip screens "pushes to main run no flows."
   skip screens-2 "pushes to main run no flows."
   skip live "pushes to main run no flows; Live with Waybi closed runs on main once a day."
+  skip live-doze "pushes to main run no flows; Live with Waybi closed runs on main once a day."
+  skip power-save "pushes to main run no flows."
+  skip power-save-moved "pushes to main run no flows."
   skip places "pushes to main run no flows."
   skip more "pushes to main run no flows."
 else
@@ -61,10 +64,28 @@ else
     skip screens "a run on main checks Live, not screens."
     skip screens-2 "a run on main checks Live, not screens."
   fi
-  if [ "$live" = true ] || [ "${TRACKING:-false}" = true ] || [ "${LIVE_LABEL:-false}" = true ]; then
+  # Live with Waybi closed (scripts/ciLiveClosed.sh), about 50 minutes of flows, and tracking after power saving with
+  # the morning after it (scripts/ciPowerSave.sh), about 40, each on its own runner: together they took one live part
+  # past its 87 minutes (#2053, Dec 30).
+  # Live with Waybi closed itself is in two parts: live (13 minutes closed, renewals, no new fix) and live-doze (Doze).
+  if [ "$live" = true ] || [ "${LIVE_LABEL:-false}" = true ]; then
     echo "run-live=true" >> "$out"
+    echo "run-live-doze=true" >> "$out"
   else
-    skip live "this PR changes no Live or tracking code and has no live-closed label."
+    skip live "this PR changes no Live code and has no live-closed label."
+    skip live-doze "this PR changes no Live code and has no live-closed label."
+  fi
+  if [ "${TRACKING:-false}" = true ] || { [ "$EVENT" = pull_request ] && [ "$release" = true ]; }; then
+    echo "run-power-save=true" >> "$out"
+  else
+    skip power-save "this PR changes no tracking code and isn't a release."
+  fi
+  # The morning after power saving with the phone moved 300 m while the mode was on (#2053), on its own runner beside
+  # the still case: only on PRs that change tracking. A release keeps the still case, the one seen on a real phone.
+  if [ "${TRACKING:-false}" = true ] && [ "$EVENT" = pull_request ]; then
+    echo "run-power-save-moved=true" >> "$out"
+  else
+    skip power-save-moved "this PR changes no tracking code; a release runs the still case only."
   fi
   # More: circles, places, who hears, open in maps, invites and the location asks (more.yaml, location-ask.yaml), on
   # their own runner, since core is near its 40 minutes (Dec 28).

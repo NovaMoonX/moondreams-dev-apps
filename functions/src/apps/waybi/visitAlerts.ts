@@ -53,6 +53,11 @@ export type VisitAlertStore = {
    * member trigger with `quietEndedAt`): Hidden turned off, or a break ended early or taken off. Null if never.
    */
   quietUntil(uid: string, cid: string): Promise<unknown>;
+  /**
+   * When the person last turned "People can hear when I'm here" back on for this place in this circle
+   * (`waybi/placeQuietEnded/{uid}/{cid}/{pid}`, written by the place switch trigger with `placeQuietEndedAt`). Null if never.
+   */
+  placeQuietUntil(uid: string, cid: string, pid: string): Promise<unknown>;
   /** The circle's place (`name`), or null. */
   circlePlace(cid: string, pid: string): Promise<{ name?: unknown } | null>;
   /** True when the person turned off "People can hear when I'm here" for this place in this circle. */
@@ -155,11 +160,12 @@ async function circleHears(
   visit: Visit,
   nowMs: number,
 ) {
-  const [place, member, quiet, quietUntil, answer] = await Promise.all([
+  const [place, member, quiet, quietUntil, placeQuietUntil, answer] = await Promise.all([
     store.circlePlace(cid, visit.pid),
     store.member(cid, uid),
     store.isQuiet(uid, cid, visit.pid),
     store.quietUntil(uid, cid),
+    store.placeQuietUntil(uid, cid, visit.pid),
     store.arrivalsAnswer(uid),
   ]);
   if (!place || !member || quiet) return null;
@@ -169,6 +175,9 @@ async function circleHears(
   // server's own reckoning, so a phone clock running ahead can't date it after the quiet ended.
   const happenedAt = Math.min(visit.atMs, nowMs - visitAgeMs(visit, nowMs));
   if (typeof quietUntil === 'number' && quietUntil > happenedAt) return null;
+  // The same for this place's own switch: a visit from while they had it off stays quiet once it's back on.
+  if (typeof placeQuietUntil === 'number' && placeQuietUntil > happenedAt)
+    return null;
   // A break running when they got there, or now, keeps it quiet: a late upload never leaks a visit made on a break.
   if (
     typeof member.breakUntil === 'number' &&
@@ -220,6 +229,30 @@ export function staleQuietPaths(tree: unknown, nowMs: number): string[] {
           .filter(([, at]) => typeof at !== 'number' || nowMs - at > TOO_LATE_AFTER_MS)
           .map(([cid]) => `waybi/visitQuiet/${uid}/${cid}`)
       : [`waybi/visitQuiet/${uid}`],
+  );
+}
+
+/** For the place switch trigger: `nowMs` when "People can hear when I'm here" goes back on for a place, else null. */
+export function placeQuietEndedAt(
+  before: unknown,
+  after: unknown,
+  nowMs: number,
+): number | null {
+  return before === true && after !== true ? nowMs : null;
+}
+
+/**
+ * The saved place switch ends (`waybi/placeQuietEnded`, as `{uid: {cid: {pid: ms}}}`) that no alert can use any more,
+ * past TOO_LATE_AFTER_MS like `staleQuietPaths`.
+ */
+export function stalePlaceQuietPaths(tree: unknown, nowMs: number): string[] {
+  if (!tree || typeof tree !== 'object') return [];
+  return Object.entries(tree as Record<string, unknown>).flatMap(([uid, circles]) =>
+    circles && typeof circles === 'object'
+      ? staleQuietPaths(circles, nowMs).map((path) =>
+          path.replace(/^waybi\/visitQuiet\//, `waybi/placeQuietEnded/${uid}/`),
+        )
+      : [`waybi/placeQuietEnded/${uid}`],
   );
 }
 

@@ -7,7 +7,10 @@ import {
 import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
+import { removeOldWork, type WorkCleanupStore } from './historyDays.js';
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
+import { markJobDone } from './jobRunsDone.js';
+import { runPointsCleanup } from './pointsCleanup.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -89,7 +92,26 @@ const store = (): RetentionStore => {
   };
 };
 
-/** Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days old. */
+const workStore = (): WorkCleanupStore => {
+  const root = getDatabase().ref();
+  return {
+    owners: () => shallowKeys(root, 'waybi/historyWork'),
+    readThrough: async (uid) => {
+      const value = (
+        await root.child(`waybi/historyWork/${uid}/throughMs`).get()
+      ).val();
+      return typeof value === 'number' ? value : null;
+    },
+    remove: async (uid) => {
+      await root.child(`waybi/historyWork/${uid}`).remove();
+    },
+  };
+};
+
+/**
+ * Removes kept points 30 days old or more, once a day, so a person's path is removed within a day of turning 30 days
+ * old. Then it removes what working out a day left behind for a phone that stopped uploading (`waybi/historyWork`).
+ */
 export const pruneWaybiPoints = onSchedule(
   {
     schedule: '50 4 * * *',
@@ -99,11 +121,25 @@ export const pruneWaybiPoints = onSchedule(
   },
   async () => {
     const startedAt = Date.now();
-    const result = await pruneOldPoints(store(), startedAt, {
-      deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+    // The points go first and the working copies in the time left, so neither holds the other up; the job counts as
+    // done only if both were finished (pointsCleanup.ts), else the stopped-job issue opens (waybi-job-runs.yml).
+    const run = await runPointsCleanup({
+      prunePoints: () =>
+        pruneOldPoints(store(), startedAt, {
+          deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS,
+        }),
+      removeOldWork: () =>
+        removeOldWork(workStore(), startedAt, {
+          deadlineMs:
+            startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS / 2,
+        }),
+      markDone: () => markJobDone('pruneWaybiPoints'),
     });
-    if (result.stoppedAt !== null)
-      logger.warn('waybi.points.pruneStopped', result);
-    else logger.info('waybi.points.pruned', result);
+    if (run.points.stoppedAt !== null)
+      logger.warn('waybi.points.pruneStopped', run.points);
+    else logger.info('waybi.points.pruned', run.points);
+    if (run.workError !== null)
+      logger.error('waybi.historyWork.pruneFailed', { message: run.workError });
+    else logger.info('waybi.historyWork.pruned', { removed: run.workRemoved });
   },
 );

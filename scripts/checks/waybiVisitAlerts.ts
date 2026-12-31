@@ -6,7 +6,9 @@ import {
   LATE_AFTER_MS,
   TOO_LATE_AFTER_MS,
   planVisitAlert,
+  placeQuietEndedAt,
   quietEndedAt,
+  stalePlaceQuietPaths,
   staleQuietPaths,
   visitPush,
   type VisitAlertStore,
@@ -43,6 +45,8 @@ type World = {
   zones?: Record<string, unknown>;
   /** `waybi/visitQuiet/{uid}/{cid}`, by `uid/cid`. */
   quietUntil?: Record<string, number>;
+  /** `waybi/placeQuietEnded/{uid}/{cid}/{pid}`, by `uid/cid/pid`. */
+  placeQuietUntil?: Record<string, number>;
 };
 
 function store(w: World): VisitAlertStore {
@@ -75,6 +79,8 @@ function store(w: World): VisitAlertStore {
         .map(([, v]) => v),
     zoneOf: async (uid) => w.zones?.[uid] ?? null,
     quietUntil: async (uid, cid) => w.quietUntil?.[`${uid}/${cid}`] ?? null,
+    placeQuietUntil: async (uid, cid, pid) =>
+      w.placeQuietUntil?.[`${uid}/${cid}/${pid}`] ?? null,
   };
 }
 
@@ -394,6 +400,32 @@ await check('a saved quiet end is removed once no alert can use it (3 hours)', a
   assert.deepEqual(staleQuietPaths(null, NOW), []);
 });
 
+await check(
+  "a visit from while the place's switch was off stays quiet once it is back on",
+  async () => {
+    const w = family();
+    w.placeQuietUntil = { [`kai/fam/${HOME}`]: NOW - 10_000 };
+    assert.equal((await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send, false);
+    // Turned back on before they got there: it goes.
+    w.placeQuietUntil = { [`kai/fam/${HOME}`]: arrived.atMs - 1 };
+    assert.equal((await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send, true);
+    // Another place's switch changes nothing here.
+    w.placeQuietUntil = { ['kai/fam/other']: NOW - 10_000 };
+    assert.equal((await planVisitAlert(store(w), 'kai', ID, arrived, NOW)).send, true);
+    assert.equal(placeQuietEndedAt(true, null, NOW), NOW);
+    assert.equal(placeQuietEndedAt(true, false, NOW), NOW);
+    assert.equal(placeQuietEndedAt(null, true, NOW), null);
+    assert.equal(placeQuietEndedAt(null, null, NOW), null);
+    assert.deepEqual(
+      stalePlaceQuietPaths(
+        { kai: { fam: { [HOME]: NOW - TOO_LATE_AFTER_MS - 1, b: NOW } }, ivy: 5 },
+        NOW,
+      ),
+      [`waybi/placeQuietEnded/kai/fam/${HOME}`, 'waybi/placeQuietEnded/ivy'],
+    );
+  },
+);
+
 await check('a phone clock running fast still counts as on time', async () => {
   assert.equal(
     (
@@ -643,6 +675,72 @@ await check(
         plan.to.map((v) => v.uid),
         ['dad'],
       );
+    }
+  },
+);
+
+// Nova, Dec 29: "do we only respect a place for when its part of the users circle?" Yes: a place added to one circle is
+// nothing to anyone else, whatever alert records or visits say.
+const GYM = 'place-gym-1';
+const twoCircles = (kaiIn: ('fam' | 'friends')[]): World => ({
+  circles: {
+    fam: {
+      mom: { level: 'live' },
+      sam: { level: 'live' },
+      ...(kaiIn.includes('fam') ? { kai: { level: 'live' } } : {}),
+    },
+    friends: {
+      alex: { level: 'live' },
+      sam: { level: 'live' },
+      ...(kaiIn.includes('friends') ? { kai: { level: 'live' } } : {}),
+    },
+  },
+  places: { friends: { [GYM]: { name: 'Gym' } } },
+  alerts: Object.fromEntries(
+    ['mom', 'sam', 'alex'].map((viewer) => [
+      `${viewer}/kai/${GYM}`,
+      { arrive: true, leave: true },
+    ]),
+  ),
+});
+const gymVisits = (['arrived', 'left'] as const).map((kind) => ({
+  kind,
+  atMs: NOW - 60_000,
+  pid: GYM,
+}));
+
+await check(
+  "someone in only one of two circles sends nothing about the other circle's place, not even to a person in both",
+  async () => {
+    for (const visit of gymVisits)
+      assert.equal(
+        (
+          await planVisitAlert(
+            store(twoCircles(['fam'])),
+            'kai',
+            `${NOW - 60_000}-a-${GYM}`,
+            visit,
+            NOW,
+          )
+        ).send,
+        false,
+      );
+  },
+);
+
+await check(
+  'someone in both circles is only told about by people in the circle the place was added to',
+  async () => {
+    for (const visit of gymVisits) {
+      const plan = await planVisitAlert(
+        store(twoCircles(['fam', 'friends'])),
+        'kai',
+        `${NOW - 60_000}-a-${GYM}`,
+        visit,
+        NOW,
+      );
+      assert.ok(plan.send);
+      assert.deepEqual(plan.to.map(({ uid }) => uid).sort(), ['alex', 'sam']);
     }
   },
 );

@@ -78,7 +78,8 @@ internal object GeofenceController {
     fun setPlaces(appContext: Context, placesJson: String) {
         init(appContext)
         val places = PlacesCodec.decodePlaces(placesJson)
-        send(PlaceEvent.SetPlaces(now(), places, PlaceWatch.ANDROID_LIMIT))
+        // One geofence is left for the spot fence (SpotFence).
+        send(PlaceEvent.SetPlaces(now(), places, PlaceWatch.ANDROID_LIMIT - 1))
     }
 
     /** Every fix tracking gets, on tracking's own clock. */

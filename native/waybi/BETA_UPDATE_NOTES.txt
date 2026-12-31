@@ -1,21 +1,12 @@
 Beta update notes
 
-Current version: 0.1.7
+Current version: 0.1.8
 
 Each PR adds what changed for people here, short and warm. A PR labeled `ota` puts its bullets under "Shipped over the air" with
 its update number instead (people already have those, so the next What's new leaves them out). The PR that bumps the version
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
-Next version (0.1.8):
+Next version (0.1.9):
 - Waybi asks you once if your circles can be notified when you arrive or leave. Nobody is until you say yes. Change it any time on Sharing.
-- You can block someone from their page or from a circle's list. You stop seeing each other's spot, and we don't tell them. Undo it any time in Your account.
-- If you made a circle, you can take someone out of it.
-- You can report someone from the same place. Only Waybi's maker reads it, and we don't tell them.
-- Waybi has a few short rules now. You'll see them once, right after you update.
-- The circle button on the map is one line now: the circle's name with what it sees of you right beside it.
-- Something not right? Tap the bug on the map, shake your phone, or open "Report a problem" in Your account. You can add a picture of the screen. "Your reports" shows what happens next.
-- The map counts you in a circle too, so it says the same number as the circle's page.
-- "Sharing" shows each circle with what it sees of you, and when a break ends. Who you share with one to one and your alerts are right under it.
-- Looking for your account? Tap your own picture, at the top right of every tab. "Your reports" is there too.
 
 Shipped over the air:

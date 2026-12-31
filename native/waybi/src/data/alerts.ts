@@ -89,7 +89,16 @@ export function useMyCircles(uid: string): { circles: CircleRead[] | null; error
         cid,
         (places) =>
           change(cid, {
-            places: places.map(({ pid, name, kind, createdBy, addedByName }) => ({ pid, name, kind, createdBy, addedByName })),
+            places: places.map(({ pid, name, kind, createdBy, addedByName, lat, lng, radiusM }) => ({
+              pid,
+              name,
+              kind,
+              createdBy,
+              addedByName,
+              lat,
+              lng,
+              radiusM,
+            })),
           }),
         failed(cid),
       ),

@@ -172,14 +172,16 @@ export default function CircleSeesScreen() {
             ) : hidden ? null : (
               <>
                 <GroupHeading>{`Take a break from ${name}`}</GroupHeading>
-                <View className='flex-row gap-2'>
+                {/* Each button as wide as its words, wrapping to a second row when they don't fit: at the largest text
+                    three equal shares split "Till morning" mid-word (#2022's run of Dec 30, OnePlus 12). */}
+                <View className='flex-row flex-wrap gap-2'>
                   {BREAKS.map((item) => (
                     <Button
                       key={item.choice}
                       testID={item.testID}
                       variant='outline'
                       size='sm'
-                      className='min-w-0 flex-1 px-1'
+                      className='grow px-3'
                       onPress={() => takeBreakFor(item.choice)}
                     >
                       {item.label}

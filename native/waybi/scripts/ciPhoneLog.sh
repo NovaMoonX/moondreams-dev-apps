@@ -26,7 +26,10 @@ phone_log_clean() {
 # running. A stop by the flow itself (Maestro's launchApp and stopApp force-stop it) isn't a close.
 app_ending() {
   local log; log="$(cat)"
-  if grep -qE "FATAL EXCEPTION|Fatal signal" <<< "$log" && grep -qE "Process: $APP_ID|>>> $APP_ID|$APP_ID" <<< "$log"; then echo crashed; return; fi
+  # Waybi's own crash: Android names the process on the line after FATAL EXCEPTION ("Process: <id>"), and a native
+  # crash names it on the Fatal signal line itself. Any other app's crash, with Waybi only named somewhere else in the
+  # log, isn't Waybi's (#2022's counting run, Dec 29: "crashed" with no Waybi crash line in what the job's log showed).
+  if grep -qE "Process: $APP_ID, PID|Fatal signal .*\($APP_ID\)|>>> $APP_ID <<<" <<< "$log"; then echo crashed; return; fi
   if grep -qE "ANR in $APP_ID" <<< "$log"; then echo "not responding"; return; fi
   if grep -qE "(lowmemorykiller|lmkd).*$APP_ID|$APP_ID.*(low memory|lowmem)" <<< "$log"; then echo "closed for low memory"; return; fi
   local died stopped
@@ -45,6 +48,26 @@ phone_evidence() {
   printf '%s\n' "$raw" | phone_log_keep | phone_log_clean | tail -n 400 > "$dir/$slug.log"
   # The end of it in the job's own log too: not everyone who fixes a check can open the run's files.
   echo "::group::The phone's log, $name"; tail -n 60 "$dir/$slug.log" | cut -c1-400; echo "::endgroup::"
+  # Crash lines come first in the saved log (the crash buffer), so the 60 lines above can miss them: print them too.
+  if grep -qE "FATAL EXCEPTION|Fatal signal" "$dir/$slug.log"; then
+    echo "::group::Crash lines, $name"; grep -E -A 12 "FATAL EXCEPTION|Fatal signal" "$dir/$slug.log" | head -n 80 | cut -c1-400; echo "::endgroup::"
+  fi
+  # The crashed thread's first frames and the whole abort message, and how busy the runner and the phone were
+  # (scripts/ciCpuSampler.sh, when ciFlows.sh started it). Both only explain the failure; neither changes the outcome.
+  if declare -F main_frames > /dev/null && grep -qE "Fatal signal" "$dir/$slug.log"; then
+    echo "::group::The crashed thread's first frames, $name"
+    adb logcat -d -b crash ${since:+-T "$since"} 2>/dev/null | phone_log_clean | main_frames || true
+    echo "::endgroup::"
+  fi
+  # Around the moment Waybi crashed or closed when the log names one (a flow can wait a minute or more before it fails),
+  # else around the failure.
+  if declare -F cpu_around > /dev/null; then
+    local at="" stamp
+    stamp="$(grep -m1 -E "Fatal signal|FATAL EXCEPTION|ANR in $APP_ID|Process $APP_ID \(pid [0-9]+\) has died" "$dir/$slug.log" | awk '{ print $1, $2 }')"
+    [ -n "$stamp" ] && at="$(date -u -d "$(date -u +%Y)-${stamp%%.*}" +%s 2>/dev/null)" || true
+    local label="$name"; [ -n "$at" ] && label="$name, when Waybi closed at ${stamp%%.*}"
+    cpu_around "$label" ${at:+"$at"} || true
+  fi
   ending="$(printf '%s\n' "$raw" | app_ending)"
   if [ "$ending" != running ]; then
     echo "Waybi itself $ending during $name (phone-logs/$slug)." >> "$dir/app-closed.txt"

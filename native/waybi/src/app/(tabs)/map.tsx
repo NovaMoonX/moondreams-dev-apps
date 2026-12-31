@@ -34,10 +34,11 @@ import { BlockedRow } from '@/blocks/BlockedRow';
 import { usePersonSheet } from '@/blocks/PersonSheet';
 import { PersonAvatar, PersonRow, UNNAMED } from '@/components/PersonRow';
 import { useMyBlocks } from '@/data/blocks';
-import { memberChangesAt, memberShows } from '@/data/breakTimes';
+import { memberChangesAt, memberShows, showsSpot } from '@/data/breakTimes';
 import { memberName } from '@/data/circles';
 import { type Freshness, nextChangeAtMs, type Pace, personFreshness, readFreshness, readPace, spotTimeMs } from '@/data/freshness';
 import { useNoSignal } from '@/data/connection';
+import { lastSaverWord, mayNeedOpening } from '@/data/saverMark';
 import { useGrants } from '@/data/grants';
 import { isRefusal, watchPatiently } from '@/data/patientWatch';
 import { peopleCount } from '@/data/peopleLine';
@@ -49,7 +50,7 @@ import {
   watchCircleMeta,
   watchMyCircleIds,
 } from '@/data/sharing';
-import { type LiveSpot, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
+import { type LiveSpot, SAVER_MARK_MS, saverOn, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
@@ -94,7 +95,8 @@ import { useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
-import { isMoving, type LatLon, metersBetween, type WhereAccess, whereLine } from '@/map/whereLine';
+import { isMoving, type LatLon, metersBetween, placeAt, ROUGH_M, type WhereAccess, whereLine } from '@/map/whereLine';
+import { somewhereNew } from '@/person/bellModel';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
@@ -111,6 +113,9 @@ import { MyPin } from '@/map/MyPin';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
+import { PowerSavingCard, PowerSavingSheet } from '@/sharingGap/PowerSaving';
+import { SharingGapCard } from '@/sharingGap/SharingGapCard';
+import { useSharingGap } from '@/sharingGap/useSharingGap';
 import { useTrialStay } from '@/places/trialStay';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { PlaceTab } from '@/places/parts';
@@ -443,6 +448,12 @@ type Person = {
   /** Where they are in words. */
   where: string | null;
   slowed: boolean;
+  /** Their power saving is on, as far as their phone last said (`saverOn`, src/data/spots.ts). */
+  saving: boolean;
+  /** When that mark gives way to the clock with no newer spot. */
+  savingUntilMs: number | null;
+  /** That mark ended with no newer spot, so someone may need to ask them to open Waybi (src/data/saverMark.ts). */
+  mayNeedOpening: boolean;
   /** When **Live** gives way to the spot's age. */
   liveUntilMs: number | null;
   /** How often their phone sends right now, which sets when **Last seen** shows (src/data/freshness.ts `readPace`). */
@@ -452,8 +463,8 @@ type Person = {
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
-const pinLabel = ({ name, freshness, slowed, liveLine }: Person) =>
-  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : null].filter(Boolean).join(', ');
+const pinLabel = ({ name, freshness, slowed, saving, liveLine }: Person) =>
+  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : saving ? 'power saving is on' : null].filter(Boolean).join(', ');
 
 const AddPersonIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
@@ -627,6 +638,13 @@ export default function MapHome() {
     const shows = memberShows(member, serverNow);
     const access: WhereAccess =
       shows === 'live' || shows === 'spot' || shows === 'goLive' ? 'street' : shows === 'places' ? 'places' : 'none';
+    const saverAtMs =
+      onBreak || spot === null
+        ? null
+        : lastSaverWord(read?.spot ?? null, dot ? { current: dot.current, pause: dot.pause, atMs: spotMs } : null);
+    const saving = spot !== null && saverOn({ ...spot, saverAtMs }, serverNow);
+    // From then on nothing says power saving is on, a slowed Live's own line and badge included.
+    const needsOpening = mayNeedOpening({ saverAtMs, saving, freshness, pause: dot?.pause ?? null });
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
     return {
       member,
@@ -636,13 +654,16 @@ export default function MapHome() {
       spotMs: onBreak ? null : spotMs,
       loading: sees && spot === null && pending,
       failed: spot === null && !pending && ((read?.failed ?? false) || (liveRead?.failed ?? false)),
-      liveLine: dot && !onBreak && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
+      liveLine: dot && !onBreak && !needsOpening && dot.pause !== null ? liveDetail(dot, viewerPausedLine) : null,
       liveActivity: dot && !onBreak && dot.pause === null ? liveDetail(dot, viewerPausedLine) : null,
       access,
       moving: dot?.moving ?? null,
       speedMps: dot?.speedMps ?? null,
       where: null,
-      slowed: !onBreak && (dot?.slowed ?? false),
+      slowed: !onBreak && !needsOpening && (dot?.slowed ?? false),
+      saving,
+      savingUntilMs: saving && saverAtMs !== null ? saverAtMs + SAVER_MARK_MS : null,
+      mayNeedOpening: needsOpening,
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
       stillQuiet,
@@ -676,6 +697,20 @@ export default function MapHome() {
       units,
       distance,
     }) ?? person.liveActivity;
+  // Only where they are, with nothing about you: the name of a spot that could become a place.
+  const whereOnly = (person: Person) =>
+    whereLine({
+      access: person.access,
+      spot: person.spot,
+      accuracyM: person.spot?.accuracyM ?? null,
+      freshness: 'recent',
+      moving: false,
+      speedMps: null,
+      names: whereNames[person.member.uid] ?? null,
+      viewer: { spot: null, town: whereNames[person.member.uid]?.town ?? null },
+      units,
+      distance: () => null,
+    });
   const people: Person[] = unworded.map((person) => ({
     ...person,
     where: whereOf(person, (meters) => formatDistance(meters, units)),
@@ -717,6 +752,7 @@ export default function MapHome() {
       person.spotMs === null ? [] : [nextChangeAtMs(person.spotMs, serverNow, { isLiveLevel: false, pace: person.pace, stillQuiet: person.stillQuiet })],
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
+    ...people.flatMap((person) => (person.savingUntilMs === null ? [] : [person.savingUntilMs])),
     ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
@@ -751,15 +787,26 @@ export default function MapHome() {
   // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
   // It steps aside while someone's page is open, and is back with the list.
   const newsFits = circle !== null && openPerson === null;
-  // A question about what circles learn of them comes first; What's new waits for another visit (telling-people.md).
-  const cardOnScreen = inFront && newsFits && sheetIndex < TOP_SNAP;
+  // Sharing that stopped, and power saving now (Nova, Dec 29): the first takes the What's new card's place while it's up.
+  const mineSent = uid ? (reads[uid]?.spot ?? null) : null;
+  const gap = useSharingGap({
+    inFront,
+    sharesSpot: myRecords.length === 0 ? null : myRecords.some((me) => showsSpot(memberShows(me, serverNow))),
+    sentMs: mineSent ? spotTimeMs(mineSent) : null,
+    isBlocked: banner !== null,
+  });
+  const [explainingSaving, setExplainingSaving] = useState(false);
+  const gapShown = newsFits ? gap.phase : null;
+  // Then a question about what circles learn of them; What's new waits for another visit (telling-people.md).
+  const cardOnScreen = inFront && newsFits && gapShown === null && sheetIndex < TOP_SNAP;
   const isAskingArrivals = useArrivalsCard(uid, cardOnScreen, banner !== null);
   const newsShown = useNewsCard(cardOnScreen && !isAskingArrivals);
-  const cardWaiting = !newsFits ? null : isAskingArrivals ? 'arrivals' : newsShown;
+  const cardWaiting = !newsFits || gapShown !== null ? null : isAskingArrivals ? 'arrivals' : newsShown;
+  const cardUp = gapShown !== null || cardWaiting !== null;
   const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
   // The list gives up the room the card takes, so the map, its people and the row above the card stay where they were.
   // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
-  const newsRoom = cardWaiting === null ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
+  const newsRoom = !cardUp ? 0 : newsHeight + NEWS_ROW_GAP + NEWS_ABOVE_SHEET - RIDE_GAP;
   const middleHeight = middleSheetHeight(areaHeight, SNAPS, newsRoom);
   const snapPoints = useMemo(
     () => (areaHeight === 0 || newsRoom === 0 ? SNAP_POINTS : [SNAP_POINTS[0], middleHeight, SNAP_POINTS[TOP_SNAP]]),
@@ -1487,6 +1534,7 @@ export default function MapHome() {
                               photo={photos[person.member.uid] ?? null}
                               freshness={person.freshness}
                               slowed={person.slowed}
+                              saving={person.saving}
                               onMap
                             />
                           </View>
@@ -1565,6 +1613,7 @@ export default function MapHome() {
                       photo={photos[person.member.uid] ?? null}
                       freshness={person.freshness}
                       slowed={person.slowed}
+                      saving={person.saving}
                       onMap
                     />
                   ) : (
@@ -1797,17 +1846,26 @@ export default function MapHome() {
             </Pressable>
           </Animated.View>
         </Animated.View>
-        {cardWaiting !== null ? (
+        {cardUp ? (
           <Animated.View
             ref={newsRef}
             pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
             style={[styles.newsOnSheet, { top: -(newsHeight + NEWS_ABOVE_SHEET) }, newsRidesOnSheet]}
           >
-            {cardWaiting === 'arrivals' ? (
+            {gapShown !== null ? (
+              <SharingGapCard
+                phase={gapShown}
+                nowMs={nowMs}
+                onClose={gap.closeBack}
+                onLearnMore={() => setExplainingSaving(true)}
+                onStartAgain={gap.startAgain}
+                onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))}
+              />
+            ) : cardWaiting === 'arrivals' ? (
               <ArrivalsCard uid={uid ?? ''} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
-            ) : (
+            ) : cardWaiting !== null ? (
               <NewsCard card={cardWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
-            )}
+            ) : null}
           </Animated.View>
         ) : null}
 
@@ -1837,8 +1895,20 @@ export default function MapHome() {
                 loading={openPerson.loading}
                 failed={openPerson.failed}
                 liveLine={openPerson.liveLine}
+                saving={openPerson.saving}
+                mayNeedOpening={openPerson.mayNeedOpening}
                 // How far away they are has its own card on the page.
                 whereLine={whereOf(openPerson, () => null)}
+                place={openPerson.access === 'street' && openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null}
+                somewhere={somewhereNew({
+                  cid: circle?.cid ?? null,
+                  spot: openPerson.access === 'street' ? openPerson.spot : null,
+                  place: openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null,
+                  freshness: openPerson.freshness,
+                  isMoving: isMoving(openPerson),
+                  roughM: ROUGH_M,
+                  words: whereOnly(openPerson),
+                })}
                 metersAway={recentMySpot && openPerson.spot ? metersBetween(recentMySpot, openPerson.spot) : null}
                 mySpot={myPace === 'moving' ? 'moving' : 'still'}
                 units={units}
@@ -1875,7 +1945,15 @@ export default function MapHome() {
                   {/* One at a time on the map, most important first, so the people stay in view at larger text: the banner
                       in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
                   <RequiredBanner className='mb-2' short />
-                  {banner ? null : <PermissionNudges className='mb-2' max={1} />}
+                  {banner ? null : gap.isSaving ? (
+                    <PowerSavingCard
+                      className='mb-2'
+                      onClose={gap.closeSaving}
+                      onLearnMore={() => setExplainingSaving(true)}
+                    />
+                  ) : (
+                    <PermissionNudges className='mb-2' max={1} />
+                  )}
                   <StayCard offers={placeOffers} />
                 </View>
               }
@@ -1947,6 +2025,7 @@ export default function MapHome() {
                   onPress={() => openPage(person)}
                   onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
                   liveLine={person.liveLine}
+                  saving={person.saving}
                   whereLine={person.where}
                   onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
                 />
@@ -1993,6 +2072,8 @@ export default function MapHome() {
       >
         <View />
       </Sheet>
+
+      <PowerSavingSheet isOpen={explainingSaving} onClose={() => setExplainingSaving(false)} />
 
       {personSheet.sheet}
     </Screen>

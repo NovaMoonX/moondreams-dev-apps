@@ -121,6 +121,7 @@ internal object TrackingController {
                 }
                 store.keepOnly(signedIn)
                 GeofenceController.reset(context)
+                SpotFence.remove(context)
                 counters.add(if (signedIn == null) "account.signedOut" else "account.signedIn")
                 if (signedIn != null) SyncWorker.Scheduler.request(context, dev.moondreams.waybi.tracking.SyncUrgency.NOW)
             }
@@ -147,6 +148,7 @@ internal object TrackingController {
         saveStoppedReason(reason?.takeIf { it in STOPPED_REASONS })
         send(Event.Stop(now()))
         GeofenceController.pause(context)
+        SpotFence.remove(context)
     }
 
     /** Why tracking is stopped, while it is; null once it runs again or when nobody gave a reason. */
@@ -177,6 +179,8 @@ internal object TrackingController {
         val running = service
         if (running == null) startService(needBackground = true) else running.ensureForeground()
         restoreState(opened)
+        // Opened (a tap on the notification is one), woken by the server, or power saving is over: sharing is back.
+        if (opened || !powerSave()) PowerSaveNotice.clear(context)
     }
 
     /** The system restarted the service itself: the state picks up, without starting it again. */
@@ -189,6 +193,35 @@ internal object TrackingController {
 
     fun isServiceRunning() = service != null
 
+    /** One line per step of getting tracking back after a gap (#2051), for the power saving check to read in order. */
+    fun timeline(step: String) = Log.i("WaybiTimeline", step)
+
+    /**
+     * The 15-minute check found the service missing (#2051): put the spot fence up around the last spot, so its event
+     * can start the service. Counted as spotFence.asked or spotFence.skipped.<why>.
+     */
+    fun spotFenceCheck(appContext: Context) {
+        init(appContext)
+        if (state.mode == Mode.STOPPED || service != null) return
+        val at = state.lastPersisted ?: state.lastAccepted ?: run { counters.add("spotFence.skipped.noSpot"); return }
+        val why = SpotFence.putIfDue(context, at.lat, at.lon, PowerSaveNotice.sharingNow(context), powerSave(), now())
+        counters.add(if (why == null) "spotFence.asked" else "spotFence.skipped.$why")
+    }
+
+    /** The spot fence fired: Android allows a service start from a geofence event, so start it and pick tracking up. */
+    fun resumeFromSpotFence(appContext: Context) {
+        init(appContext)
+        if (state.mode == Mode.STOPPED) return
+        if (service != null) {
+            counters.add("spotFence.serviceAlready")
+            return
+        }
+        val started = startService(needBackground = true)
+        timeline(if (started) "service start asked from the spot fence" else "service start from the spot fence refused")
+        counters.add(if (started) "spotFence.serviceStarted" else "spotFence.serviceRefused")
+        restoreState()
+    }
+
     fun powerSave(): Boolean = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
 
     /**
@@ -198,19 +231,49 @@ internal object TrackingController {
     fun powerSaveChanged(on: Boolean) {
         counters.add(if (on) "powerSave.on" else "powerSave.off")
         thread.execute { logBattery(if (on) "saverOn" else "saverOff") }
-        if (!on) resumeIfTracking(context)
+        if (!on) {
+            PowerSaveNotice.clear(context)
+            resumeIfTracking(context)
+            return
+        }
+        // Power saving may close Waybi next (Samsung's Maximum power saving does, Dec 29): one last spot if the phone
+        // gives one, and a quiet notification so the person can start sharing again with a tap.
+        if (state.mode == Mode.STOPPED) return
+        service?.lastSpot()
+        val skipped = PowerSaveNotice.post(context)
+        counters.add(if (skipped == null) "powerSave.notified" else "powerSave.skipped.$skipped")
+        counters.flush()
     }
 
     fun send(event: Event) {
         thread.execute {
             val r = engine.process(state, event)
+            traceEvent(event, r)
             commit(r.state, r.commands)
         }
     }
 
+    /**
+     * Development builds only (the phone checks' build): one line per event with the mode, Live, the next wake and the
+     * commands, so a failed Live check shows where Live stopped (#2022's run of Dec 30: one Live send, then none for 3
+     * minutes, unexplained). Release builds log nothing here: no places in a release's log.
+     */
+    private fun traceEvent(event: Event, r: dev.moondreams.waybi.tracking.Result) {
+        if (!debuggable()) return
+        val what = when (event) {
+            is Event.Sample -> "Sample(acc=${event.point.accuracyM} at=${event.point.atMs} speed=${event.point.speedMps} ${event.point.source})"
+            else -> event::class.simpleName ?: "event"
+        }
+        Log.i(TAG, "trace event=$what mode=${state.mode}->${r.state.mode} live=${r.state.liveMode} liveSentMs=${r.state.liveSentMs} wakeAt=${r.state.wakeAtMs} cmds=${r.commands.joinToString { it::class.simpleName ?: "?" }}")
+    }
+
+    fun debuggable(): Boolean = ::context.isInitialized && (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     fun attach(s: TrackingService) {
         service = s
         counters.add("service.started")
+        timeline("service running")
+        SpotFence.serviceBack(context)
         serviceStarting = false
         thread.execute {
             endFallback()
@@ -229,6 +292,7 @@ internal object TrackingController {
         if (service !== s) return
         service = null
         counters.add("service.stopped")
+        timeline("service gone")
         // Gone while tracking (not stopped by the core): carry on without it rather than go quiet.
         thread.execute { if (state.mode != Mode.STOPPED && service == null && !serviceStarting) keepGoingWithoutService() }
     }
@@ -554,10 +618,12 @@ internal object TrackingController {
     private val timer = Handler(Looper.getMainLooper())
     private val timerTick = Runnable {
         counters.add("wakes.timer")
+        if (debuggable()) Log.i(TAG, "trace timer wake fired now=${now()}")
         send(Event.Tick(now()))
     }
 
     private fun scheduleWake(atMs: Long?) {
+        if (debuggable()) Log.i(TAG, "trace wake planned at=$atMs in=${atMs?.let { it - now() }}")
         timer.removeCallbacks(timerTick)
         if (atMs != null) {
             val inMs = atMs - now()

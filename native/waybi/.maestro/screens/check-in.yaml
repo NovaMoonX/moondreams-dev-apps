@@ -1,5 +1,5 @@
 # Ask to check in (#1679), both sides.
-# 1. Asking: on Kai's page, Check in sits under Directions and Alerts. The phone checks start the Functions emulator,
+# 1. Asking: on Kai's page, Check in sits beside Directions. The phone checks start the Functions emulator,
 #    so the ask really goes out; the line under the button then says when it was asked and when they can ask again.
 # 2. Answering: "Kai is asking how you are" opens from its notification's path (waybi://check-in/<uid>) with Go Live
 #    for 1 hour, I'm OK and Not now stacked, and the line that Waybi isn't an emergency service. It answers Go Live.
@@ -18,7 +18,7 @@ appId: dev.moondreams.waybi
       id: person-check-in
     timeout: 15000
     optional: true
-# Below Alerts, so at large text (the OnePlus 12) the sheet scrolls to it, as person.yaml does for Alerts.
+# At large text (the OnePlus 12) the row can wrap, so the sheet scrolls to it.
 - scrollUntilVisible:
     element:
       id: person-check-in
@@ -60,8 +60,19 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: check-in-live
 - extendedWaitUntil:
-    visible: You went Live for Kai for 1 hour.
+    visible: Kai can see you Live for 1 hour.
     timeout: 30000
 - assertNotVisible:
     id: check-in-live
+# Never a dead end (Dec 30): the title, the back button and Done stay once answered.
+- assertVisible: Check-in
+- assertVisible:
+    id: check-in-done
 - takeScreenshot: 04-check-in-answered
+# Done goes on to the map, so the page is never a dead end (Dec 30).
+- tapOn:
+    id: check-in-done
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000

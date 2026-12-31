@@ -10,6 +10,7 @@ import {
   byWording,
   planVisitAlert,
   readVisit,
+  stalePlaceQuietPaths,
   staleQuietPaths,
   visitAgeMs,
   visitPush,
@@ -40,6 +41,15 @@ const visitStore = (root: Reference): VisitAlertStore => ({
     const at = (await root.child(path).get()).val();
     // Past the latest an alert can be, it keeps nothing quiet: removed now rather than at the daily cleanup.
     if (staleQuietPaths({ [uid]: { [cid]: at } }, Date.now()).length > 0 && at !== null) {
+      await root.child(path).remove();
+      return null;
+    }
+    return at;
+  },
+  placeQuietUntil: async (uid, cid, pid) => {
+    const path = `waybi/placeQuietEnded/${uid}/${cid}/${pid}`;
+    const at = (await root.child(path).get()).val();
+    if (at !== null && stalePlaceQuietPaths({ [uid]: { [cid]: { [pid]: at } } }, Date.now()).length > 0) {
       await root.child(path).remove();
       return null;
     }

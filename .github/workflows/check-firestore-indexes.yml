@@ -112,6 +112,8 @@ jobs:
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
       - run: npm run check:waybi-art
+      # No two texts side by side without a gap (Dec 30: the place size heading touched its value at large text).
+      - run: npm run check:waybi-row-gaps
       - run: npm run check:drawings
       - run: npm run check:waybi-store-pictures
       # A person looks the same everywhere, in every app: one shared component draws them (scripts/checks/personPictures.ts).
@@ -140,6 +142,7 @@ jobs:
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
       - run: npm run check:waybi-visit-alerts
+      - run: npm run check:waybi-place-from-spot
       - run: npm run check:waybi-blocks
       - run: npm run check:waybi-words
       - run: npm run check:waybi-block-gate
@@ -149,6 +152,7 @@ jobs:
       - run: npm run check:waybi-history
       - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
+      - run: npm run check:waybi-job-runs
       # Arrivals: who a circle may be notified about, and that it learns only on or off (owner, Dec 28).
       - run: npm run check:waybi-arrivals
   check_shared:

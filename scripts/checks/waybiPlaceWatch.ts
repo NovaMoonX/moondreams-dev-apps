@@ -410,6 +410,25 @@ check('Stopping (signing out, or in as someone else) closes every read and timer
   assert.equal(sent.length, count);
 });
 
+check("a place counts only in the circle it was added to: Friends' Gym is watched by someone in Friends, for Friends alone", () => {
+  const byCircle = { family: [], friends: [shared('friends', 'gym', 'sam')] };
+  const watched = (cids: string[]) =>
+    placesToWatch({
+      uid: 'kai',
+      own: [],
+      // The rules let nobody read a circle's places from outside it, so only their own circles' are ever here.
+      byCircle: Object.fromEntries(cids.map((cid) => [cid, byCircle[cid as keyof typeof byCircle]])),
+      sharing: cids.map((cid) => sharing(cid, 'live')),
+      quiet: {},
+      now: NOW,
+    });
+  assert.deepEqual(watched(['family']), []);
+  assert.deepEqual(
+    watched(['family', 'friends']).map(({ name, reportTo }) => [name, reportTo]),
+    [['gym', ['friends']]],
+  );
+});
+
 check('The app hands its list over from the root layout, and an empty list once signed out', () => {
   const layout = readFileSync('native/waybi/src/app/_layout.tsx', 'utf8');
   assert.ok(layout.includes('useWatchPlaces(user?.uid ?? null)'), 'the root layout no longer starts useWatchPlaces');

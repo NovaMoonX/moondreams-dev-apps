@@ -38,6 +38,7 @@ import { ShakeToReport } from '@/reports/ShakeToReport';
 import { reportsAreClosed } from '@/reports/useOpenReport';
 import { useReportNews } from '@/reports/useReportNews';
 import { useRulesStep } from '@/rules/rulesOk';
+import { usePowerSaveNotice } from '@/tracking/usePowerSaveNotice';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
@@ -111,6 +112,8 @@ function Routes() {
   useDeviceToken(user?.uid ?? null);
   useRememberTimeZone(user?.uid ?? null);
   useResumeOnOpen(user != null);
+  // When power saving pauses sharing, the phone notifies quietly, but only while the person shares (Dec 29).
+  usePowerSaveNotice(user?.uid ?? null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
   // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
@@ -162,6 +165,7 @@ function Routes() {
         {/* Leaving these asks Keep editing or Discard, so the iPhone's edge swipe can't skip the question. */}
         <Stack.Screen name='places/edit' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/circles' options={{ gestureEnabled: false }} />
+        <Stack.Screen name='places/from-spot' options={{ gestureEnabled: false }} />
         <Stack.Screen name='places/yours' />
         <Stack.Screen name='places/[key]' />
         <Stack.Screen name='alerts/index' />
@@ -184,6 +188,7 @@ function Routes() {
         <Stack.Screen name='dev/theme' />
         <Stack.Screen name='dev/look' />
         <Stack.Screen name='dev/opening' />
+        <Stack.Screen name='dev/gap' />
         <Stack.Screen name='dev/stay' />
       </Stack.Protected>
       {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}
