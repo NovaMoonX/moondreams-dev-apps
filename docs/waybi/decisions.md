@@ -22,12 +22,14 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 31 | Waybi asks for a location at least every 40 minutes while the phone lies still | [#2091](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2091) | 0.1.9 |
 | Dec 28 | Ask each person once about arrivals, and say when someone isn't sharing them | [#2004](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2004) | 0.1.10 |
 | Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.10 |
-| Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.10 |
+| Dec 23, again Dec 31 | A See everyone button on the map that fits everyone in the circle | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.10 |
 | Dec 23 | What time it is for someone in another time zone | [#1793](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1793) | 0.1.10 |
 | Dec 31 | One icon for taking a break ("Feet up"), used everywhere | [#2093](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2093), [#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082) | 0.1.10 |
 | Dec 31 | The rules screen with the drawing on top | [#2093](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2093), [#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083) | 0.1.10 |
 | Dec 31 | A short intro the first time you use Check in, drawings first | [#2094](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2094), [#2087](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2087) | 0.1.10 |
-| Dec 31 | Opening Waybi says your own Live is slowed, and why, and lets you keep normal speed down to 5% | [#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088) | 0.1.10 |
+| Dec 31 | Opening Waybi says your own Live is slowed, and why, and lets you keep normal speed down to 5% | [#2100](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2100), [#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088) | 0.1.10 |
+| Dec 31 | A moving person's speed on their picture on the map, and a list that says only where people are | [#2098](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2098) | 0.1.10 |
+| Dec 31 | A better top for a person's page with a long name | [#2099](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2099) | 0.1.10 |
 | Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.11 |
 | Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.11 |
 | Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.11 |
