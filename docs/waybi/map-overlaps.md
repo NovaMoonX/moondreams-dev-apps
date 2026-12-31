@@ -1,4 +1,27 @@
-# What wins when things overlap on Waybi's map
+# People and places on Waybi's map: nothing hidden, nothing jumps
+
+Two owner rules (Dec 31) come before the drawing order below. Design review checks every map picture and flow against both.
+
+## Nothing hides behind something else
+
+"We should always account for stacking of things on our map, what your user cares about. So those being people, pictures, or places. So that's always natural, and we're never trying to hide information."
+
+- **People at one spot sit side by side in one white shape**, each picture whole. No picture covers part of another, and no number stands in for people who aren't drawn.
+- **A place keeps its icon.** One that would sit under a person or another place moves just clear of it; its circle stays where the place is.
+- **Opening someone's page keeps everyone else at that spot in view.**
+- **When there isn't room, make things smaller before leaving anything out.** Anything a picture this size can't show is one tap away in the list, and the shape says how many.
+
+## Nothing jumps
+
+"Nothing should snap between places. It's always smooth."
+
+- A pin glides from its old spot to its new one, and people glide apart and back together: on a tap, a zoom, or when someone leaves or arrives.
+- Each picture is the same one all the way: it never disappears in one spot and shows up in another.
+- With the phone's reduce motion setting on, things fade in place instead.
+
+Where the app doesn't do this yet is on [#2102](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2102).
+
+## What wins when things overlap
 
 Owner, Dec 25: "we should always evaluate what's, I guess, a priority when it comes to overlapping content." The map draws in this order, bottom to top, and design review checks every map picture against it.
 
