@@ -88,6 +88,11 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'historyAsks', // asks to see their day made to them; theirs to others are in PERSON_KEYS_UNDER_OTHERS
+  'historyYes', // the people they said yes to, one by one
+  'historyStart', // when they first said yes to sharing their day
+  'historyTimes', // their level and break in each circle over time, for cutting copies of their day (server-only)
+  'historyBlocks', // when their blocks started and ended, for cutting copies of their day (server-only)
   'rulesOk', // which rules they agreed to, and when
   'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
@@ -109,6 +114,10 @@ export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
   (other: string, uid: string) => `waybi/checkIns/${other}/${uid}`, // #1711
   (other: string, uid: string) => `waybi/historyOff/${other}/people/${uid}`, // #1698
+  (other: string, uid: string) => `waybi/historyAsks/${other}/${uid}`, // asks to see a day they made
+  (other: string, uid: string) => `waybi/historyYes/${other}/${uid}`, // yeses others gave them
+  (other: string, uid: string) => `waybi/historyShared/${other}/${uid}`, // their copies of others' days
+  (other: string, uid: string) => `waybi/historyBlocks/${other}/${uid}`, // others' blocks of them, kept for copies
 ] as const;
 
 /**

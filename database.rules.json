@@ -296,12 +296,21 @@
         ".write": false
       },
       "problemReports": {
-        ".indexOn": ["uid", "pictureDueAt", "deleteAt"],
+        ".indexOn": [
+          "uid",
+          "pictureDueAt",
+          "deleteAt"
+        ],
         ".read": false,
         ".write": false
       },
       "personReports": {
-        ".indexOn": ["uid", "about/uid", "pictureDueAt", "deleteAt"],
+        ".indexOn": [
+          "uid",
+          "about/uid",
+          "pictureDueAt",
+          "deleteAt"
+        ],
         ".read": false,
         ".write": false
       },
@@ -362,7 +371,9 @@
       "visits": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
-          ".indexOn": ["recordedAt"],
+          ".indexOn": [
+            "recordedAt"
+          ],
           "$vid": {
             ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()",
             ".validate": "newData.hasChildren(['kind', 'atMs', 'pid', 'sentAtMs', 'recordedAt']) && (($vid === newData.child('atMs').val() + '-a-' + newData.child('pid').val() && newData.child('kind').val() === 'arrived') || ($vid === newData.child('atMs').val() + '-l-' + newData.child('pid').val() && newData.child('kind').val() === 'left'))",
@@ -585,11 +596,81 @@
         }
       },
       "deletions": {
-        ".indexOn": ["deleteAt"],
+        ".indexOn": [
+          "deleteAt"
+        ],
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           ".write": false
         }
+      },
+      "historyOff": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          "people": {
+            "$viewer": {
+              ".validate": "$viewer !== $uid && $viewer.matches(/^[A-Za-z0-9_-]{1,128}$/) && newData.val() === true"
+            }
+          },
+          "circles": {
+            "$cid": {
+              ".validate": "$cid.matches(/^[A-Za-z0-9_-]{8,64}$/) && newData.val() === true"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "historyAsks": {
+        "$owner": {
+          ".read": "auth != null && auth.uid === $owner",
+          "$asker": {
+            "askedAt": {
+              ".read": "auth != null && auth.uid === $asker"
+            }
+          }
+        }
+      },
+      "historyYes": {
+        "$owner": {
+          ".read": "auth != null && auth.uid === $owner",
+          "$viewer": {
+            ".read": "auth != null && (auth.uid === $owner || auth.uid === $viewer)",
+            ".write": "auth != null && auth.uid === $owner && $viewer !== $owner && $viewer.matches(/^[A-Za-z0-9_-]{1,128}$/)",
+            ".validate": "newData.hasChildren(['day', 'at']) && newData.child('day').isString() && newData.child('day').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('at').isNumber() && newData.child('at').val() <= now",
+            "$other": {
+              ".validate": "$other === 'day' || $other === 'at'"
+            }
+          }
+        }
+      },
+      "historyStart": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && (!data.exists() || !newData.exists())",
+          ".validate": "newData.hasChildren(['day', 'at']) && newData.child('day').isString() && newData.child('day').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('at').isNumber() && newData.child('at').val() <= now",
+          "$other": {
+            ".validate": "$other === 'day' || $other === 'at'"
+          }
+        }
+      },
+      "historyShared": {
+        "$owner": {
+          ".write": false,
+          "$viewer": {
+            ".read": "auth != null && auth.uid === $viewer && $viewer !== $owner && !root.child('waybi/blocks/' + $owner + '/' + auth.uid).exists() && !root.child('waybi/deletions/' + $owner).exists() && !root.child('waybi/historyOff/' + $owner + '/people/' + auth.uid).exists()"
+          }
+        }
+      },
+      "historyTimes": {
+        ".read": false,
+        ".write": false
+      },
+      "historyBlocks": {
+        ".read": false,
+        ".write": false
       }
     }
   }
