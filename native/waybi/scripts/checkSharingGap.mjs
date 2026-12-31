@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { showsSpot } from '../src/data/breakTimes.ts';
 import { lastSaverWord, mayNeedOpening } from '../src/data/saverMark.ts';
 import { pinLook } from '../src/live/liveDot.ts';
-import { findGap, GAP_MS, gapWords, GIVE_UP_MS, nextPhase, phaseAtOpen, saverAt } from '../src/sharingGap/gapModel.ts';
+import { alreadyTold, findGap, GAP_MS, gapLogLine, gapWords, GIVE_UP_MS, keptOnReturn, nextPhase, phaseAtOpen, saverAt } from '../src/sharingGap/gapModel.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -125,22 +125,116 @@ const cases = [
     'a stop still going starts again, closed before or not',
     () => {
       const gap = { fromMs: stoppedAt, toMs: null, saver: true };
-      assert.equal(phaseAtOpen(gap, false, NOW)?.kind, 'starting');
-      assert.equal(phaseAtOpen(gap, true, NOW)?.kind, 'starting');
+      assert.equal(phaseAtOpen(gap, false, NOW, null)?.kind, 'starting');
+      assert.equal(phaseAtOpen(gap, true, NOW, null)?.kind, 'starting');
     },
   ],
   [
     'one that ended is told once: never again after the card was closed',
     () => {
       const gap = { fromMs: stoppedAt, toMs: NOW - HOUR, saver: true };
-      assert.equal(phaseAtOpen(gap, false, NOW)?.kind, 'back');
-      assert.equal(phaseAtOpen(gap, true, NOW), null);
+      assert.equal(phaseAtOpen(gap, false, NOW, null)?.kind, 'back');
+      assert.equal(phaseAtOpen(gap, true, NOW, null), null);
+    },
+  ],
+  [
+    'opening Waybi again right after a stop does not tell it again, and the next stop is told (Nova, Dec 31)',
+    () => {
+      // A stop, Waybi opened, a new spot 5 seconds later: "You're sharing again". Opened again 30 seconds on.
+      const back = NOW + 5_000;
+      const again = NOW + 30_000;
+      const gap = find({ times: [stoppedAt, back], openedBeforeMs: NOW, nowMs: again });
+      assert.equal(gap?.fromMs, stoppedAt, 'its end is newer than the last opening, so it is found again');
+      assert.equal(phaseAtOpen(gap, true, again, back), null);
+      assert.equal(phaseAtOpen(gap, false, again, back), null);
+      // The next real stop starts from the last spot, at or after the one that ended the told stop.
+      for (const last of [back, back + HOUR]) {
+        const opened = last + 3 * HOUR;
+        const next = find({ times: [stoppedAt, back, last], openedBeforeMs: again, nowMs: opened });
+        assert.equal(next?.fromMs, last);
+        assert.equal(phaseAtOpen(next, true, opened, back)?.kind, 'starting');
+      }
+    },
+  ],
+  [
+    'a stop that ended hours ago is told on the first opening since, and on no later one',
+    () => {
+      const ended = NOW - 5 * HOUR;
+      const times = [...steady(NOW - 12 * HOUR, NOW - 9 * HOUR), ...steady(ended, NOW)];
+      let openedBeforeMs = NOW - 13 * HOUR;
+      let toldToMs = null;
+      let shown = null;
+      const messages = [0, 15, 40, 60].map((minutes) => {
+        const nowMs = NOW + minutes * MIN;
+        const before = keptOnReturn(shown);
+        const found = phaseAtOpen(find({ times, openedBeforeMs, nowMs }), false, nowMs, toldToMs);
+        shown = found ?? before;
+        if (found?.kind === 'back') toldToMs = found.gap.toMs;
+        openedBeforeMs = nowMs;
+        return shown?.kind ?? null;
+      });
+      assert.deepEqual(messages, ['back', null, null, null]);
+      const going = { kind: 'failed', gap: { fromMs: stoppedAt, toMs: null, saver: true } };
+      assert.equal(keptOnReturn(going), going, 'a stop that is not over keeps its card');
+      assert.match(read('../src/sharingGap/useSharingGap.ts'), /setPhase\(keptOnReturn\);\s+setOpening\(/);
+    },
+  ],
+  [
+    'a stop in the night, spots all morning, three openings, one message',
+    () => {
+      const wake = NOW - 5 * HOUR;
+      const night = steady(NOW - 14 * HOUR, wake - 3 * HOUR);
+      const openings = [0, 15, 40].map((minutes) => NOW + minutes * MIN);
+      /** What each opening shows to someone who closed the card before, when the phone hands over `read(times)`. */
+      const run = (readTimes) => {
+        let [openedBeforeMs, toldToMs, messages] = [wake - 6 * HOUR, null, 0];
+        for (const nowMs of openings) {
+          // Opening takes a fresh spot at once, and it can beat the check.
+          const times = readTimes([...night, ...steady(wake, nowMs), nowMs - 1_000]);
+          const found = phaseAtOpen(find({ times, openedBeforeMs, nowMs }), true, nowMs, toldToMs);
+          const next = found && nextPhase(found, nowMs, nowMs + 1_000);
+          if (next?.kind === 'back') [messages, toldToMs] = [messages + 1, next.gap.toMs];
+          openedBeforeMs = nowMs;
+        }
+        return messages;
+      };
+      assert.equal(run((times) => times), 0, 'the stop ended hours before, and they closed that card');
+      // The oldest 20,000 with the very last one, as the phone handed them over after a long drive: a stop on every
+      // opening. The read is fixed (SpotTimes), and even so the same stop is never told twice.
+      assert.equal(run((times) => [...times.slice(0, night.length), times.at(-1)]), 1);
+      const read20k = read('../modules/waybi-tracking/android/src/main/java/dev/moondreams/waybi/tracking/android/PointStore.kt');
+      assert.match(read20k, /ORDER BY at DESC LIMIT \?\) ORDER BY at"/);
+    },
+  ],
+  [
+    'the phone\'s log says why a message came up, and never where',
+    () => {
+      assert.equal(gapLogLine('starting', { fromMs: stoppedAt, toMs: null }, NOW, 42), 'gap start 32.0h now n42');
+      const longest = gapLogLine('starting', { fromMs: NOW - 48 * HOUR, toMs: NOW - 24 * HOUR }, NOW, 999);
+      assert.ok(longest.length <= 32, longest);
+    },
+  ],
+  [
+    'circles read again with Waybi in the background start nothing',
+    () => assert.match(read('../src/sharingGap/useSharingGap.ts'), /AppState\.currentState !== 'active'\) return;\s+let stopped/),
+  ],
+  [
+    'a stop is marked as told before the message, so a slow phone never shows it twice',
+    () => {
+      assert.equal(alreadyTold({ fromMs: stoppedAt }, null), false);
+      assert.equal(alreadyTold({ fromMs: stoppedAt }, NOW), true);
+      assert.equal(alreadyTold({ fromMs: NOW }, NOW), false);
+      const hook = read('../src/sharingGap/useSharingGap.ts');
+      const tick = hook.slice(hook.indexOf('setInterval('), hook.indexOf('TICK_MS);'));
+      const at = ['alreadyTold(', 'markTold(', 'addToast('].map((call) => tick.indexOf(call));
+      assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], 'ask, mark, then say it');
+      assert.match(read('../src/sharingGap/gapStore.ts'), /toldToMs: typeof kept\.toldToMs === 'number'/);
     },
   ],
   [
     'a first spot that beat the check still waits for the server',
     () =>
-      assert.equal(phaseAtOpen({ fromMs: stoppedAt, toMs: NOW - 2_000, saver: true }, false, NOW)?.kind, 'starting'),
+      assert.equal(phaseAtOpen({ fromMs: stoppedAt, toMs: NOW - 2_000, saver: true }, false, NOW, null)?.kind, 'starting'),
   ],
   [
     'it is back only once the server has a new spot',

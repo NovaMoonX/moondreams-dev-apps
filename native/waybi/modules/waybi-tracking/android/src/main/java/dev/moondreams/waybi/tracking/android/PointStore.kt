@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import dev.moondreams.waybi.tracking.PersistReason
 import dev.moondreams.waybi.tracking.Point
+import dev.moondreams.waybi.tracking.SpotTimes
 
 /**
  * The phone's own copy of every kept point, the source of truth until an upload succeeds
@@ -117,12 +118,24 @@ internal class PointStore(context: Context) : SQLiteOpenHelper(context, "waybi_t
     fun recent(limit: Int): List<Map<String, Any?>> =
         rows("SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points ORDER BY at DESC LIMIT ?", arrayOf(limit.toString()))
 
-    /** Points kept between two times, oldest first. */
+    /** Points kept between two times, oldest first. Past [limit], the oldest are left out, never the newest (Dec 31). */
     fun between(fromMs: Long, toMs: Long, limit: Int): List<Map<String, Any?>> =
         rows(
-            "SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points WHERE at >= ? AND at <= ? ORDER BY at LIMIT ?",
+            "SELECT * FROM (SELECT at, lat, lon, accuracy, speed, source, reason, uploaded FROM points " +
+                "WHERE at >= ? AND at <= ? ORDER BY at DESC LIMIT ?) ORDER BY at",
             arrayOf(fromMs.toString(), toMs.toString(), limit.toString()),
         )
+
+    /** When points were kept between two times, thinned (SpotTimes): never cut short, however long the drive was. */
+    fun times(fromMs: Long, toMs: Long, thinMs: Long): List<Long> =
+        readableDatabase.rawQuery(
+            "SELECT at FROM points WHERE at >= ? AND at <= ? ORDER BY at",
+            arrayOf(fromMs.toString(), toMs.toString()),
+        ).use { c ->
+            val times = SpotTimes(thinMs)
+            while (c.moveToNext()) times.add(c.getLong(0))
+            times.done()
+        }
 
     private fun rows(sql: String, args: Array<String>): List<Map<String, Any?>> =
         readableDatabase.rawQuery(sql, args).use { c ->

@@ -14,6 +14,8 @@ export type StickyFooterProps = {
   className?: string;
   /** Screen measures the footer with this, so its scrolling content ends above it. */
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** Drawn just above the footer, moving with it: the fade of the content that goes on behind it. */
+  fade?: ReactNode;
 };
 
 /**
@@ -21,13 +23,14 @@ export type StickyFooterProps = {
  * keyboard while it is open: the button stays FOOTER_GAP above the keys, then drops back above the home indicator.
  * Placed by Screen's `footer` prop; use it directly only inside a full-height container of your own.
  */
-export function StickyFooter({ children, className, onLayout }: StickyFooterProps) {
+export function StickyFooter({ children, className, onLayout, fade }: StickyFooterProps) {
   const { bottom } = useSafeAreaInsets();
   const padBottom = Math.max(bottom, FOOTER_GAP);
   return (
     // Opened, the keyboard already covers the home indicator, so the footer gives back the part of its padding
     // that only cleared it.
     <KeyboardStickyView offset={{ closed: 0, opened: padBottom - FOOTER_GAP }} style={styles.pinned} onLayout={onLayout}>
+      {fade}
       <View className={cn('bg-background px-5 pt-3', className)} style={{ paddingBottom: padBottom }}>
         {/* The button keeps its phone width, centred, on a wide screen (`foldables.md`). */}
         <View style={styles.readable}>{children}</View>

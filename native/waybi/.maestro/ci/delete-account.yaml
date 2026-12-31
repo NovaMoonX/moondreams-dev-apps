@@ -33,7 +33,7 @@ env:
       PHONE: ${PHONE}
 - runFlow: subflows/past-asks.yaml
 - runFlow: to-account.yaml
-# Centred, so the row is clear of the Sign out footer even if a section above it settles after the scroll.
+# Centred, so the row is clear of the screen's edge even if a section above it settles after the scroll.
 - scrollUntilVisible:
     element: Delete account
     direction: DOWN

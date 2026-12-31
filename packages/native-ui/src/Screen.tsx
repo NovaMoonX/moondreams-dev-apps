@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buttonsRoom } from './barRoom';
 import { cn } from './cn';
 import { READABLE_WIDTH } from './readable';
+import { ScrollFade, useScrollFade } from './ScrollFade';
 import { FOOTER_GAP, StickyFooter } from './StickyFooter';
 
 export { READABLE_WIDTH };
@@ -88,6 +89,8 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   // The last button rests a gap above the home bar or Android's buttons, not touching them (#1801, folded Fold 8).
   const barRoom = footer || inTabs ? 0 : buttonsRoom(Platform.OS, insets.bottom);
   const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom - barRoom + CONTENT_GAP;
+  // The content fades softly at the bottom while there's more below, whatever the screen (owner, Dec 31).
+  const { fade, scrollProps } = useScrollFade({ spare: footer ? CONTENT_GAP : endPadding });
   const sides = { paddingTop: insets.top, paddingBottom: barRoom, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (
@@ -108,6 +111,7 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
             bottomOffset={raisedOffset ?? baseOffset}
             keyboardShouldPersistTaps='handled'
             contentContainerStyle={styles.grow}
+            {...scrollProps}
           >
             {content}
           </KeyboardAwareScrollView>
@@ -116,7 +120,16 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
             {content}
           </KeyboardAvoidingView>
         )}
-        {footer ? <StickyFooter onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>{footer}</StickyFooter> : null}
+        {footer ? (
+          <StickyFooter
+            onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+            fade={scroll ? <ScrollFade fade={fade} above /> : null}
+          >
+            {footer}
+          </StickyFooter>
+        ) : scroll ? (
+          <ScrollFade fade={fade} bottom={barRoom} />
+        ) : null}
       </View>
     </ScreenScroll.Provider>
   );

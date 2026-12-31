@@ -68,5 +68,6 @@ done <<'SECTIONS'
 id: quiet-alerts-switch|<StoppedAlertsRows
 id: place-ideas-switch|<PlaceIdeasRow
 text: Kilometers and meters|['metric', 'Kilometers and meters']
+id: sign-out|testID='sign-out'
 SECTIONS
 echo "Maestro selectors: no unescaped pattern characters, no bare yes or no; every flow parses; the rules step waits for every place a sign-in lands; Your account is taken in order."
