@@ -22,6 +22,12 @@ import {
   type Desk,
   type Tab,
 } from '../../functions/src/apps/waybi/reportDesk.ts';
+import {
+  HOW_TAB,
+  howRows,
+  lookRequests,
+  setupRequests,
+} from '../../functions/src/apps/waybi/reportSheet.ts';
 import { readStatusRequest } from '../waybi/reportStatusRequest.ts';
 
 // The owner's sheet of Waybi's problem reports, against an in-memory sheet and database: one row a report, the owner's
@@ -716,5 +722,87 @@ await check(
     );
   },
 );
+
+const REPORTS_TAB_ID = 7;
+type Request = Record<string, Record<string, never>>;
+const requestsOf = (list: object[], kind: string) =>
+  (list as Request[]).flatMap((one) => (kind in one ? [one[kind]] : [])) as unknown as Tree[];
+/** Every value under `key`, however deep. */
+const valuesOf = (from: unknown, key: string): unknown[] =>
+  typeof from === 'object' && from !== null
+    ? Object.entries(from).flatMap(([name, value]) => [
+        ...(name === key ? [value] : []),
+        ...valuesOf(value, key),
+      ])
+    : [];
+const SHEETS: [string, Book, string[]][] = [
+  ['problems', PROBLEMS, ['A question for them', 'Staying the same']],
+  ['people', PEOPLE, ['A question for them', 'Answered']],
+];
+
+for (const [name, book, choices] of SHEETS) {
+  const setup = setupRequests(book, REPORTS_TAB_ID);
+  const look = lookRequests(book, REPORTS_TAB_ID);
+
+  await check(`a new sheet of ${name} has the tabs, headings and choices the server works by`, async () => {
+    assert.deepEqual(Object.keys(book.headings), ['Reports', 'Answers']);
+    assert.deepEqual(valuesOf(setup, 'title'), ['Reports', 'Answers']);
+    assert.deepEqual(
+      requestsOf(setup, 'updateCells').map((cells) => valuesOf(cells, 'stringValue')),
+      [book.headings.Reports, book.headings.Answers].map((row) => [...row]),
+    );
+    const lists = requestsOf(setup, 'setDataValidation').filter((one) =>
+      valuesOf(one, 'type').includes('ONE_OF_LIST'),
+    );
+    assert.equal(lists.length, 1);
+    assert.deepEqual(valuesOf(lists[0], 'userEnteredValue'), choices);
+    assert.deepEqual(Object.keys(book.answers), choices);
+    assert.deepEqual(valuesOf(lists[0], 'strict'), [true]);
+  });
+
+  await check(`how a sheet of ${name} looks changes no heading, name or choice`, async () => {
+    assert.deepEqual(valuesOf(look, 'title'), [HOW_TAB]);
+    assert.equal(requestsOf(look, 'updateCells').length, 1);
+    const [cells] = requestsOf(look, 'updateCells');
+    const [how] = requestsOf(look, 'addSheet').map(({ properties }) => properties as Tree);
+    assert.equal((cells.start as Tree).sheetId, how.sheetId);
+    assert.ok(![REPORTS_TAB_ID, 1].includes(how.sheetId as number));
+    // Everything else changes only how cells look, never what is in them.
+    for (const fields of valuesOf(look, 'fields') as string[])
+      assert.ok(fields.startsWith('userEnteredValue,') === (fields === cells.fields), fields);
+    // Only warnings: a lock would stop the server's own writes, or the owner's.
+    assert.ok(requestsOf(look, 'addProtectedRange').every((one) => (one.protectedRange as Tree).warningOnly === true));
+  });
+
+  await check(`How to use in the sheet of ${name} names what is really there`, async () => {
+    const words = howRows(book.howTo);
+    const text = words.flat().join('\n');
+    for (const heading of book.headings.Answers.slice(0, 5))
+      assert.ok(words.some(([first]) => first?.replace(/^\d\. /, '') === heading), heading);
+    for (const choice of choices) assert.ok(text.includes(choice), choice);
+    assert.ok(text.includes(book.exampleNumber));
+    assert.ok(words.every((row) => row.length <= 2));
+  });
+}
+
+await check('people: How to use never says a session or GitHub can act on one', async () => {
+  const text = howRows(PEOPLE.howTo).flat().join('\n');
+  assert.ok(!/actions\/workflows|WB-|Being fixed|Staying the same/.test(text));
+  assert.ok(text.includes('Claude never opens this folder or sheet.'));
+});
+
+await check('the server never writes to How to use', async () => {
+  const s = setUp({ 'WB-1': report() }, [['WB-1', 'Which phone?', 'A question for them', true]]);
+  const asked = new Set<string>();
+  const seen: Desk = {
+    ...s.sheet,
+    rows: (tab) => (asked.add(tab), s.sheet.rows(tab)),
+    write: (tab, ...rest) => (asked.add(tab), s.sheet.write(tab, ...rest)),
+  };
+  await copyToDesk(s.store, seen, 'WB-1', 'UTC');
+  await sendAnswers(s.store, seen, NOW, 'UTC');
+  await matchDesk(s.store, seen, { 'WB-1': report() }, 'UTC');
+  assert.deepEqual([...asked].sort(), ['Answers', 'Reports']);
+});
 
 console.log(`Waybi report desk: ${passed} checks passed.`);
