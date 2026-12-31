@@ -84,6 +84,7 @@ export async function pushToWaybi(
           priority: 'high',
           ttl: p.ttlSeconds * 1000,
           ...(p.collapseKey ? { collapseKey: p.collapseKey } : {}),
+          ...(p.tag ? { notification: { tag: p.tag } } : {}),
         },
         apns: {
           headers: {

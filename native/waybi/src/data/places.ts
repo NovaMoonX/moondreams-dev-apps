@@ -104,6 +104,17 @@ export const savePlace = (input: {
   isNew: boolean;
 }) => send(savePlaceWrites({ ...input, stamp: serverTimestamp() }));
 
+/**
+ * Puts one place in one circle from where `uid` is now. The server saves it and notifies them in one go
+ * (functions/src/apps/waybi/placeFromSpot.ts), so a place never goes in this way with the person not told.
+ */
+export const addPlaceFromSpot = (input: {
+  cid: string;
+  pid: string;
+  uid: string;
+  place: PlaceFields;
+}) => callFunction<{ name: string }>('addWaybiPlaceFromSpot', input);
+
 /** Deletes one of the signed-in person's places from everywhere it is. */
 export const removePlace = (
   uid: string,
@@ -144,6 +155,8 @@ export type FoundAddress = {
   town?: string;
   neighborhood?: string;
   area?: string;
+  /** What kind of place a named result is, as the search words it (`commercial.supermarket`); its picture comes from it. */
+  category?: string;
 };
 
 /** What the search answered; `skipped` says why it came back empty (no key, today's budget used up, or a failure). */

@@ -3,7 +3,8 @@
 // the names stay off the map until street level with no icon the style can't draw. Run: npm run -s open-in-maps:check
 import assert from 'node:assert/strict';
 
-import { formatAge, formatSeenAt } from '../src/data/freshness.ts';
+import { formatSeenAt } from '../src/data/clock.ts';
+import { formatAge } from '../src/data/freshness.ts';
 import { openInMapsAction } from '../src/map/openInMaps.ts';
 import { STORE_LABEL_CLASSES, STORE_LABEL_MIN_ZOOM, storeLabelLayer } from '../src/map/storeLabels.ts';
 

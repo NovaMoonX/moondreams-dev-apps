@@ -29,7 +29,6 @@ import {
 import { useCardMoveWrites } from '@apps/runway/hooks/useCardMoveWrites';
 import { useMaskedText } from '@apps/runway/hooks/useMaskedText';
 import { useOpenCardMoves } from '@apps/runway/hooks/useOpenCardMoves';
-import HeldInPromptScreen from '@apps/runway/screens/link/HeldInPromptScreen';
 import type { CardMoveRow } from '@apps/runway/store/selectors/cardMoveSelectors';
 import {
   selectAccounts,
@@ -52,6 +51,8 @@ interface CardMoveViewProps {
   statementCents: Cents | null;
   onBack: () => void;
   onClose: () => void;
+  /** Opens the list of things kept nowhere, which takes the sheet's place: a full screen drawn over a sheet lands under it. */
+  onChooseKept: () => void;
   /** Filled with the amount step's guarded close while it is open, for the sheet's own close. */
   closeRef: RefObject<(() => void) | null>;
 }
@@ -150,6 +151,7 @@ function CardMoveView({
   statementCents,
   onBack,
   onClose,
+  onChooseKept,
   closeRef,
 }: CardMoveViewProps) {
   const { open, moved, isDone, landed } = useOpenCardMoves(cardId, dueOn);
@@ -159,7 +161,6 @@ function CardMoveView({
   const mask = useMaskedText();
   const writes = useCardMoveWrites();
   const [step, setStep] = useState<Step>({ kind: 'list' });
-  const [isChoosingKept, setIsChoosingKept] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   const amountRow =
@@ -400,7 +401,7 @@ function CardMoveView({
           label={CARD_MOVE_WORDS.unkeptDoor(unkeptCount)}
           subtitle={CARD_MOVE_WORDS.unkeptSub(unkeptCount)}
           hasChevron
-          onClick={() => setIsChoosingKept(true)}
+          onClick={onChooseKept}
         />
       )}
       {open.length > 0 &&
@@ -419,9 +420,6 @@ function CardMoveView({
             onClick={() => writes.setDone(cardId, dueOn, true)}
           />
         ))}
-      {isChoosingKept && (
-        <HeldInPromptScreen onClose={() => setIsChoosingKept(false)} />
-      )}
     </div>
   );
 }

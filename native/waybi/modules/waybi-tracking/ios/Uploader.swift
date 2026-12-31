@@ -85,6 +85,10 @@ final class Uploader {
       let nowOnline = path.status == .satisfied
       let cameBack = nowOnline && !self.online
       self.online = nowOnline
+      // The database connects as soon as a working network is back, for the app's own waiting changes too (#1990).
+      if cameBack, Uploader.firebaseConfigured {
+        NSLog("WaybiNet: network back, database asked to connect now: %@", FirebaseBridge.reconnectNow() ? "yes" : "no")
+      }
       guard cameBack, self.waitingForNetwork || self.retryDelay > 0, !self.running else { return }
       // Back online: what waited for the network, or for a retry, goes now.
       self.waitingForNetwork = false
@@ -194,13 +198,17 @@ final class Uploader {
     var updates: [String: Any] = [:]
     for (at, row) in batch { updates["waybi/points/\(uid)/\(at)"] = row }
     // Catching up oldest first after days offline: the latest spot only ever moves forward.
-    let sentBefore = store.newestUploadedAt(uid: uid)
+    // A minute of slack, the core's clockBackSlackMs: points dated later were kept before the clock went back.
+    let sentBefore = store.newestUploadedAt(uid: uid, notAfter: Int64(Date().timeIntervalSince1970 * 1000) + 60_000)
     if sentBefore == nil || newest.at >= sentBefore! {
       let state = live()
       var spot = newest.row.filter { $0.key != "reason" }
       spot["atMs"] = newest.at
       spot["mode"] = state.mode
       spot["freshness"] = state.freshness
+      // A still iPhone sends again only once it moves (significant changes and visits), so it can rightly be quiet
+      // for hours: viewers read this and don't call its spot Last seen too soon (src/data/freshness.ts).
+      if state.mode == "STATIONARY" { spot["stillQuiet"] = true }
       spot["updatedAt"] = FirebaseBridge.serverTimestamp
       if let stopped = state.stopped { spot["stopped"] = stopped }
       updates["waybi/live/\(uid)"] = spot

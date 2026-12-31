@@ -93,8 +93,8 @@ export function roadRef(ref: string): string {
 }
 
 /** The place the spot is in, the nearest one when two overlap. */
-export function placeAt(spot: LatLon, places: readonly WherePlace[]): WherePlace | null {
-  let best: { place: WherePlace; meters: number } | null = null;
+export function placeAt<T extends WherePlace>(spot: LatLon, places: readonly T[]): T | null {
+  let best: { place: T; meters: number } | null = null;
   for (const place of places) {
     const meters = metersBetween(spot, { lat: place.lat, lon: place.lng });
     if (meters <= place.radiusM && (best === null || meters < best.meters)) best = { place, meters };
@@ -141,7 +141,8 @@ export function whereLine(input: WhereInput): string | null {
 
   if (isMoving(input)) {
     const speed = input.freshness === 'live' && input.speedMps !== null ? ` · ${formatSpeed(input.speedMps, units)}` : '';
-    const road = names?.road ?? null;
+    // A rough spot can be a street away, so it names no road (Dec 29, with the page's own exactness line gone).
+    const road = rough ? null : (names?.road ?? null);
     return `${road ? `On ${road}` : 'On the move'}${townPart}${speed}${awayPart}`;
   }
 
@@ -336,7 +337,38 @@ export type TileFeatures = {
   spots: MapFeature[];
   parks: MapFeature[];
   places: MapFeature[];
+  /** `landuse` and `aeroway` areas, for what kind of spot a long stay is at (src/places/suggestions.ts). */
+  areas?: MapFeature[];
 };
+
+/**
+ * What the tiles say about a spot, for place suggestions: the named spots near it with their kind, and the areas
+ * around it with theirs. src/places/suggestions.ts decides from these; this only reads them.
+ */
+export function kindsAround(
+  spot: LatLon,
+  tiles: readonly TileFeatures[],
+): {
+  points: { lat: number; lng: number; layer: 'poi'; cls: string }[];
+  areas: { layer: 'landuse' | 'aeroway'; cls: string; contains: (s: { lat: number; lng: number }) => boolean }[];
+} {
+  const points = tiles.flatMap((tile) =>
+    tile.spots.flatMap((feature) => {
+      const at = pointOf(feature.geometry);
+      const cls = text(feature.properties?.class);
+      return at && cls ? [{ lat: at.lat, lng: at.lon, layer: 'poi' as const, cls }] : [];
+    }),
+  );
+  const areas = tiles.flatMap((tile) =>
+    (tile.areas ?? []).flatMap((feature) => {
+      const cls = text(feature.properties?.class);
+      const layer = feature.properties?.layerName === 'aeroway' ? ('aeroway' as const) : ('landuse' as const);
+      if (!cls || inside(spot, feature.geometry) === false) return [];
+      return [{ layer, cls, contains: (s: { lat: number; lng: number }) => inside({ lat: s.lat, lon: s.lng }, feature.geometry) }];
+    }),
+  );
+  return { points, areas };
+}
 
 const merge = (tiles: TileFeatures[]): TileFeatures => ({
   roads: tiles.flatMap((tile) => tile.roads),

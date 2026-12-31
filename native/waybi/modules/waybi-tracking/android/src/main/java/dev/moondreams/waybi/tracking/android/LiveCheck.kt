@@ -49,11 +49,24 @@ object LiveCheck {
                 // Only if Live is still on, under the same account: the app may have changed it meanwhile.
                 val state = TrackingController.state
                 if (state.liveMode != LiveMode.OFF && TrackingController.uid == uid && until > (state.liveUntilMs ?: 0)) {
-                    TrackingController.send(Event.Live(now, state.liveMode, until))
+                    TrackingController.send(Event.Live(now, renewedMode(context, state.liveMode, now), until))
                 }
             }
             .addOnFailureListener { TrackingController.counters.add("liveCheck.failed") }
     }
+
+    /**
+     * Live as renewed with Waybi closed: slowed at LOW_BATTERY_PCT or in Battery Saver, as the app's own rule
+     * (src/live/liveState.ts) does while open. It never speeds back up here; the app does that once it's open.
+     */
+    private fun renewedMode(context: Context, mode: LiveMode, nowMs: Long): LiveMode {
+        if (mode != LiveMode.ON) return mode
+        val battery = Battery.read(context, nowMs) ?: return mode
+        return if (battery.powerSaver || battery.levelPct <= LOW_BATTERY_PCT) LiveMode.SLOWED else mode
+    }
+
+    /** src/live/liveState.ts LOW_BATTERY_PCT. */
+    private const val LOW_BATTERY_PCT = 20.0
 
     /** The same rule as the server's `liveWantedNow`, checked by `npm run check:waybi-live-wanted`. */
     private fun wantedNow(snapshot: DataSnapshot, nowMs: Long): Pair<Boolean, Long?> {

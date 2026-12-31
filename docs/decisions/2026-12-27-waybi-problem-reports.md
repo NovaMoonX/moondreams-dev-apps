@@ -46,3 +46,5 @@ For the owner's copy:
 ## When to revisit
 
 When Waybi is open to people the owner doesn't know: the daily limit, the wording of who reads a report and the store privacy forms were set for family testers.
+
+Reports about a person go the same way: [Reporting someone in Waybi](2026-12-28-waybi-person-reports.md).

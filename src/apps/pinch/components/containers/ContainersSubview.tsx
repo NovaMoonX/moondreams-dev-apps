@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import PausedSection from '@/components/PausedSection';
 import {
   keepPreviousData,
   useQueries,
@@ -416,6 +417,11 @@ function ContainersSubview({
     (boxes: Container[]) => toggleBoxes(boxes.map(({ id }) => id)),
     [toggleBoxes],
   );
+  const beginBoxes = selection.begin;
+  const handleHold = useCallback(
+    (boxes: Container[]) => beginBoxes(boxes.map(({ id }) => id)),
+    [beginBoxes],
+  );
   const getTitleOf = (box: Container) =>
     getContainerTitle(box, recipesById, mealsById);
 
@@ -536,7 +542,7 @@ function ContainersSubview({
     const [container] = boxes;
     const title = getContainerTitle(container, recipesById, mealsById);
     return (
-      <li key={container.id}>
+      <li key={container.id} data-item-id={container.id}>
         <ContainerRow
           boxes={boxes}
           title={title}
@@ -548,6 +554,7 @@ function ContainersSubview({
           isSelecting={isSelecting}
           isSelected={boxes.every((box) => selection.ids.has(box.id))}
           onToggle={handleToggle}
+          onLongPress={canSelect ? handleHold : undefined}
         />
       </li>
     );
@@ -721,8 +728,7 @@ function ContainersSubview({
   const hasSwitch = !isFinishedView && isListShown && inScope.length > 0;
   const isInlineSearch =
     hasSwitch && hasSearch && !isSelecting && !scopeName && !isBelow('sm');
-  const hasPastDueRow =
-    isWhole && !isFinishedView && !isSelecting && pastBoxes.length > 0;
+  const hasPastDueRow = isWhole && !isFinishedView && pastBoxes.length > 0;
   // The cast makes it a plain boolean: passed as it is, React Compiler treats the call as able to mutate the scope it came from.
   const door = getFinishedDoor({
     isListShown: isListShown && !isFinishedView,
@@ -974,16 +980,18 @@ function ContainersSubview({
           />
         )}
         {hasPastDueRow && (
-          <PromptRow
-            icon='⏳'
-            title={getPastDueText(pastBoxes.length)}
-            detail={getPastDueSplitText(pastBoxes, shownPlace) ?? undefined}
-            isIconHiddenOnSmallest
-            actionLabel={getTossAction(pastBoxes.length)}
-            isBusy={acting === 'TOSS'}
-            isDisabled={acting !== null}
-            onAction={() => void handleAct('TOSS', pastBoxes, true)}
-          />
+          <PausedSection isPaused={isSelecting}>
+            <PromptRow
+              icon='⏳'
+              title={getPastDueText(pastBoxes.length)}
+              detail={getPastDueSplitText(pastBoxes, shownPlace) ?? undefined}
+              isIconHiddenOnSmallest
+              actionLabel={getTossAction(pastBoxes.length)}
+              isBusy={acting === 'TOSS'}
+              isDisabled={acting !== null}
+              onAction={() => void handleAct('TOSS', pastBoxes, true)}
+            />
+          </PausedSection>
         )}
         {isFinishedView ? getFinishedBody() : getStockBody()}
       </div>

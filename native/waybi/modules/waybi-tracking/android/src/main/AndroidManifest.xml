@@ -9,6 +9,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Already merged in by WorkManager and Firebase; named here for ConnectionNudge (a normal permission, no prompt). -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
   <application>
     <!-- Waybi's other notifications (the server's "Your location isn't updating", #1856) use Pip's outline too. Without
@@ -25,6 +27,7 @@
     <receiver android:name=".LocationReceiver" android:exported="false" />
     <receiver android:name=".GeofenceReceiver" android:exported="false" />
     <receiver android:name=".GeofenceWakeReceiver" android:exported="false" />
+    <receiver android:name=".SpotFenceReceiver" android:exported="false" />
     <receiver android:name=".BootReceiver" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

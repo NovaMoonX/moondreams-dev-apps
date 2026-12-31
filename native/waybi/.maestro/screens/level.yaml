@@ -27,9 +27,21 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible: They hear when you come and go
     timeout: 5000
+# To the last member row, your own: on the folded Fold the heading was already on screen, so a scroll to it moved
+# nothing and the picture showed the last row behind Invite people (#2022's run of Dec 30).
 - scrollUntilVisible:
-    element: IN THIS CIRCLE
+    element: .*\(you\)
     direction: DOWN
+    timeout: 15000
+# Maestro counts a row behind the bottom buttons as visible, so that scroll can stop with your row still covered
+# (#2060's run, Dec 30). Swipe on to the end of the list; a swipe past the end does nothing.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 25%
+          duration: 400
 - takeScreenshot: circle-page-bottom
 - tapOn:
     id: circle-sees-link
@@ -79,10 +91,11 @@ onFlowComplete:
     timeout: 10000
 - takeScreenshot: level-break-not-sent
 - runFlow: ../net/restore.yaml
-# The database library can take up to about a minute to reconnect (#1990): wait 90 s, and log the real time.
+# Waybi has the database connect as soon as the network works again (#1990, ConnectionNudge), so the change goes
+# within 20 s; slower fails here, and the app's log (WaybiNet) shows the network's, the database's and the send's times.
 - extendedWaitUntil:
     notVisible: "Not sent yet. .*"
-    timeout: 90000
+    timeout: 20000
 - runScript:
     file: ../net/cleared.js
     env:

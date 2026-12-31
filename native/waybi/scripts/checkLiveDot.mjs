@@ -9,7 +9,10 @@ import { formatAge, readFreshness } from '../src/data/freshness.ts';
 import { slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 import {
   GLIDE_FRAME_MS,
+  GLIDE_MAX_MS,
+  GLIDE_MIN_MS,
   GLIDE_MS,
+  glideMsFor,
   glideAt,
   glideFrame,
   LIVE_MOVING_MS,
@@ -239,6 +242,16 @@ const cases = [
   [
     'a glide starts where the dot was and ends on the new spot',
     () => {
+      // The glide fills the time between two received spots, so every second reads as one smooth move, never past
+      // the newest spot; a late update leaves the dot where it last was (Dec 28).
+      assert.equal(glideMsFor(1_000), 1_000);
+      assert.equal(glideMsFor(2_000), 2_000);
+      assert.equal(glideMsFor(9_000), GLIDE_MAX_MS, 'a late update glides no longer than 2 s');
+      assert.equal(glideMsFor(50), GLIDE_MIN_MS);
+      assert.equal(glideMsFor(null), GLIDE_MS);
+      assert.equal(glideMsFor(-5), GLIDE_MS);
+      assert.deepEqual(glideFrame(999, 900, 33, 1_000).done, false, 'a 1 s glide is still going at 999 ms');
+      assert.deepEqual(glideFrame(1_000, 900, 33, 1_000), { draw: true, t: 1, done: true });
       assert.deepEqual(glideAt([0, 0], [1, 2], 0), [0, 0]);
       assert.deepEqual(glideAt([0, 0], [1, 2], 1), [1, 2]);
       assert.deepEqual(glideAt([0, 0], [1, 2], 3), [1, 2]);
