@@ -99,3 +99,9 @@ Your bank also emails about things that are not purchases. Runway reads which ki
 While amounts are hidden, these warnings fold into "Something needs a look", like every other warning.
 
 **Example.** Rent ($1,800, autopay, due Dec 1st) is marked paid at Track on Dec 1st. On Dec 2nd your bank emails "Your payment to Oakwood Apartments was returned". Things to fix shows "Your bank says Rent's Dec 1st payment didn't go through". You tap it and choose Mark not paid. Rent is unpaid again, and $1,800 is back in what is held for it.
+
+## The code
+
+- [`functions/src/apps/runway/email/`](../../../../functions/src/apps/runway/email/): takes the email in, reads it, and turns it into a purchase or a notice.
+- [`storeOrders.ts`](../engine/storeOrders.ts), [`bankNotices.ts`](../engine/bankNotices.ts), [`receiptMatch.ts`](../engine/receiptMatch.ts) and [`emailTwins.ts`](../engine/emailTwins.ts): what an order, a bank's notice, a receipt or a second copy does to the plan.
+- [`workers/email-router/`](../../../../workers/email-router/): passes mail sent to a Runway address to the server.

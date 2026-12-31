@@ -37,7 +37,7 @@ Feedback fixes, the tracking service and both uploaders, the battery test, relea
 
 ### reports
 
-**Report a problem** in the app, what keeps and answers a report, and the owner's side of it.
+**Report a problem** in the app, what keeps and answers a report, and the owner's side of it. How it all works: [problem-reports.md](problem-reports.md), updated in the same PR as any change to it.
 
 - App: `native/waybi/src/reports/`, `native/waybi/src/app/report/`, `native/waybi/src/app/reports/`, `native/waybi/modules/waybi-picture/`.
 - Server: `functions/src/apps/waybi/problemReports.ts` and the `report*.ts` files beside it; shared rules in `packages/shared/src/reports/`.
@@ -100,6 +100,7 @@ A change to any of these needs a heads-up through the coordinator before the edi
 - **CI wakes its lane.** Each lane subscribes to its own PRs' activity, so a failed check or a review comment reaches it without anyone passing it on.
 - **Each lane keeps a handoff note** at `/mnt/project-files/waybi/lanes/<lane>.md` (`build.md`, `ci.md`, `places.md`, `live.md`): what's done, what's in progress with PR numbers, what's next, and open questions. It is updated at each milestone and before the lane ends a turn, so a fresh session can pick it up.
 - **Questions for the owner.** A question that can wait goes on the lane's task and into [decisions.md](decisions.md) under Open questions; read that file first, since the answer may already be there. Only a question that blocks everything a lane could do goes to the coordinator straight away.
+- **An answer is recorded with its row.** When the owner agrees to a feature, its row goes on the [agreed list](decisions.md#agreed-features) in the same turn, with its issue or PR and its update. Before a group or a version PR, the build lane reads that list first.
 - **Keep moving while waiting.** While something waits on the owner, a lane goes on with whatever can be done in the meantime without real risk, and says what it did (owner, Dec 22: "While something is waiting on me and work is possibly paused, we should also ensure that it continues").
 - **The evening release.** If anything merged since the last Play internal-testing release, the build lane cuts one each evening and tells the coordinator what's in it. A fix reaches the owner's phone only this way.
 

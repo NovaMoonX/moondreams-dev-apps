@@ -13,8 +13,8 @@ import {
   type Desk,
   lastColumn,
   PROBLEMS,
-  type Tab,
 } from './reportDesk.js';
+import { lookRequests, setupRequests } from './reportSheet.js';
 
 // Problem reports in the owner's own Drive, with Google's narrowest Drive permission: it reaches only the files this
 // server made. Nothing here reads or lists anything else of hers.
@@ -30,8 +30,6 @@ const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const REQUEST_TIMEOUT_MS = 30_000;
 /** Google takes 60 reads and 60 writes of a sheet a minute; a change is at most two of either. */
 const PAUSE_MS = 2_000;
-const ANSWERS_TAB_ID = 1;
-const ANSWER_ROWS = 1000;
 
 /** One private folder with its sheet. */
 export type DrivePlace = {
@@ -292,7 +290,7 @@ export const lookForDrive = async (
   return folder === 'there' && sheet === 'there' ? 'there' : 'missing';
 };
 
-/** Makes the private folder and the sheet in it, with both tabs ready: headings that stay put, a tick and a list. */
+/** Makes the private folder and the sheet in it, laid out and ready to use (reportSheet.ts). */
 export async function makeReportDrive(
   token: string,
   book: Book = PROBLEMS,
@@ -313,10 +311,10 @@ export async function makeReportDrive(
 async function makeSheet(
   token: string,
   folderId: string,
-  { title, headings, answers: choices }: Book,
+  book: Book,
 ): Promise<Omit<DrivePlace, 'folderId'>> {
   const sheetId = await makeFile(token, {
-    name: title,
+    name: book.title,
     mimeType: 'application/vnd.google-apps.spreadsheet',
     parents: [folderId],
   });
@@ -328,80 +326,18 @@ async function makeSheet(
   const reportsTabId = made?.sheets?.[0]?.properties?.sheetId;
   if (typeof reportsTabId !== 'number')
     throw new Error('Google made a sheet with no tab.');
-  const answers = (column: string) => {
-    const at = headings.Answers.findIndex((heading) => heading === column);
-    return {
-      sheetId: ANSWERS_TAB_ID,
-      startRowIndex: 1,
-      endRowIndex: ANSWER_ROWS,
-      startColumnIndex: at,
-      endColumnIndex: at + 1,
-    };
-  };
-  const words = (tab: Tab) => ({
-    rows: [
-      {
-        values: headings[tab].map((stringValue) => ({
-          userEnteredValue: { stringValue },
-          userEnteredFormat: { textFormat: { bold: true } },
-        })),
-      },
-    ],
-    fields: 'userEnteredValue,userEnteredFormat.textFormat.bold',
-    start: {
-      sheetId: tab === 'Reports' ? reportsTabId : ANSWERS_TAB_ID,
-      rowIndex: 0,
-      columnIndex: 0,
-    },
-  });
-  await ask(
-    token,
-    'POST',
-    `${SHEETS}/${sheetId}:batchUpdate`,
-    asJson({
-      requests: [
-        {
-          updateSheetProperties: {
-            properties: {
-              sheetId: reportsTabId,
-              title: 'Reports',
-              gridProperties: { frozenRowCount: 1 },
-            },
-            fields: 'title,gridProperties.frozenRowCount',
-          },
-        },
-        {
-          addSheet: {
-            properties: {
-              sheetId: ANSWERS_TAB_ID,
-              title: 'Answers',
-              gridProperties: { rowCount: ANSWER_ROWS, frozenRowCount: 1 },
-            },
-          },
-        },
-        { updateCells: words('Reports') },
-        { updateCells: words('Answers') },
-        {
-          setDataValidation: {
-            range: answers('Send it'),
-            rule: { condition: { type: 'BOOLEAN' }, strict: true },
-          },
-        },
-        {
-          setDataValidation: {
-            range: answers('Then'),
-            rule: {
-              condition: {
-                type: 'ONE_OF_LIST',
-                values: Object.keys(choices).map((userEnteredValue) => ({
-                  userEnteredValue,
-                })),
-              },
-              showCustomUi: true,
-            },
-          },
-        },
-      ],
+  const change = (requests: object[]) =>
+    ask(
+      token,
+      'POST',
+      `${SHEETS}/${sheetId}:batchUpdate`,
+      asJson({ requests }),
+    );
+  await change(setupRequests(book, reportsTabId));
+  // Apart from what the server needs: a look Google won't take leaves a plain sheet that works, never no sheet.
+  await change(lookRequests(book, reportsTabId)).catch((error: unknown) =>
+    logger.error('waybi.reports.sheetPlain', {
+      status: error instanceof GoogleHttpError ? error.status : 'none',
     }),
   );
   return { sheetId, reportsTabId };

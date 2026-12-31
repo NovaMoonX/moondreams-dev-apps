@@ -3,7 +3,7 @@ name: Waybi PR sections
 # docs/waybi/feedback-log.md up to date (the owner, Dec 23). Runs on every PR; it passes at once for one that changes
 # nothing people get (only tests, CI flows, scripts or docs) and has no `feedback` label. In every app, it also fails a body that names a PR or issue as a bare #1234
 # instead of a link (the owner, Dec 23), and in every phone app a PR that changes a screen's look needs a design review of pictures
-# (regular phone, Fold 8 folded and unfolded) made at its current screens (the owner, Dec 24). Reads only the event and git, so the installation's API limit can't fail it.
+# (regular phone, Fold 8 folded and unfolded) made at its current screens (the owner, Dec 24). In every app, a PR that changes code a guide explains changes the guide too (docs/conventions/guides.md). Reads only the event and git, so the installation's API limit can't fail it.
 on:
   pull_request:
     types:
@@ -37,6 +37,27 @@ jobs:
         run: |
           npx --yes tsx@4 scripts/checks/waybiPrSections.ts --self-test
           CHANGED="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")" ADDED="$(git diff --name-only --diff-filter=A "$BASE_SHA...$HEAD_SHA")" npx --yes tsx@4 scripts/checks/waybiPrSections.ts
+      # Every phone app with an agreed list: nothing the owner agreed to is left out of an update unsaid (the owner, Dec 30).
+      - name: Agreed features are in an update
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --yes tsx@4 scripts/checks/agreedFeatures.ts --self-test
+          npx --yes tsx@4 scripts/checks/agreedFeatures.ts
+      # Every app: a change to how something works also changes its guide, or says why the guide still holds (the owner, Dec 31).
+      - name: Guides keep up with the code
+        if: ${{ !cancelled() }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --yes tsx@4 scripts/checks/guides.ts --self-test
+          npx --yes tsx@4 scripts/checks/guides.ts
       # Every app: a notification is never called "a note" in what people read (the owner, Dec 23).
       - name: Notifications are never called a note
         run: |
