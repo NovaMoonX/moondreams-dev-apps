@@ -1711,7 +1711,7 @@ export default function MapHome() {
         ) : null}
         {__DEV__ ? (
           <Text testID='map-follow' style={styles.probe}>
-            {`follow flies ${followMoves.flies} glides ${followMoves.glides} dip ${shownDip.toFixed(3)} ${shownDip >= 0.0005 ? 'dipped' : 'level'}`}
+            {`follow flies ${followMoves.flies} glides ${followMoves.glides} dip ${shownDip.toFixed(3)} ${shownDip >= 0.0005 ? 'dipped' : 'steady'}`}
           </Text>
         ) : null}
         {__DEV__ ? (
