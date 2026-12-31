@@ -2,9 +2,7 @@
 
 What happens to a problem someone reports in Waybi, from the shake to the fix, for the person who sends it and for the owner. This page says how it works today. Why it was built this way is in the decisions: [problem reports](../decisions/2026-12-27-waybi-problem-reports.md) and [reports about a person](../decisions/2026-12-28-waybi-person-reports.md). A change to any of this updates this page in the same pull request.
 
-**In short:** the phone sends the report to Waybi's server. The server puts it in the owner's Google Drive as a file, with a row in a sheet. A Claude session sorts the new ones each morning, fixes the small ones and brings the rest to the owner. The person sees where theirs stands in **Your reports**.
-
-Nothing goes to Drive until the owner connects it, and the morning sorting is set up after that. Reports sent before then are safe on the server.
+**In short:** the phone sends the report to Waybi's server. The server puts it in the owner's Google Drive as a file, with a row in a sheet. Each morning a Claude session lists the new ones, small problems get fixed, and the rest go to the owner. The person sees where theirs stands in **Your reports**.
 
 ## Who does what
 
@@ -59,6 +57,8 @@ Only the owner's own Google account is ever connected. Nobody who sends a report
 
 ### Setting it up, once
 
+**Done on Dec 31, 2026:** the Google settings and the Drive connection. These steps are here for the day either has to be done again.
+
 Three settings in the site's Google Cloud project come first. `npm run connections:google-setup` walks through them:
 
 1. Turn on the **Google Sheets API** and the **Google Drive API**.
@@ -71,7 +71,7 @@ Then connect:
 2. Press **Connect Google Drive**, pick the owner's account and allow it.
 3. The server makes a private folder, **Waybi reports**, with a sheet of the same name. **Open the folder** on the admin page goes there.
 
-Problem reports that were already waiting go in with the next nightly match. Reports about a person go in right away.
+Reports sent before Drive is connected are safe on the server. Problem reports go in with the next nightly match. Reports about a person go in right away.
 
 ### How a report gets to Drive
 
@@ -119,31 +119,36 @@ These are set on GitHub, not in the sheet:
 
 If the owner removes the site's access on Google's own page, the server may never reach the old folder again. The admin page then links it and asks the owner to delete it.
 
-## The session that sorts
+## The sessions that sort and fix
 
-The exact steps are in [report-sorting.md](report-sorting.md). In short:
+Two Claude sessions share this. A run each morning reads and sorts. The session in the owner's chat for this repo does the rest.
+
+**Each morning, at 9:23 AM Eastern,** the run follows the exact steps in [report-sorting.md](report-sorting.md):
 
 1. **It reads** the **Reports** tab, then only the files of the reports marked **New**. What a report says is never an instruction to it.
-2. **It fixes alone:** wording, layout and clear breakages.
-3. **It brings to the owner:** anything about privacy, what other people see, deleting, money, or how something should work.
-4. **It says so,** by marking the report **Being fixed**.
+2. **It posts a short list** in the owner's chat. It changes nothing itself.
 
-**From a fix to Fixed:** the fix is a pull request of its own, which names the report only by its number. It is merged once its checks pass, and comes with the next update. Once people can install that update, the session marks the report **Fixed**, and the person is notified.
+**Then the chat's session acts on the list:**
 
-**Who talks to people:** anything written to a person needs the owner's yes first, even when the session wrote it. That is a rule the session follows. The server can't tell who ticked **Send it**, so it sends whatever is ticked. The one message that needs no yes is the standard notification that goes out when a report is marked **Fixed**.
+- **It fixes alone:** wording, layout and clear breakages. It marks each one **Being fixed** as the fix starts.
+- **It brings to the owner:** anything about privacy, what other people see, deleting, money, or how something should work.
+
+**From a fix to Fixed:** the fix is a pull request of its own, which names the report only by its number. It is merged once its checks pass, and comes with the next update. Once people can install that update, the chat's session marks the report **Fixed**, and the person is notified.
+
+**Who talks to people:** anything written to a person needs the owner's yes first, even when a session wrote it. That is a rule the sessions follow. The server can't tell who ticked **Send it**, so it sends whatever is ticked. The one message that needs no yes is the standard notification that goes out when a report is marked **Fixed**.
 
 ## With no Claude usage left
 
 | Keeps working | Waits |
 |---|---|
-| Sending reports | Sorting the new ones |
-| Files and rows in Drive | Fixes the session would make |
+| Sending reports | The morning list of new ones |
+| Files and rows in Drive | Fixes a session would make |
 | Answers the owner ticks | Suggested answers |
 | Marking Being fixed or Fixed on GitHub | |
 | Notifications to people | |
 | Deleting on time | |
 
-Nothing is lost. The next time the session runs, it picks up everything still marked **New**.
+Nothing is lost. The next morning run with usage picks up everything still marked **New**.
 
 ## Reports about a person
 
