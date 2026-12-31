@@ -15,6 +15,7 @@
 //    its buttons again, and a press halfway through is lost (very likely #1940's "Block Kai", tapped over a map that was redrawing).
 // 7. A screen with no footer ends above Android's three buttons, so its text doesn't show faintly behind them while it
 //    scrolls (What's sent on a OnePlus 12, Dec 28).
+// 8. The shared full view of a picture keeps Close and the picture clear of the system's bars, and Android's Back closes it.
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -113,6 +114,13 @@ assert.equal(buttonsRoom('ios', 34), 0, "an iPhone's content passes under its li
 const screenSource = fs.readFileSync(path.join(SHARED, 'Screen.tsx'), 'utf8');
 if (!/barRoom = footer \|\| inTabs \? 0 : buttonsRoom\(Platform\.OS, insets\.bottom\)/.test(screenSource) || !/paddingBottom: barRoom\b/.test(screenSource))
   problems.push("packages/native-ui/src/Screen.tsx: a screen with no footer must end above Android's three buttons (buttonsRoom).");
+
+// 8. A picture in full view.
+const viewer = fs.readFileSync(path.join(SHARED, 'PictureViewer.tsx'), 'utf8');
+if (!/paddingTop: insets\.top, paddingBottom: Math\.max\(insets\.bottom, \d+\), paddingLeft: insets\.left, paddingRight: insets\.right/.test(viewer))
+  problems.push("packages/native-ui/src/PictureViewer.tsx: the full view must keep Close and the picture inside the system's bars (insets on all four sides).");
+if (!/<Modal\b[^>]*onRequestClose=\{onClose\}/.test(viewer))
+  problems.push("packages/native-ui/src/PictureViewer.tsx: Android's Back must close the full view (Modal's onRequestClose).");
 
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));

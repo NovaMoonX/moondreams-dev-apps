@@ -1,8 +1,8 @@
 import { Bug } from 'lucide-react-native';
-import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
+import { Button, Disclosure, Form, FormFactories, Input, Label, PictureViewer, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
 import type { PermissionState } from '@/lib/permissions';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
@@ -20,6 +20,12 @@ import { news } from '@/news/news';
 const PLACE_FORM = [
   FormFactories.input({ name: 'name', label: 'Place name', placeholder: 'Grandma\'s house', required: true }),
   FormFactories.textarea({ name: 'note', label: 'Note for your circle', placeholder: 'Ring the side door', characterLimit: 120 }),
+];
+
+/** Two pictures, so the full view's slide between them can be tried. */
+const TWO_PICTURES = [
+  { uri: `data:image/jpeg;base64,${SAMPLE_PHOTO.jpeg}`, label: 'A sample photo' },
+  { uri: Image.resolveAssetSource(require('../../../assets/splash-icon.png')).uri, label: 'Pip' },
 ];
 
 const MINUTE = 60 * 1000;
@@ -91,6 +97,7 @@ export default function Components() {
   const { confirm } = useActionModal();
   const [about, setAbout] = useState('');
   const [lastAnswer, setLastAnswer] = useState('');
+  const [isViewerOpen, setIsViewerOpen] = useState(false);
   if (!__DEV__) return <Redirect href='/' />;
 
   const askToRemove = async () => {
@@ -214,6 +221,11 @@ export default function Components() {
       <Button size='full' variant='secondary' onPress={() => addToast({ title: 'Heads up', description: 'Toasts sit under the status bar.' })}>
         Show a toast
       </Button>
+
+      <Button testID='open-pictures' size='full' variant='secondary' onPress={() => setIsViewerOpen(true)}>
+        Open two pictures
+      </Button>
+      <PictureViewer pictures={TWO_PICTURES} isOpen={isViewerOpen} onClose={() => setIsViewerOpen(false)} />
     </Screen>
   );
 }

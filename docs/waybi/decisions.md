@@ -28,6 +28,7 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 31 | The rules screen with the drawing on top | [#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083) | 0.1.10 |
 | Dec 31 | A short intro the first time you use Check in, drawings first | [#2087](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2087) | 0.1.10 |
 | Dec 31 | Opening Waybi says your own Live is slowed, and why, drawings first | [#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088) | 0.1.10 |
+| Dec 31 | A report's picture opens full screen when it's tapped | [#2104](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2104) | 0.1.10 |
 | Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.11 |
 | Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.11 |
 | Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.11 |
@@ -54,6 +55,7 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 
 ### Dec 31
 
+- **A report's picture opens full screen, and that is a design check for every app** (1:03 PM ET, "when user clicks the image, it should make it full screen, and of course they should be able to close it"), in 0.1.10 ([#2104](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2104)). For every app: a small picture opens in full view, and several slide smoothly like a carousel.
 - **"Feet up" is the icon for taking a break** (11:28 AM ET), everywhere a break shows, in 0.1.10 ([#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082)). He wanted it to say "relaxing, a personal time, me time", not a cup or a pause, which Waybi already uses for other things.
 - **The rules screen gets the drawing on top** (11:25 AM ET, "I agree with the rule screen"), in 0.1.10 ([#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083)).
 - **Drive history comes out first, for your own days and other people's** (11:12 AM ET): "Yes to all. Drive history (for myself and others) is the focus, so I want that out first." Both parts are in 0.1.9, and the features found missing on Dec 30 follow from 0.1.10 in the order he was shown. The same yes covers what drive history saves (each trip's route, a copy of the day for each person who may see it, and a server-only record of when someone was Hidden, at Arrive & leave or blocked; all gone after 30 days or with the account), and one more word on each Live update for the signs on the map ([#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786)).
