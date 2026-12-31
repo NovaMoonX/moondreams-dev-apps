@@ -24,6 +24,7 @@ export function PowerSavingCard({
       className={className}
       title='Power saving can pause sharing'
       body="It's on now, so your circles may see an old spot."
+      more='Tap to learn more.'
       onOpen={onLearnMore}
       onClose={onClose}
     />

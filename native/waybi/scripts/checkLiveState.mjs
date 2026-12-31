@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import {
   FLOOR_BATTERY_PCT,
   isLiveWanted,
-  keepsFullSpeed,
+  keepsNormalSpeed,
   nextLiveChangeAtMs,
   readLiveState,
   readSlowdown,
@@ -166,15 +166,15 @@ const cases = [
     // Plugged in, a phone is never low, whatever its level.
     assert.equal(named(batteryInputs({ levelPct: 12, charging: true })), null);
   }],
-  ['Keep full speed runs Live at full pace on a low battery, down to 5%', () => {
-    const kept = { myCircles: [circle('stream')], keepFullSpeed: true };
+  ['Keep normal speed runs Live at full pace on a low battery, down to 5%', () => {
+    const kept = { myCircles: [circle('stream')], keepNormalSpeed: true };
     assert.equal(state({ ...kept, batteryPct: 15 }).kind, 'on');
     assert.equal(state({ ...kept, batteryPct: FLOOR_BATTERY_PCT + 1 }).kind, 'on');
     assert.deepEqual(state({ ...kept, batteryPct: FLOOR_BATTERY_PCT }), { kind: 'slowed', reason: 'battery', batteryLow: true });
     assert.equal(FLOOR_BATTERY_PCT, 5);
   }],
-  ['with power saving on, full speed is kept only when the phone says it leaves location alone', () => {
-    const kept = { myCircles: [circle('stream')], keepFullSpeed: true, powerSaver: true };
+  ['with power saving on, normal speed is kept only when the phone says it leaves location alone', () => {
+    const kept = { myCircles: [circle('stream')], keepNormalSpeed: true, powerSaver: true };
     assert.equal(state({ ...kept, locationSaveMode: 0 }).kind, 'on');
     for (const mode of [1, 2, 3, 4, null, undefined]) {
       assert.equal(state({ ...kept, locationSaveMode: mode }).kind, 'slowed', `mode ${mode}`);
@@ -183,12 +183,12 @@ const cases = [
     assert.equal(state({ ...kept, locationSaveMode: 0, batteryPct: 5 }).kind, 'slowed');
   }],
   ['the choice ends with its slowdown, at 5%, and once nobody gets Live, and never turns Live on by itself', () => {
-    const kept = { myCircles: [circle('stream')], keepFullSpeed: true };
-    assert.equal(keepsFullSpeed(inputs({ ...kept, batteryPct: 15 })), true);
-    assert.equal(keepsFullSpeed(inputs({ ...kept, batteryPct: 60 })), false);
-    assert.equal(keepsFullSpeed(inputs({ ...kept, batteryPct: 5 })), false);
-    assert.equal(keepsFullSpeed(inputs({ ...kept, batteryPct: 15, myCircles: [circle('live')] })), false);
-    assert.equal(state({ keepFullSpeed: true, batteryPct: 15 }).kind, 'off');
+    const kept = { myCircles: [circle('stream')], keepNormalSpeed: true };
+    assert.equal(keepsNormalSpeed(inputs({ ...kept, batteryPct: 15 })), true);
+    assert.equal(keepsNormalSpeed(inputs({ ...kept, batteryPct: 60 })), false);
+    assert.equal(keepsNormalSpeed(inputs({ ...kept, batteryPct: 5 })), false);
+    assert.equal(keepsNormalSpeed(inputs({ ...kept, batteryPct: 15, myCircles: [circle('live')] })), false);
+    assert.equal(state({ keepNormalSpeed: true, batteryPct: 15 }).kind, 'off');
   }],
   ['a card that only tells has no button (design-ux.md, Nova, Dec 31)', () => {
     const src = new URL('../src/', import.meta.url);
@@ -203,7 +203,11 @@ const cases = [
       .sort();
     assert.deepEqual(found, asks);
     const card = readFileSync(new URL('components/TellCard.tsx', src), 'utf8');
-    assert.doesNotMatch(card, /<Button\b/);
+    assert.doesNotMatch(card, /<Button\b|<Chevron/);
+    // With no button and no chevron, only its words can say that a tap opens it.
+    for (const path of ['sharingGap/PowerSaving.tsx', 'sharingGap/SharingGapCard.tsx']) {
+      assert.match(readFileSync(new URL(path, src), 'utf8'), /more='Tap to /, path);
+    }
     for (const path of ['sharingGap/PowerSaving.tsx', 'sharingGap/SharingGapCard.tsx']) {
       assert.match(readFileSync(new URL(path, src), 'utf8'), /<TellCard/, path);
     }

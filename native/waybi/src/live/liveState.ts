@@ -41,11 +41,11 @@ export type LiveInputs = {
   powerSaver: boolean;
   /** The last pass's `batteryLow`, which keeps the battery counted as low until it passes the resume level. */
   wasBatteryLow: boolean;
-  /** They chose **Keep full speed** for this slowdown (#2088). */
-  keepFullSpeed?: boolean;
+  /** They chose **Keep normal speed** for this slowdown (#2088). */
+  keepNormalSpeed?: boolean;
   /**
    * What the phone does to location while its power saving is on, as Android's PowerManager.getLocationPowerSaveMode
-   * answers: 0 is nothing. Null when the phone doesn't say, which counts as limited, so full speed is never promised.
+   * answers: 0 is nothing. Null when the phone doesn't say, which counts as limited, so normal speed is never promised.
    */
   locationSaveMode?: number | null;
   nowMs: number;
@@ -76,7 +76,7 @@ function isBatteryLow({ batteryPct, wasBatteryLow }: LiveInputs): boolean {
 export type Slowdown = {
   battery: boolean;
   saver: boolean;
-  /** Whether **Keep full speed** can be true: not at the floor, and not while the phone itself limits location. */
+  /** Whether **Keep normal speed** can be true: not at the floor, and not while the phone itself limits location. */
   canKeep: boolean;
 };
 
@@ -91,21 +91,21 @@ export function readSlowdown(inputs: LiveInputs): Slowdown | null {
 
 /**
  * Live on, off, or slowed with its reason; Battery Saver is named first, since turning it off is the quicker fix.
- * **Keep full speed** holds only while it can be true, so 5% or a phone that limits location slows Live anyway.
+ * **Keep normal speed** holds only while it can be true, so 5% or a phone that limits location slows Live anyway.
  */
 export function readLiveState(inputs: LiveInputs): LiveState {
   const batteryLow = isBatteryLow(inputs);
   if (!isLiveWanted(inputs)) return { kind: 'off', batteryLow };
   const slowdown = readSlowdown(inputs);
   if (slowdown === null) return { kind: 'on', batteryLow: false };
-  // `batteryLow` stays true at full speed, so the choice still belongs to this slowdown until it's over.
-  if (inputs.keepFullSpeed === true && slowdown.canKeep) return { kind: 'on', batteryLow };
+  // `batteryLow` stays true at normal speed, so the choice still belongs to this slowdown until it's over.
+  if (inputs.keepNormalSpeed === true && slowdown.canKeep) return { kind: 'on', batteryLow };
   return { kind: 'slowed', reason: slowdown.saver ? 'saver' : 'battery', batteryLow };
 }
 
 /** The choice ends with its slowdown, at the floor, or once nobody gets Live, so it never carries to the next one. */
-export const keepsFullSpeed = (inputs: LiveInputs): boolean =>
-  inputs.keepFullSpeed === true && isLiveWanted(inputs) && readSlowdown(inputs)?.canKeep === true;
+export const keepsNormalSpeed = (inputs: LiveInputs): boolean =>
+  inputs.keepNormalSpeed === true && isLiveWanted(inputs) && readSlowdown(inputs)?.canKeep === true;
 
 /**
  * The next time Live may switch on or off by itself (a break, a Go Live or a one-to-one share ending), so the phone

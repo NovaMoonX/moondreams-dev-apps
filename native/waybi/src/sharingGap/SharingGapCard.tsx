@@ -42,6 +42,7 @@ export function SharingGapCard({
         surface='map'
         title={title}
         body={body}
+        more='Tap to learn more.'
         onOpen={phase.gap.saver ? onLearnMore : undefined}
         onClose={onClose}
         onLayout={laidOut}
