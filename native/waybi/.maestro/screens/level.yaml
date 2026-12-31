@@ -91,11 +91,13 @@ onFlowComplete:
     timeout: 10000
 - takeScreenshot: level-break-not-sent
 - runFlow: ../net/restore.yaml
-# Waybi has the database connect as soon as the network works again (#1990, ConnectionNudge), so the change goes
-# within 20 s; slower fails here, and the app's log (WaybiNet) shows the network's, the database's and the send's times.
+# Waybi has the database connect as soon as the network works again (#1990, ConnectionNudge), the app's own
+# connection too in a test build (#2059), so the change goes within a few seconds (2 to 7.4 s in #2075's run). Over
+# 12 s fails here, which leaves room for a slow emulator and still catches the old waits of up to 25 s; the app's
+# log (WaybiNet) shows the network's, the database's and the send's times.
 - extendedWaitUntil:
     notVisible: "Not sent yet. .*"
-    timeout: 20000
+    timeout: 12000
 - runScript:
     file: ../net/cleared.js
     env:
