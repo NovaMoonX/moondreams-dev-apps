@@ -17,12 +17,16 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 30 | "I only want to see my people" asks whether to end a one-to-one share that is running | [#2076](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2076), [#2070](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2070) | 0.1.9 |
 | Dec 31 | The Map tab opens at once when you go back to it, with a check on load times | [#2080](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2080) | 0.1.9 |
 | Dec 31 | Your account's buttons don't hide that there's more below, and scroll areas fade at the bottom | [#2081](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2081) | 0.1.9 |
+| Dec 31 | Names on the map stay steady when someone's spot updates | [#2085](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2085) | 0.1.9 |
+| Dec 31 | "You're sharing again" shows once | [#2086](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2086) | 0.1.9 |
 | Dec 28 | Ask each person once about arrivals, and say when someone isn't sharing them | [#2004](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2004) | 0.1.10 |
 | Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.10 |
 | Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.10 |
 | Dec 23 | What time it is for someone in another time zone | [#1793](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1793) | 0.1.10 |
 | Dec 31 | One icon for taking a break, used everywhere | [#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082) | 0.1.10 |
 | Dec 31 | A better layout for the rules screen, drawings first | [#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083) | 0.1.10 |
+| Dec 31 | A short intro the first time you use Check in, drawings first | [#2087](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2087) | 0.1.10 |
+| Dec 31 | Opening Waybi says your own Live is slowed, and why, drawings first | [#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088) | 0.1.10 |
 | Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.11 |
 | Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.11 |
 | Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.11 |
