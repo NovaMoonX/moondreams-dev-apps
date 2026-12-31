@@ -30,6 +30,7 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 31 | Opening Waybi says your own Live is slowed, and why, and lets you keep normal speed down to 5% | [#2100](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2100), [#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088) | 0.1.10 |
 | Dec 31 | A moving person's speed on their picture on the map, and a list that says only where people are | [#2098](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2098) | 0.1.10 |
 | Dec 31 | A better top for a person's page with a long name | [#2099](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2099) | 0.1.10 |
+| Dec 31 | The always-there Android notification says what's true right now | [#2101](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2101) | 0.1.10 |
 | Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.11 |
 | Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.11 |
 | Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.11 |
