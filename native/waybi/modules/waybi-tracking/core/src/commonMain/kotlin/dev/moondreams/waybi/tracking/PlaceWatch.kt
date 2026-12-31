@@ -320,7 +320,7 @@ object PlaceWatch {
     }
 
     private fun moving(state: PlacesState, e: PlaceEvent.Moving): PlacesState = when (e.activity) {
-        Activity.WALKING -> state.copy(status = state.status.mapValues { (_, st) ->
+        Activity.WALKING, Activity.RUNNING -> state.copy(status = state.status.mapValues { (_, st) ->
             val c = st.crossing
             if (c != null && c.kind == VisitKind.ARRIVE && c.slowSinceMs != null && e.atMs >= c.slowSinceMs) {
                 st.copy(crossing = c.copy(onFoot = true))

@@ -27,6 +27,7 @@ import { CircleRow } from '@/sharing/CircleRow';
 import { IconMark, Row, RowGroup, RowLine } from '@/sharing/parts';
 import { ShareRow } from '@/sharing/ShareRow';
 import { ShareSheet } from '@/sharing/ShareSheet';
+import { TravelSignRow } from '@/sharing/TravelSignRow';
 import { type ReadFailure, useSharing } from '@/sharing/useSharing';
 
 // The Sharing tab, circle by circle (owner, Dec 28, layout 1 of three): what each of your circles sees of you, with the
@@ -227,6 +228,8 @@ export default function Sharing() {
                 onPress={() => router.push('/alerts')}
               />
             </RowGroup>
+
+            {uid ? <TravelSignRow uid={uid} /> : null}
           </View>
         </View>
       )}

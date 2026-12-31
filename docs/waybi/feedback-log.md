@@ -20,6 +20,12 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 | 11:15 AM | On **Take a break from all circles**: "We need to give taking a break an icon, make sure it's used consistently so people can recognize it more easily." | "Feet up", his pick at 11:28 AM, goes everywhere a break shows or starts ([#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082)). | Planned (0.1.10) | No |
 | 11:15 AM | On **A few rules first**: the white space is nice but can be improved, with an illustration or a slightly better layout. Not pressing. | The layout with the drawing on top, his pick at 11:25 AM ([#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083)). | Planned (0.1.10) | No |
 
+## Dec 30
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 9:10 AM | Asked about signs on a moving person's pin for walking, riding, biking or driving. At 9:13 AM, "Yes, that's fine" to a switch to turn your own sign off, on to start, and "Yes" to what it saves. | The travel sign comes back on main with the switch **Show how I get around** on the Sharing tab, under **On your pin** ([#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786)). Off, the phone never sends the sign. | In progress | Yes: "What is the small sign on someone's pin?" |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |

@@ -1,0 +1,152 @@
+{
+  "name": "32-travel-sign-red-light",
+  "description": "At a red light or in stop-and-go traffic the vehicle sign stays while the trip goes on, even when the sensor says still or isn't sure for a moment (owner, Dec 23: what shows at a red light).",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 8
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 2,
+        "mode": "on"
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "driving",
+        "confidence": 90
+      },
+      "note": "sensor sure they're in a vehicle"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 200,
+        "accuracy": 8,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 30,
+        "north": 350,
+        "accuracy": 8,
+        "speed": 15
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 45,
+        "north": 575,
+        "accuracy": 8,
+        "speed": 15
+      },
+      "note": "sure for 35 s: the vehicle sign shows",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 45,
+            "moving": true,
+            "travel": "vehicle"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 50,
+        "activity": "still",
+        "confidence": 80
+      },
+      "note": "stopped at a red light: the sensor says still"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 52,
+        "north": 575,
+        "accuracy": 8,
+        "speed": 0
+      },
+      "note": "still on the trip: the sign stays through the red light",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 52,
+            "moving": true,
+            "travel": "vehicle"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 55,
+        "north": 575,
+        "accuracy": 8,
+        "speed": 0
+      },
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 55,
+            "moving": true,
+            "travel": "vehicle"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 60,
+        "activity": "driving",
+        "confidence": 60
+      },
+      "note": "moving again, the sensor not yet sure"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 62,
+        "north": 640,
+        "accuracy": 8,
+        "speed": 10
+      },
+      "note": "stop-and-go: the sign carries on",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 62,
+            "moving": true,
+            "travel": "vehicle"
+          }
+        ]
+      }
+    }
+  ]
+}
