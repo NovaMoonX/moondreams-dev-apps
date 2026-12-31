@@ -78,6 +78,14 @@ appId: dev.moondreams.waybi
 - assertNotVisible:
     id: history-map-card
 - takeScreenshot: day-sam-arrive-and-leave
+# Someone's day opens over the tabs, three deep from the links above: back until the tab bar shows again.
+- repeat:
+    while:
+      notVisible:
+        id: tab-map
+    times: 5
+    commands:
+      - back
 - tapOn:
     id: tab-map
 - extendedWaitUntil:
