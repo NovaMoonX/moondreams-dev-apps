@@ -21,6 +21,7 @@
     "./checks/board.ts",
     "./checks/pipelineMap.ts",
     "./native/expoBuildBudget.ts",
-    "./checks/expoBuildBudget.ts"
+    "./checks/expoBuildBudget.ts",
+    "./checks/functionsLoad.ts"
   ]
 }

@@ -47,8 +47,8 @@ Newest first. "Expected" is an estimate; "Result" is from the bill.
 |---|---|---|---|---|
 | Planned | One small job checks what is due; heavier jobs run only then | – | About $1–2 a month in Scheduler, plus CPU | – |
 | In review | Waybi's history reads only new points | [#2042](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2042) | About $2 a month, and stops it growing with use | – |
-| Building | Each function loads only its own code | – | Part of $2–3 a month in CPU | – |
-| Building | Connections sync leaves Helm's copies alone when the source hasn't changed | – | Over half of its 80,000 reads a day, about $0.75–1 a month | – |
+| In review | Each function loads only its own code | [#2046](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2046) | Part of $2–3 a month in CPU | – |
+| In review | Connections sync leaves Helm's copies alone when the source hasn't changed | [#2047](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2047) | Over half of its 80,000 reads a day, about $0.75–1 a month | – |
 | In review | Daily alert when a service's usage jumps | [#2044](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2044) | Catches a spike the next day | – |
 | 2026-12-29 | Review rules for repeat reads and new scheduled jobs | [#2043](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2043) | Stops new costs of the same kind | – |
 

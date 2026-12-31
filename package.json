@@ -119,6 +119,7 @@
     "check:pipeline-map": "node scripts/checks/pipelineMap.ts",
     "check:ai-prices": "node scripts/checks/aiPrices.ts",
     "check:board": "node scripts/checks/board.ts",
+    "check:functions-load": "node scripts/checks/functionsLoad.ts",
     "check:device-writes": "TSX_TSCONFIG_PATH=./tsconfig.app.json tsx scripts/checks/deviceWrites.ts",
     "check:z-layers": "node scripts/checks/zLayers.ts",
     "check:back-layers": "node scripts/checks/backLayers.ts",
