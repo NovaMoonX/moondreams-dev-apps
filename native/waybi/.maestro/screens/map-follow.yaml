@@ -4,8 +4,9 @@
 # The same drive runs twice in one build, each with pictures taken back to back as Kai moves: first the 0.1.8 way
 # (waybi://dev/look?follow=fly, dev builds only), where the names should fade between the a and b pictures, then the
 # new way, where they should stay. Then Kai speeds up, stops, and starts far off screen. The map-follow probe counts
-# flies and glides from each page opening, and how far the zoom dipped during the moves after the first fly: a dip makes
-# MapLibre place every name again, which is the fade. It must be 0.000 while following, and isn't on 0.1.8's way.
+# flies and glides from each page opening, and how far the zoom dipped during the moves after the first fly. It must be
+# 0.000 while following. On 0.1.8's way it read 0.000 too in the Dec 31 run (these moves are short), so a zoom dip is
+# not shown to be what made Nova's names fade.
 # Made-up people only.
 appId: dev.moondreams.waybi
 ---
@@ -81,7 +82,7 @@ appId: dev.moondreams.waybi
     timeout: 1500
 - assertVisible:
     id: map-follow
-    text: follow flies [4-9] glides 0 dip .* dipped
+    text: follow flies [4-9] glides 0 dip .*
 - tapOn:
     id: back
 - waitForAnimationToEnd:
