@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // first frame MapLibre finishes drawing after it, with the map's renders counted in between. It shows on the map as a
 // hidden probe line a flow reads (testID `map-timing`) and in the app's log:
 //   [MapTiming] open 2140ms renders=9      the map's first start this run
-//   [MapTiming] return 180ms renders=1 focus=40ms   back to the Map tab from another tab (focus: tap to the tab's focus)
+//   [MapTiming] return 180ms renders=1 focus=40ms first=90ms   back to the Map tab from another tab (focus: tap to the
+//   tab's focus; first: tap to the first frame drawn at all, before every tile and name is in)
+// While another tab is in front, the map must draw nothing: `hidden frames` on the probe counts frames drawn then.
 // A release build measures nothing.
 
 let tappedAt: number | null = null;
@@ -16,7 +18,7 @@ export const markMapTabTap = (): void => {
   if (__DEV__) tappedAt = Date.now();
 };
 
-export type MapTiming = { line: string; onFrame: () => void };
+export type MapTiming = { line: string; onFrame: () => void; onAnyFrame: () => void; hiddenFrames: number };
 
 /** The probe line, and the handler for MapLibre's finished frames. Counts the map screen's renders while it waits. */
 export function useMapTiming(): MapTiming {
@@ -26,7 +28,10 @@ export function useMapTiming(): MapTiming {
     since: number;
     renders: number;
     focusMs?: number;
+    firstMs?: number;
   } | null>(null);
+  const hidden = useRef(false);
+  const [hiddenFrames, setHiddenFrames] = useState(0);
   const [line, setLine] = useState('map timing none');
   // The open is timed from the map screen's first commit; every commit while waiting counts as a render.
   useEffect(() => {
@@ -39,7 +44,11 @@ export function useMapTiming(): MapTiming {
 
   useEffect(() => {
     if (!__DEV__) return undefined;
-    return navigation.addListener('focus', () => {
+    const off = navigation.addListener('blur', () => {
+      hidden.current = true;
+    });
+    const on = navigation.addListener('focus', () => {
+      hidden.current = false;
       // The first focus is the open, already being timed.
       if (waiting.current?.kind === 'open') return;
       const since =
@@ -54,18 +63,35 @@ export function useMapTiming(): MapTiming {
       };
       setLine('map timing waiting');
     });
+    return () => {
+      off();
+      on();
+    };
   }, [navigation]);
+
+  // Every frame MapLibre draws, finished or not: the first one after a tap, and any drawn while the map is hidden.
+  const onAnyFrame = useCallback(() => {
+    if (!__DEV__) return;
+    if (hidden.current) {
+      setHiddenFrames((count) => count + 1);
+      return;
+    }
+    const now = waiting.current;
+    if (now && now.firstMs === undefined) now.firstMs = Date.now() - now.since;
+  }, []);
 
   const onFrame = useCallback(() => {
     const now = waiting.current;
     if (!__DEV__ || !now) return;
     waiting.current = null;
     tappedAt = null;
-    const focus = now.focusMs === undefined ? '' : ` focus=${now.focusMs}ms`;
+    const focus =
+      (now.focusMs === undefined ? '' : ` focus=${now.focusMs}ms`) +
+      (now.firstMs === undefined ? '' : ` first=${now.firstMs}ms`);
     const text = `map ${now.kind} ${Date.now() - now.since}ms renders=${now.renders}${focus}`;
     console.log(`[MapTiming] ${text.slice(4)}`);
     setLine(text);
   }, []);
 
-  return { line, onFrame };
+  return { line, onFrame, onAnyFrame, hiddenFrames };
 }

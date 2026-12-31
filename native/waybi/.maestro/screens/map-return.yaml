@@ -51,3 +51,32 @@ appId: dev.moondreams.waybi
           id: map-timing
       - evalScript: ${console.log('[MapTiming] ' + maestro.copiedText)}
 - takeScreenshot: 02-map-returned
+# Kept but still: while another tab is in front the map draws nothing, even as Kai moves (no frames, since its data
+# watches and Live's pace stop; the map-hidden probe counts any frame drawn then).
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-sharing
+      SCREEN: sharing-screen
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '2'
+# Four seconds hidden while Kai moves.
+- evalScript: ${var t = Date.now(); while (Date.now() - t < 4000) {} 'waited'}
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '3'
+# Four seconds hidden while Kai moves.
+- evalScript: ${var t = Date.now(); while (Date.now() - t < 4000) {} 'waited'}
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-timing
+      text: map return .*
+    timeout: 15000
+- assertVisible:
+    id: map-hidden
+    text: hidden frames 0

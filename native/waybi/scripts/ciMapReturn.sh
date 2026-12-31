@@ -14,12 +14,23 @@ python3 scripts/seedPhonePoints.py --at-least 19000 || { echo "::error::map retu
 # The fresh phone's times, from map-return.yaml just before this.
 adb logcat -d 2>/dev/null | grep -oE '\[MapTiming\] (open|return) .*' | tail -n 4 | sed 's/^\[MapTiming\]/[MapTiming] fresh:/'
 # Each way in its own fresh start, so each first open is a real first open: 0.1.8's way, then the new one.
-for way in all paged; do
+# Each way is "<how place ideas read spots>-<hidden tabs>": 0.1.8's, #2078's, and the kept tabs.
+pid_of() { adb shell pidof dev.moondreams.waybi 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
+for way in all-detach paged-detach paged-keep; do
   adb shell am force-stop dev.moondreams.waybi; sleep 2; adb logcat -c
   adb shell "am start -a android.intent.action.VIEW -d 'exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081'" >/dev/null 2>&1
-  timeout -k 20 600 maestro test -e PLACES="$way" .maestro/timing/map-return-seeded.yaml --test-output-dir "$out/seeded-$way" \
+  timeout -k 20 600 maestro test -e PLACES="${way%-*}" -e TABS="${way#*-}" .maestro/timing/map-return-seeded.yaml --test-output-dir "$out/seeded-$way" \
     > "$out/seeded-$way.log" 2>&1 || { rc=1; echo "::error::map return: the timed taps with 20,000 spots ($way) failed"; tail -n 40 "$out/seeded-$way.log"; }
   adb logcat -d 2>/dev/null | grep -oE '\[MapTiming\] (open|return) .*' | sed "s/^\[MapTiming\]/[MapTiming] seeded $way:/"
+  # What it costs to keep: memory after the taps, and the CPU it uses in 30 s on the Sharing tab, with the map hidden behind it.
+  pid=$(pid_of)
+  if [ -n "$pid" ]; then
+    echo "[MapCost] $way: memory $(adb shell dumpsys meminfo "$pid" 2>/dev/null | awk '/TOTAL PSS:|^ *TOTAL /{print $2; exit}') kB"
+    t0=$(adb shell cat /proc/"$pid"/stat 2>/dev/null | awk '{print $14+$15}')
+    sleep 30
+    t1=$(adb shell cat /proc/"$pid"/stat 2>/dev/null | awk '{print $14+$15}')
+    echo "[MapCost] $way: CPU $(( ${t1:-0} - ${t0:-0} )) ticks in 30 s with the map hidden"
+  fi
 done
 # The made-up spots must still be there after the taps, or the times above came from an empty phone.
 python3 scripts/seedPhonePoints.py --at-least 19000 || { echo "::error::map return: the spots were gone by the end of the taps"; rc=1; }
