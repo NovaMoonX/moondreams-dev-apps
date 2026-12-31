@@ -37,7 +37,7 @@ Feedback fixes, the tracking service and both uploaders, the battery test, relea
 
 ### reports
 
-**Report a problem** in the app, what keeps and answers a report, and the owner's side of it.
+**Report a problem** in the app, what keeps and answers a report, and the owner's side of it. How it all works: [problem-reports.md](problem-reports.md), updated in the same PR as any change to it.
 
 - App: `native/waybi/src/reports/`, `native/waybi/src/app/report/`, `native/waybi/src/app/reports/`, `native/waybi/modules/waybi-picture/`.
 - Server: `functions/src/apps/waybi/problemReports.ts` and the `report*.ts` files beside it; shared rules in `packages/shared/src/reports/`.
