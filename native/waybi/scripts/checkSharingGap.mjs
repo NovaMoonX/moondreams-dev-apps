@@ -209,8 +209,8 @@ const cases = [
   [
     'the phone\'s log says why a message came up, and never where',
     () => {
-      assert.equal(gapLogLine('starting', { fromMs: stoppedAt, toMs: null }, NOW, 42), 'gap starting 1920m now n42');
-      const longest = gapLogLine('starting', { fromMs: NOW - 48 * HOUR, toMs: NOW - HOUR }, NOW, 999);
+      assert.equal(gapLogLine('starting', { fromMs: stoppedAt, toMs: null }, NOW, 42), 'gap start 32.0h now n42');
+      const longest = gapLogLine('starting', { fromMs: NOW - 48 * HOUR, toMs: NOW - 24 * HOUR }, NOW, 999);
       assert.ok(longest.length <= 32, longest);
     },
   ],

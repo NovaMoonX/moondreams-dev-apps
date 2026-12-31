@@ -134,8 +134,9 @@ export function nextPhase(phase: GapPhase, sentMs: number | null, nowMs: number)
  * long ago it ended (`now` while it goes on), and how many times it was read from. 32 characters at most.
  */
 export const gapLogLine = (kind: GapPhase['kind'], { fromMs, toMs }: Gap, nowMs: number, times: number): string => {
-  const min = (ms: number) => Math.round(ms / MIN);
-  return `gap ${kind} ${min((toMs ?? nowMs) - fromMs)}m ${toMs === null ? 'now' : `ago ${min(nowMs - toMs)}m`} n${times}`;
+  const hours = (ms: number) => `${(ms / (60 * MIN)).toFixed(1)}h`;
+  const ended = toMs === null ? 'now' : `ago ${hours(nowMs - toMs)}`;
+  return `gap ${kind.slice(0, 5)} ${hours((toMs ?? nowMs) - fromMs)} ${ended} n${times}`;
 };
 
 /** The words of each card, with `clock` writing a moment in the phone's own time. */
