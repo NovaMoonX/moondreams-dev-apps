@@ -91,7 +91,7 @@ import {
   placeNameLayers,
   PLACES_MIN_ZOOM,
 } from '@/map/bearings';
-import { useDevLook } from '@/map/devLook';
+import { devFollowMode, useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
@@ -1186,9 +1186,36 @@ export default function MapHome() {
   const following = useRef(false);
   const openLat = openPerson?.spot?.lat ?? null;
   const openLon = openPerson?.spot?.lon ?? null;
+  // Going to them first is a fly to their zoom; after that each new spot is a plain glide that keeps the zoom. A fly
+  // on every spot (every second or two while they drive) restarted MapLibre's name placement each time, so street names
+  // all over the map faded out and back in (Nova, Dec 31, on 0.1.8).
+  const followedUid = useRef<string | null>(null);
+  // Development builds: how the map followed, read by map-follow.yaml (one fly, then glides).
+  const [followMoves, setFollowMoves] = useState({ flies: 0, glides: 0 });
+  // Development builds: how far the zoom dipped below where a camera move started, the largest since the page opened
+  // (the first fly aside). A dip changes the zoom, which makes MapLibre place every name again and fade them; a glide
+  // at the same zoom has none. map-follow.yaml checks it is 0.000 while following, and not on 0.1.8's way.
+  const followDip = useRef({ skip: true, startZoom: 0, max: 0 });
+  const [shownDip, setShownDip] = useState(0);
   useEffect(() => {
-    if (following.current && openLat !== null && openLon !== null) flyTo({ lat: openLat, lon: openLon });
-  }, [openUid, openLat, openLon, flyTo]);
+    if (!following.current || openLat === null || openLon === null) return;
+    if (followedUid.current !== openUid || devFollowMode() === 'fly') {
+      // The probe counts from each page opening.
+      const opening = followedUid.current !== openUid;
+      followedUid.current = openUid;
+      if (__DEV__ && opening) followDip.current = { skip: true, startZoom: 0, max: 0 };
+      flyTo({ lat: openLat, lon: openLon });
+      if (__DEV__)
+        setTimeout(
+          () => setFollowMoves((moves) => (opening ? { flies: 1, glides: 0 } : { ...moves, flies: moves.flies + 1 })),
+          0,
+        );
+      return;
+    }
+    touched.current = frameFor;
+    camera.current?.easeTo({ center: [openLon, openLat], padding: paddingAt(1), duration: 800 });
+    if (__DEV__) setTimeout(() => setFollowMoves((moves) => ({ ...moves, glides: moves.glides + 1 })), 0);
+  }, [openUid, openLat, openLon, flyTo, frameFor, paddingAt]);
 
   // Where the list rested when someone's page took its place, so closing the page puts it back there.
   const listIndex = useRef(1);
@@ -1204,6 +1231,7 @@ export default function MapHome() {
   };
   const closePage = useCallback(() => {
     following.current = false;
+    followedUid.current = null;
     setOpenUid(null);
     sheet.current?.snapToIndex(listIndex.current);
     AccessibilityInfo.announceForAccessibility(circleName);
@@ -1411,6 +1439,7 @@ export default function MapHome() {
             touchPitch={false}
             onRegionWillChange={(event) => {
               if (__DEV__) cameraMoves.current.will = Date.now();
+              if (__DEV__) followDip.current.startZoom = event.nativeEvent.zoom;
               tilesCheck.current += 1;
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
@@ -1418,8 +1447,20 @@ export default function MapHome() {
               following.current = false;
               setOpenKey(null);
             }}
+            onRegionIsChanging={
+              __DEV__
+                ? (event) => {
+                    const dip = followDip.current;
+                    if (!dip.skip) dip.max = Math.max(dip.max, dip.startZoom - event.nativeEvent.zoom);
+                  }
+                : undefined
+            }
             onRegionDidChange={(event) => {
               if (__DEV__) cameraMoves.current.did = Date.now();
+              if (__DEV__) {
+                followDip.current.skip = false;
+                setShownDip(followDip.current.max);
+              }
               setZoom(event.nativeEvent.zoom);
               setZoomOpen((was) => openByZoom(was, event.nativeEvent.zoom));
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
@@ -1666,6 +1707,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-follow' style={styles.probe}>
+            {`follow flies ${followMoves.flies} glides ${followMoves.glides} dip ${shownDip.toFixed(3)} ${shownDip >= 0.0005 ? 'dipped' : 'steady'}`}
           </Text>
         ) : null}
         {__DEV__ ? (

@@ -1,0 +1,223 @@
+# Following someone on Live (Nova, Dec 31, on 0.1.8: with a person's page open while they drove, street names all over
+# the map faded out and back in every second or two). 0.1.8's map flew to them, zoom and all, on every new spot, which
+# restarts MapLibre's name placement; now it flies once and then glides at the same zoom.
+# The same drive runs twice in one build, each with pictures taken back to back as Kai moves: first the 0.1.8 way
+# (waybi://dev/look?follow=fly, dev builds only), where the names should fade between the a and b pictures, then the
+# new way, where they should stay. Then Kai speeds up, stops, and starts far off screen. The map-follow probe counts
+# flies and glides from each page opening, and how far the zoom dipped during the moves after the first fly. It must be
+# 0.000 while following. On 0.1.8's way it read 0.000 too in the Dec 31 run (these moves are short), so a zoom dip is
+# not shown to be what made Nova's names fade.
+# Made-up people only.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+# 1. The 0.1.8 way: a fly on every spot.
+- openLink: waybi://dev/look?follow=fly
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.67820'
+      LON: '-73.94420'
+      SPEED: '13'
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- takeScreenshot: 01-old-following
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.67910'
+      LON: '-73.94350'
+      SPEED: '13'
+- takeScreenshot: 02a-old-moving
+- takeScreenshot: 02b-old-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68000'
+      LON: '-73.94280'
+      SPEED: '13'
+- takeScreenshot: 03a-old-moving
+- takeScreenshot: 03b-old-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68090'
+      LON: '-73.94210'
+      SPEED: '13'
+- takeScreenshot: 04a-old-moving
+- takeScreenshot: 04b-old-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68180'
+      LON: '-73.94140'
+      SPEED: '13'
+- takeScreenshot: 05a-old-moving
+- takeScreenshot: 05b-old-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- assertVisible:
+    id: map-follow
+    text: follow flies [4-9] glides 0 dip .*
+- tapOn:
+    id: back
+- waitForAnimationToEnd:
+    timeout: 2000
+# 2. The new way, the same drive: one fly, then glides.
+- openLink: waybi://dev/look?follow=glide
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.67820'
+      LON: '-73.94420'
+      SPEED: '13'
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- takeScreenshot: 11-new-following
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.67910'
+      LON: '-73.94350'
+      SPEED: '13'
+- takeScreenshot: 12a-new-moving
+- takeScreenshot: 12b-new-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68000'
+      LON: '-73.94280'
+      SPEED: '13'
+- takeScreenshot: 13a-new-moving
+- takeScreenshot: 13b-new-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68090'
+      LON: '-73.94210'
+      SPEED: '13'
+- takeScreenshot: 14a-new-moving
+- takeScreenshot: 14b-new-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68180'
+      LON: '-73.94140'
+      SPEED: '13'
+- takeScreenshot: 15a-new-moving
+- takeScreenshot: 15b-new-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+# 3. Speeding up: highway jumps of about 300 m a spot, with Kai still in the middle of the map.
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68400'
+      LON: '-73.93960'
+      SPEED: '31'
+- takeScreenshot: 21a-fast
+- takeScreenshot: 21b-fast
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68620'
+      LON: '-73.93780'
+      SPEED: '31'
+- takeScreenshot: 22a-fast
+- takeScreenshot: 22b-fast
+- waitForAnimationToEnd:
+    timeout: 1500
+# 4. Stopping: the same spot again changes nothing.
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.68620'
+      LON: '-73.93780'
+      SPEED: '0'
+- takeScreenshot: 31-stopped
+- waitForAnimationToEnd:
+    timeout: 1500
+- assertVisible:
+    id: map-follow
+    text: follow flies 1 glides [6-9] dip 0\.000 steady
+- tapOn:
+    id: back
+- waitForAnimationToEnd:
+    timeout: 2000
+# 5. Far off screen at the start: Kai about 8 km away. Opening the page flies there once, then glides.
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.74820'
+      LON: '-73.91420'
+      SPEED: '13'
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- takeScreenshot: 41-far-following
+- runScript:
+    file: map-follow-kai.js
+    env:
+      LAT: '40.74910'
+      LON: '-73.91350'
+      SPEED: '13'
+- takeScreenshot: 42a-far-moving
+- takeScreenshot: 42b-far-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- assertVisible:
+    id: map-follow
+    text: follow flies 1 glides 1 dip 0\.000 steady
