@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 
-import { addPending, decide, holdsUploads, removeIfSame, stillOnServer } from '../src/data/pendingModel.ts';
+import { addPending, decide, holdsUploads, removeIfSame, stillOnServer, stretchFor } from '../src/data/pendingModel.ts';
 
 const NOW = Date.UTC(2026, 11, 24, 15, 0, 0);
 const MIN = 60 * 1000;
@@ -33,7 +33,8 @@ const cases = [
     let all = addPending({}, level('nothing', 'live', NOW - 2 * MIN));
     all = addPending(all, level('places', 'nothing', NOW - MIN));
     assert.equal(Object.keys(all).length, 1);
-    assert.deepEqual(all['family:level'], level('places', 'live', NOW - MIN));
+    // Arrive & leave still shows Family less than Live: the stretch runs on from the first pick.
+    assert.deepEqual(all['family:level'], { ...level('places', 'live', NOW - MIN), lessFrom: NOW - 2 * MIN });
   }],
   ['the server confirming an older pick leaves the newer one waiting', () => {
     const older = level('nothing', 'live', NOW - 2 * MIN);
@@ -70,6 +71,36 @@ const cases = [
   ['a pick for a circle the person has left is dropped', () => {
     assert.equal(decide(level('nothing', 'live'), null, NOW), 'drop');
     assert.equal(decide(brk(NOW + MIN, null), null, NOW), 'drop');
+  }],
+  // The offline stretch (Nova's yes, Dec 31): what lets the server hide time a pick reached it too late for.
+  ['offline stretch: Hidden then back to Live: the picks cancel out but the stretch stays, and holds the uploads', () => {
+    let all = addPending({}, level('nothing', 'live', NOW - 60 * MIN));
+    all = addPending(all, level('live', 'nothing', NOW - 10 * MIN));
+    const p = all['family:level'];
+    assert.equal(decide(p, member('live'), NOW), 'drop');
+    assert.equal(holdsUploads(p, NOW), true);
+    assert.deepEqual(stretchFor(all, 'family', NOW), { fromAgoMs: 60 * MIN, toAgoMs: 10 * MIN });
+  }],
+  ['offline stretch: Hidden, On the map, Hidden: one stretch from the first Hidden, still open', () => {
+    let all = addPending({}, level('nothing', 'live', NOW - 60 * MIN));
+    all = addPending(all, level('live', 'nothing', NOW - 40 * MIN));
+    all = addPending(all, level('nothing', 'live', NOW - 20 * MIN));
+    assert.deepEqual(stretchFor(all, 'family', NOW), { fromAgoMs: 60 * MIN });
+  }],
+  ['offline stretch: a break that started and ended offline, by itself or with I am back', () => {
+    const ended = addPending({}, brk(NOW - 30 * MIN, null, NOW - 90 * MIN));
+    assert.equal(decide(ended['family:breakUntil'], member('live'), NOW), 'drop');
+    assert.deepEqual(stretchFor(ended, 'family', NOW), { fromAgoMs: 90 * MIN, toAgoMs: 30 * MIN });
+    let back = addPending({}, brk(NOW + 60 * MIN, null, NOW - 50 * MIN));
+    back = addPending(back, brk(null, null, NOW - 20 * MIN));
+    assert.deepEqual(stretchFor(back, 'family', NOW), { fromAgoMs: 50 * MIN, toAgoMs: 20 * MIN });
+  }],
+  ['offline stretch: a pick that shows more makes none, and a level and a break send one', () => {
+    assert.equal(stretchFor(addPending({}, level('stream', 'live')), 'family', NOW), null);
+    let all = addPending({}, level('nothing', 'live', NOW - 30 * MIN));
+    all = addPending(all, brk(NOW + 60 * MIN, null, NOW - 50 * MIN));
+    assert.deepEqual(stretchFor(all, 'family', NOW), { fromAgoMs: 50 * MIN });
+    assert.equal(stretchFor(all, 'friends', NOW), null);
   }],
   ['only picks that show a circle less hold the phone uploads', () => {
     assert.equal(holdsUploads(level('nothing', 'live'), NOW), true);

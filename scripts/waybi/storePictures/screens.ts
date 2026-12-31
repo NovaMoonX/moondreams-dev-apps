@@ -301,6 +301,7 @@ function personRow(person: Person, width: number, colours: Colours): Piece {
 const TABS = [
   ['Map', 'mapTab'],
   ['Places', 'placesTab'],
+  ['History', 'historyTab'],
   ['Sharing', 'sharingTab'],
 ] as const;
 

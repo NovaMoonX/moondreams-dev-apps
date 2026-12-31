@@ -11,6 +11,7 @@ import {
   type RawPoint,
   type StoredDay,
 } from './historyDays.js';
+import { shareWorkedDays } from './syncDaySharing.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -117,7 +118,24 @@ async function run(
   uid: string,
   spotAtMs: number | null,
 ): Promise<void> {
-  const r = await updateHistory(historyStore(root), uid, Date.now(), spotAtMs);
+  const nowMs = Date.now();
+  // The days this run wrote, so each viewer's copy is cut from them without reading them back (syncDaySharing.ts).
+  const written = new Map<string, StoredDay>();
+  const store = historyStore(root);
+  const r = await updateHistory(
+    {
+      ...store,
+      writeDay: async (owner, key, day) => {
+        await store.writeDay(owner, key, day);
+        written.set(key, day);
+      },
+    },
+    uid,
+    nowMs,
+    spotAtMs,
+  );
+  if (written.size > 0 || r.removed.length > 0)
+    await shareWorkedDays(root, uid, [...written], nowMs);
   if (r.days.length > 0 || r.removed.length > 0) {
     logger.info('waybi.history.updated', {
       days: r.days.length,

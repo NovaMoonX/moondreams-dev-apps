@@ -1,0 +1,86 @@
+# Day history sharing (plan.md, drawings 1 to 9): Your day with "Not shared yet" and Kai's ask on top, "Share your
+# day too?" (who sees it, what they see, how long, no lines between groups), answering Kai's ask, Kai's day with Ask
+# Kai, Mom's day as seen at On the map (routes, a break, Hidden), and Sam's at Arrive & leave (only Family's places). Light only. Ends on the map tab, where the next screen flow starts.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript: lib/day-sharing.js
+- openLink: waybi://history
+- extendedWaitUntil:
+    visible:
+      id: history-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: 'Your day · Not shared yet'
+    timeout: 10000
+- assertVisible: 'Kai asked to see your day'
+- takeScreenshot: day-your-day-not-shared
+- tapOn:
+    id: who-sees-your-day
+- extendedWaitUntil:
+    visible:
+      id: share-day-screen
+    timeout: 10000
+- assertVisible: 'Share your day too\?'
+- takeScreenshot: day-share-your-day-too
+- scrollUntilVisible:
+    element:
+      id: share-my-day
+    direction: DOWN
+- takeScreenshot: day-share-your-day-too-bottom
+- tapOn:
+    id: share-day-not-now
+- extendedWaitUntil:
+    visible:
+      id: history-screen
+    timeout: 10000
+- tapOn:
+    id: day-ask-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: day-ask-screen
+    timeout: 10000
+- assertVisible: 'Share with Kai'
+- takeScreenshot: day-answer-kai
+- back
+- openLink: waybi://day/seed-kai
+- extendedWaitUntil:
+    visible:
+      id: their-day-screen
+    timeout: 10000
+- assertVisible: "Kai isn't sharing their day"
+- takeScreenshot: day-kai-ask
+# Mom shares her day: yesterday with her routes on the map, "Took a break" and "Hidden" in their place (drawing 8).
+- openLink: waybi://day/seed-mom
+- extendedWaitUntil:
+    visible:
+      id: their-day-screen
+    timeout: 10000
+- tapOn: Yesterday
+- extendedWaitUntil:
+    visible: 'Took a break.*'
+    timeout: 10000
+- assertVisible: 'Hidden.*'
+- assertVisible:
+    id: history-map-card
+- takeScreenshot: day-mom-live
+# Sam is seen at Arrive & leave: only Family's places, never a map (drawing 9).
+- openLink: waybi://day/seed-sam
+- extendedWaitUntil:
+    visible:
+      id: their-day-screen
+    timeout: 10000
+- tapOn: Yesterday
+- extendedWaitUntil:
+    visible: "Away from Family's places.*"
+    timeout: 10000
+- assertVisible: "Only Family's places"
+- assertNotVisible:
+    id: history-map-card
+- takeScreenshot: day-sam-arrive-and-leave
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 10000

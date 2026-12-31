@@ -102,6 +102,8 @@
     "check:waybi-retention": "tsx scripts/checks/waybiRetention.ts",
     "check:waybi-retention-emulator": "firebase emulators:exec --only database --project demo-waybi-retention \"tsx scripts/checks/waybiRetentionEmulator.ts\"",
     "check:waybi-history": "tsx scripts/checks/waybiHistoryDays.ts",
+    "check:waybi-history-share": "tsx scripts/checks/waybiHistoryShare.ts",
+    "check:waybi-history-ask": "tsx scripts/checks/waybiHistoryAsk.ts",
     "check:waybi-quiet-phones": "tsx scripts/checks/waybiQuietPhones.ts",
     "check:waybi-live-wanted": "tsx scripts/checks/waybiLiveWanted.ts",
     "check:waybi-job-runs": "tsx scripts/checks/waybiJobRuns.ts",

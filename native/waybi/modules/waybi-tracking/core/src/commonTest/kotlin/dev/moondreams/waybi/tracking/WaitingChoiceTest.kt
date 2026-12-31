@@ -48,4 +48,22 @@ class WaitingChoiceTest {
         assertEquals(list, WaitingChoice.listFromJson(WaitingChoice.listToJson(list)))
         assertEquals(emptyList(), WaitingChoice.listFromJson(null))
     }
+
+    @Test
+    fun keepsAndSendsTheOfflineStretch() {
+        // Hidden then back to Live while offline: the app hands over a dropped-looking pick that still holds uploads.
+        val back = WaitingChoice("family", "level", "live", "live", now - 10 * min, lessFrom = now - 60 * min, lessTo = now - 10 * min)
+        assertEquals(WaitingChoice.Decision.DROP, back.decide(WaitingChoice.Member("live", null), now))
+        assertEquals(true, back.holdsUploads(now))
+        assertEquals(WaitingChoice.Stretch(60 * min, 10 * min), WaitingChoice.stretchFor(listOf(back), "family", now))
+        // Still Hidden when sent: open-ended. A break that ended by itself ends it at its end time.
+        val open = WaitingChoice("family", "level", "nothing", "live", now - 20 * min, lessFrom = now - 60 * min)
+        assertEquals(WaitingChoice.Stretch(60 * min, null), WaitingChoice.stretchFor(listOf(open), "family", now))
+        val ended = WaitingChoice("family", "breakUntil", now - 30 * min, null, now - 90 * min, lessFrom = now - 90 * min)
+        assertEquals(WaitingChoice.Stretch(90 * min, 30 * min), WaitingChoice.stretchFor(listOf(ended), "family", now))
+        assertEquals(null, WaitingChoice.stretchFor(listOf(open), "friends", now))
+        // The phone rewrites the app's list after a send: the stretch must survive the round trip.
+        val again = WaitingChoice.listFromJson(WaitingChoice.listToJson(listOf(back, ended)))
+        assertEquals(listOf(back, ended), again)
+    }
 }

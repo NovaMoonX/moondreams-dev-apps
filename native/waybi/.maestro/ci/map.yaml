@@ -73,10 +73,10 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: map-screen
 
-# Places has its screens (#1692); History stays hidden until its screens are built.
+# Places has its screens (#1692), and History its own (day history, 0.1.9).
 - assertVisible:
     id: tab-places
-- assertNotVisible:
+- assertVisible:
     id: tab-history
 - tapOn:
     id: tab-sharing

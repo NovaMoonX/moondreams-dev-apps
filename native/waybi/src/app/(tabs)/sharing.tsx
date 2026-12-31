@@ -13,6 +13,7 @@ import { clockAt } from '@/data/clock';
 import { useNoSignal } from '@/data/connection';
 import { stopShare } from '@/data/shares';
 import { MAX_CIRCLES_PER_PERSON } from '@/data/sharing';
+import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
@@ -219,6 +220,9 @@ export default function Sharing() {
 
           <View className={cn('gap-5', isWide && 'min-w-0 flex-1')}>
             {onePerson}
+
+            {/* Who sees your day, always said (plan.md, drawing 4). */}
+            <WhoSeesYourDay />
 
             <RowGroup title='Alerts about you'>
               <Row

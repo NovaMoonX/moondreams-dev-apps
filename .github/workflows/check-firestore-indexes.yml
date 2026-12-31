@@ -154,6 +154,8 @@ jobs:
       - run: npm run check:waybi-report-desk
       - run: npm run check:waybi-report-sorting
       - run: npm run check:waybi-history
+      - run: npm run check:waybi-history-share
+      - run: npm run check:waybi-history-ask
       - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
       - run: npm run check:waybi-job-runs
