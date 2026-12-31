@@ -135,6 +135,30 @@ export function gitDiff(from: string, to: string, path: string): string | null {
     return null;
   }
 }
+/**
+ * A screen diff that only changes words: each changed line is the same once the text in quotes and between tags is set
+ * aside. Such a PR needs no **Load time:** line, since words don't change how fast a screen shows.
+ */
+export function wordsOnlyDiff(diff: string): boolean {
+  const norm = (line: string) =>
+    line
+      .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g, 'Q')
+      .replace(/>[^<>{}]*</g, '><')
+      .replace(/^[^{}()<>=;:,[\]]+$/, 'T')
+      .trim();
+  const side = (mark: string) =>
+    diff
+      .split('\n')
+      .filter((line) => line.startsWith(mark) && !line.startsWith(mark.repeat(3)))
+      .map((line) => norm(line.slice(1)))
+      .sort();
+  const removed = side('-');
+  const added = side('+');
+  return added.length + removed.length > 0 && JSON.stringify(removed) === JSON.stringify(added);
+}
+// The **Load time:** line is asked of PRs opened from this moment: the ones already open for 0.1.9 (#2063, #1786,
+// #2076) take their numbers from 0.1.9's own run (the coordinator, Dec 31).
+export const LOAD_RULE_FROM = '2026-12-31T17:00:00Z';
 // A new screen: a route file a phone app adds (not a layout or a development screen).
 export function newScreens(added: string[]): string[] {
   return added.filter(
@@ -190,6 +214,7 @@ export function screensChangedSince(reviewed: string, head: string): string[] | 
 export function designReviewProblems(
   body: string,
   sinceReview: (sha: string) => string[] | null,
+  needsLoad = true,
 ): string[] {
   const text = section(body, DESIGN_HEADING);
   if (text === null)
@@ -207,7 +232,7 @@ export function designReviewProblems(
   });
   if (!/\*\*Verdict:?\*\*:?\s*\S/.test(text))
     found.push('The design review needs a "**Verdict:**" line: what the whole-screen step found, and the better layout if there is one.');
-  if (!LOAD_LINE.test(text))
+  if (needsLoad && !LOAD_LINE.test(text))
     found.push(
       'The design review needs a "**Load time:**" line: how long each changed screen takes to show on first open and going back, in ms, from the phone checks\' comment.',
     );
@@ -288,9 +313,13 @@ export function problems(
   added: string[] = [],
   sinceReview: (sha: string) => string[] | null = () => [],
   diffOf?: (path: string) => string | null,
+  createdAt?: string,
 ): string[] {
   const found: string[] = [];
-  if (screenFiles(changed, diffOf).length > 0) found.push(...designReviewProblems(body, sinceReview));
+  const screens = screenFiles(changed, diffOf);
+  const needsLoad =
+    !(createdAt && createdAt < LOAD_RULE_FROM) && screens.some((path) => !(diffOf && wordsOnlyDiff(diffOf(path) ?? '')));
+  if (screens.length > 0) found.push(...designReviewProblems(body, sinceReview, needsLoad));
   if (newScreens(added).length > 0 && !LAYOUTS_LINE.test(body))
     found.push(
       `This PR adds a screen (${newScreens(added).join(', ')}): add a "**Layouts considered:**" line saying which of the two or three drawn layouts it built and why (mobile-design.md).`,
@@ -419,6 +448,15 @@ if (process.argv.includes('--self-test')) {
   // A screen change shows how long the screen takes to show, first open and going back (Nova, Dec 31).
   assert.equal(problems(review.replace(/\*\*Load time:\*\*.*\n/, ''), [], scr).length, 1);
   assert.equal(problems(review.replace('going back 210 ms', 'going back fast'), [], scr).length, 1);
+  // Not asked of a PR that only changes words on a screen, nor of one opened before the rule (0.1.9's, Dec 31).
+  const noLoad = review.replace(/\*\*Load time:\*\*.*\n/, '');
+  const words = () => "@@ -3 +3 @@\n-      <Text>Take a break</Text>\n+      <Text>Pause sharing</Text>\n@@ -9 +9 @@\n-  title: 'Old words',\n+  title: 'New words',\n";
+  const logic = () => '@@ -3 +3 @@\n-  const x = useThing();\n+  const x = useOtherThing(id);\n';
+  assert.equal(wordsOnlyDiff(words()), true);
+  assert.equal(wordsOnlyDiff(logic()), false);
+  assert.deepEqual(problems(noLoad, [], ['native/waybi/src/app/account.tsx'], [], () => [], words), []);
+  assert.equal(problems(noLoad, [], ['native/waybi/src/app/account.tsx'], [], () => [], logic).length, 1);
+  assert.deepEqual(problems(noLoad, [], ['native/waybi/src/app/account.tsx'], [], () => [], logic, '2026-12-30T10:00:00Z'), []);
   assert.equal(problems(review, [], scr, [], () => ['native/waybi/src/app/places/add.tsx']).length, 1);
   assert.equal(problems(review, [], scr, [], () => null).length, 1);
   // A push that changes no screen keeps the review; a development screen or a test needs none.
@@ -498,7 +536,7 @@ if (process.argv.includes('--self-test')) {
     assert.deepEqual(problems(item(', why: his call'), [], []), []);
     assert.deepEqual(problems('- [x] Is this fine? (who: Nova) Nova: "Yes"\n', [], []), []);
   }
-  console.log('Waybi PR sections: 43 cases pass.');
+  console.log('Waybi PR sections: 48 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
@@ -541,6 +579,7 @@ if (process.argv.includes('--self-test')) {
       return since.filter((path) => own.has(path) && (mine === null || mine.includes(path)));
     },
     diffOf,
+    process.env.PR_CREATED,
   );
   if (found.length > 0) {
     found.forEach((line) => console.log(`::error::${line}`));
