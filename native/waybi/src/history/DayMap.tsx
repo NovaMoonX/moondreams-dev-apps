@@ -23,7 +23,6 @@ import {
   routeFeatures,
   stopDots,
   tripBox,
-  tripFromTap,
   type TripLine,
   tripLines,
 } from './dayMap';
@@ -149,19 +148,9 @@ export function DayMap({
         onDidFinishLoadingMap={() => setLoaded(true)}
       >
         <Camera ref={camera} initialViewState={{ bounds: day, padding }} />
-        <GeoJSONSource
-          id='day-routes'
-          data={routes}
-          hitbox={{ top: 12, right: 12, bottom: 12, left: 12 }}
-          onPress={
-            interactive
-              ? (event) => {
-                  event.stopPropagation();
-                  onPick?.(tripFromTap(event.nativeEvent.features, picked));
-                }
-              : undefined
-          }
-        >
+        {/* No tap on the routes: asking the map engine what it drew can close the app (#1959). A trip is picked from
+            its row under the map, and a tap on the map shows every trip again. */}
+        <GeoJSONSource id='day-routes' data={routes}>
           {/* A light edge under every route keeps two routes on one road apart, and each readable on the map. */}
           <Layer
             type='line'
@@ -284,7 +273,7 @@ export function DayMapCard({
       <View pointerEvents='none'>
         <DayMap entries={drawn} interactive={false} height={180} />
       </View>
-      <View className='bg-popover/90 absolute bottom-3 right-3 rounded-full px-3 py-1'>
+      <View className='bg-popover/90 absolute right-3 bottom-3 rounded-full px-3 py-1'>
         <Text className='font-sans-bold text-foreground text-sm'>Open map</Text>
       </View>
     </Pressable>

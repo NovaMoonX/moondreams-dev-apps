@@ -106,16 +106,3 @@ export function routeFeatures(
     })),
   };
 }
-
-/** The trip a tap picked: the picked trip where it is under the finger, else the top one (MapLibre lists the top first). */
-export function tripFromTap(
-  features: { properties?: Record<string, unknown> | null }[],
-  picked: string | null,
-): string | null {
-  const ids = features.flatMap((feature) => {
-    const id = feature.properties?.id;
-    return typeof id === 'string' ? [id] : [];
-  });
-  if (ids.length === 0) return null;
-  return picked !== null && ids.includes(picked) ? picked : ids[0];
-}

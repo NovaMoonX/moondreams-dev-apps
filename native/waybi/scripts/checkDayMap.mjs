@@ -7,7 +7,6 @@ import {
   ROUTE_COLORS,
   routeFeatures,
   stopDots,
-  tripFromTap,
   tripLines,
 } from '../src/history/dayMap.ts';
 
@@ -97,24 +96,6 @@ const cases = [
         ['3', 'faded'],
         ['1', 'picked'],
       ]);
-    },
-  ],
-  [
-    'a tap picks the trip under the finger, keeps the picked one where routes overlap, and ignores the rest',
-    () => {
-      const f = (id) => ({ properties: { id } });
-      assert.equal(
-        tripFromTap([f('3'), f('1')], null),
-        '3',
-        'the top one, which MapLibre lists first',
-      );
-      assert.equal(
-        tripFromTap([f('1'), f('3')], '1'),
-        '1',
-        'the picked trip where it is under the finger',
-      );
-      assert.equal(tripFromTap([{ properties: null }], null), null);
-      assert.equal(tripFromTap([], '1'), null);
     },
   ],
 ];
