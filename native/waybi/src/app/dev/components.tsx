@@ -25,7 +25,7 @@ const PLACE_FORM = [
 /** Two pictures, so the full view's slide between them can be tried. */
 const TWO_PICTURES = [
   { uri: `data:image/jpeg;base64,${SAMPLE_PHOTO.jpeg}`, label: 'A sample photo' },
-  { uri: Image.resolveAssetSource(require('../../../assets/splash-icon.png')).uri, label: 'Pip' },
+  { uri: Image.resolveAssetSource(require('../../../assets/splash-icon.png'))?.uri ?? '', label: 'Pip' },
 ];
 
 const MINUTE = 60 * 1000;
