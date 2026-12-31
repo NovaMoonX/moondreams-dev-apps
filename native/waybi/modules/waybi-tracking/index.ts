@@ -28,6 +28,11 @@ export interface BatteryReading {
   plugged?: string | null;
   /** Battery Saver is on. Read with the live battery only; logged rows leave it out. */
   powerSaver?: boolean;
+  /**
+   * What the phone does to location while its power saving is on (Android's getLocationPowerSaveMode; 0 is nothing).
+   * Missing until tracking reports it (#2088).
+   */
+  locationSaveMode?: number | null;
   /** Why the row was logged: `interval`, `mode`, `profile`, `clear`, `trip-start`, `trip-end`. */
   reason?: string | null;
   mode?: TrackingMode | null;
@@ -107,6 +112,12 @@ interface NativeTracking {
     untilMs: number,
     pausedReason: 'battery' | 'saver' | null,
   ): Promise<void>;
+  /**
+   * Whether Live keeps normal speed through this slowdown (#2088). Kept by tracking, which follows it with Waybi closed
+   * and ends it itself. A build whose tracking has neither never offers the choice.
+   */
+  getKeepNormalSpeed?(): boolean;
+  setKeepNormalSpeed?(on: boolean): Promise<void>;
   /** Android only so far. */
   getPointsBetween?(fromMs: number, toMs: number, limit: number): TrackedPoint[];
   getSpotTimes?(fromMs: number, toMs: number, thinMs: number): number[];
@@ -198,6 +209,14 @@ export const isPhoneLocationOn = () =>
 /** Android: whether Waybi's battery setting is Restricted, which lets Android stop tracking in the background. */
 export const isBackgroundRestricted = () =>
   native?.isBackgroundRestricted ? native.isBackgroundRestricted() : false;
+
+/** Whether this build's tracking can keep Live at normal speed, so the choice is offered only where it's true. */
+export const canChooseNormalSpeed = native?.getKeepNormalSpeed != null && native.setKeepNormalSpeed != null;
+export const isNormalSpeedKept = (): boolean => native?.getKeepNormalSpeed?.() ?? false;
+export async function setKeepNormalSpeed(on: boolean): Promise<void> {
+  if (!native?.setKeepNormalSpeed) throw new Error("This build's tracking can't keep Live at normal speed yet");
+  await native.setKeepNormalSpeed(on);
+}
 
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();

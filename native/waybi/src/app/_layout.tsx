@@ -188,6 +188,7 @@ function Routes() {
         <Stack.Screen name='dev/look' />
         <Stack.Screen name='dev/opening' />
         <Stack.Screen name='dev/gap' />
+        <Stack.Screen name='dev/slowed' />
         <Stack.Screen name='dev/stay' />
       </Stack.Protected>
       {/* Open before the rules are agreed to as well: nobody has to say yes to them to delete their account. */}

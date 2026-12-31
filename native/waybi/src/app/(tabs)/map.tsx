@@ -12,7 +12,7 @@ import {
 import { Button, READABLE_WIDTH, Screen, ScrollFade, Sheet, useScrollFade, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -56,7 +56,9 @@ import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
 import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
-import { slowedExplainer, viewerPausedLine } from '@/live/liveCopy';
+import { SLOWED_EXPLAINER, viewerPausedLine } from '@/live/liveCopy';
+import { MyLiveCard, MyLiveSheet } from '@/live/LiveSlowed';
+import { closeMyLive, useMyLive } from '@/live/myLiveStore';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
@@ -796,6 +798,8 @@ export default function MapHome() {
     isBlocked: banner !== null,
   });
   const [explainingSaving, setExplainingSaving] = useState(false);
+  const { live: myLive, isClosed: isMyLiveClosed } = useMyLive();
+  const [explainingMyLive, setExplainingMyLive] = useState(false);
   const gapShown = newsFits ? gap.phase : null;
   const newsShown = useNewsCard(inFront && newsFits && gapShown === null && sheetIndex < TOP_SNAP);
   const newsWaiting = newsFits && gapShown === null ? newsShown : null;
@@ -1316,6 +1320,7 @@ export default function MapHome() {
       () => () => {
         setPicking(false);
         setExplainingSlowed(false);
+        setExplainingMyLive(false);
       },
       [],
     ),
@@ -1945,7 +1950,15 @@ export default function MapHome() {
                   {/* One at a time on the map, most important first, so the people stay in view at larger text: the banner
                       in short, else one closable line (owner, Dec 23: flagged where it matters). Sharing shows them all. */}
                   <RequiredBanner className='mb-2' short />
-                  {banner ? null : gap.isSaving ? (
+                  {/* While Live is on, its own card says power saving slows it, with what they can do about it. */}
+                  {banner ? null : myLive && !isMyLiveClosed ? (
+                    <MyLiveCard
+                      className='mb-2'
+                      live={myLive}
+                      onOpen={() => setExplainingMyLive(true)}
+                      onClose={closeMyLive}
+                    />
+                  ) : gap.isSaving && !myLive ? (
                     <PowerSavingCard
                       className='mb-2'
                       onClose={gap.closeSaving}
@@ -2044,6 +2057,11 @@ export default function MapHome() {
         pause={myPause}
         noSignal={noSignal}
         isOpen={picking}
+        myLive={myLive}
+        onExplainMyLive={() => {
+          setPicking(false);
+          setExplainingMyLive(true);
+        }}
         onClose={() => setPicking(false)}
         onPick={(cid) => {
           setPickedCid(cid);
@@ -2064,7 +2082,7 @@ export default function MapHome() {
         isOpen={explainingSlowed}
         onClose={() => setExplainingSlowed(false)}
         title='Live slowed'
-        description={slowedExplainer('them', Platform.OS === 'ios' ? 'ios' : 'android')}
+        description={SLOWED_EXPLAINER}
         footer={
           <Button size='full' onPress={() => setExplainingSlowed(false)}>
             Got it
@@ -2074,6 +2092,7 @@ export default function MapHome() {
         <View />
       </Sheet>
 
+      <MyLiveSheet live={myLive} isOpen={explainingMyLive} onClose={() => setExplainingMyLive(false)} />
       <PowerSavingSheet isOpen={explainingSaving} onClose={() => setExplainingSaving(false)} />
 
       {personSheet.sheet}

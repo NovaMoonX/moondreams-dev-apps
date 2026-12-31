@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { memberShows } from '../src/data/breakTimes.ts';
 import { formatAge, readFreshness } from '../src/data/freshness.ts';
-import { slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
+import { SLOWED_EXPLAINER, viewerPausedLine } from '../src/live/liveCopy.ts';
 import {
   GLIDE_FRAME_MS,
   GLIDE_MAX_MS,
@@ -140,10 +140,9 @@ const cases = [
   [
     'the explainer for viewers says what slowed means without naming a setting',
     () => {
-      const words = slowedExplainer('them', 'android');
+      const words = SLOWED_EXPLAINER;
       assert.match(words, /every few minutes instead of every few seconds/);
       assert.doesNotMatch(words, /level|Battery Saver|Low Power Mode/);
-      assert.equal(words, slowedExplainer('them', 'ios'));
     },
   ],
   [
@@ -217,7 +216,7 @@ const cases = [
         ...['battery', 'saver', 'closed', 'locationOff'].map(viewerPausedLine),
         'On the move',
         'Staying put',
-        slowedExplainer('them', 'ios'),
+        SLOWED_EXPLAINER,
       ];
       lines.forEach((line) => assert.doesNotMatch(line, /\b\d+\s?(m|s)\b|\blevel\b/i, line));
     },

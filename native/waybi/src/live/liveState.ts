@@ -103,9 +103,12 @@ export function readLiveState(inputs: LiveInputs): LiveState {
   return { kind: 'slowed', reason: slowdown.saver ? 'saver' : 'battery', batteryLow };
 }
 
-/** The choice ends with its slowdown, at the floor, or once nobody gets Live, so it never carries to the next one. */
+/**
+ * The choice ends with its slowdown or at the floor, so it never carries to the next one. A break or turning Live off
+ * doesn't end it: back on Live with the same low battery, what they chose still stands.
+ */
 export const keepsNormalSpeed = (inputs: LiveInputs): boolean =>
-  inputs.keepNormalSpeed === true && isLiveWanted(inputs) && readSlowdown(inputs)?.canKeep === true;
+  inputs.keepNormalSpeed === true && readSlowdown(inputs)?.canKeep === true;
 
 /**
  * The next time Live may switch on or off by itself (a break, a Go Live or a one-to-one share ending), so the phone
@@ -186,10 +189,14 @@ export const callChanged = (before: LiveCall | null, after: LiveCall) =>
  * there. A phone that's charging isn't counted as low, whatever its level: it's gaining charge, not running out.
  */
 export function batteryInputs(
-  reading: { levelPct: number; charging?: boolean; powerSaver?: boolean } | null | undefined,
-): Pick<LiveInputs, 'batteryPct' | 'powerSaver'> {
-  if (!reading || !Number.isFinite(reading.levelPct)) return { batteryPct: null, powerSaver: false };
+  reading:
+    | { levelPct: number; charging?: boolean; powerSaver?: boolean; locationSaveMode?: number | null }
+    | null
+    | undefined,
+): Pick<LiveInputs, 'batteryPct' | 'powerSaver' | 'locationSaveMode'> {
+  if (!reading || !Number.isFinite(reading.levelPct)) return { batteryPct: null, powerSaver: false, locationSaveMode: null };
   const powerSaver = reading.powerSaver === true;
-  if (reading.charging === true) return { batteryPct: null, powerSaver };
-  return { batteryPct: Math.round(reading.levelPct), powerSaver };
+  const locationSaveMode = reading.locationSaveMode ?? null;
+  if (reading.charging === true) return { batteryPct: null, powerSaver, locationSaveMode };
+  return { batteryPct: Math.round(reading.levelPct), powerSaver, locationSaveMode };
 }
