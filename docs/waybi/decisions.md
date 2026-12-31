@@ -14,22 +14,21 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 23 | Day history: the day of someone who shares it with you | [#1698](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1698), [#1911](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1911), [#1913](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1913) | 0.1.9 |
 | Dec 23 | Signs on the map for walking, running, cycling or in a vehicle | [#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786) | 0.1.9 |
 | Dec 25 | Choose a place's icon | [#2063](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2063) | 0.1.9 |
-| Dec 30 | "I only want to see my people" asks whether to end a one-to-one share that is running | [#2070](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2070) | 0.1.9 |
-| Dec 30 | A choice made with no signal goes out sooner once it is back | [#2059](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2059) | 0.1.9 |
-| Dec 28 | Ask each person once about arrivals, and say when someone isn't sharing them | [#2004](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2004) | 0.1.9 |
-| Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.9 |
-| Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.9 |
-| Dec 23 | What time it is for someone in another time zone | [#1793](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1793) | 0.1.9 |
-| Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.10 |
-| Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.10 |
-| Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.10 |
-| Dec 29 | Who looked at your location, and later at your day | [#2032](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2032), [#1771](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1771) | 0.1.10 |
-| Dec 25 | How long someone has been at a place ("Here for 2 hr") | [#1899](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1899) | 0.1.10 |
-| Dec 23 | A help center | [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) | 0.1.11 |
-| Dec 28 | Clearer names and words for the sharing levels | [#1758](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1758) | 0.1.11 |
-| Dec 18 | Be notified when something seems off (not home by a time, away for days) | [#2068](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2068) | 0.1.11 |
-| Dec 23 | Everyone from all your circles on one map | [#1772](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1772) | 0.1.11 |
-| Dec 28 | A fresh TestFlight build before the 90 days run out | [#2069](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2069) | 0.1.11 |
+| Dec 30 | "I only want to see my people" asks whether to end a one-to-one share that is running | [#2076](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2076), [#2070](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2070) | 0.1.9 |
+| Dec 28 | Ask each person once about arrivals, and say when someone isn't sharing them | [#2004](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2004) | 0.1.10 |
+| Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.10 |
+| Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.10 |
+| Dec 23 | What time it is for someone in another time zone | [#1793](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1793) | 0.1.10 |
+| Dec 21 | Go Live for a while with a whole circle, with an end time and a message | [#1678](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1678) | 0.1.11 |
+| Dec 23 | Look now: ask to see someone Live for 5 minutes | [#1795](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1795) | 0.1.11 |
+| Dec 18 | A fresher spot when you open someone who isn't on Live | [#1603](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1603) | 0.1.11 |
+| Dec 29 | Who looked at your location, and later at your day | [#2032](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2032), [#1771](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1771) | 0.1.11 |
+| Dec 25 | How long someone has been at a place ("Here for 2 hr") | [#1899](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1899) | 0.1.11 |
+| Dec 23 | A help center | [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) | 0.1.12 |
+| Dec 28 | Clearer names and words for the sharing levels | [#1758](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1758) | 0.1.12 |
+| Dec 18 | Be notified when something seems off (not home by a time, away for days) | [#2068](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2068) | 0.1.12 |
+| Dec 23 | Everyone from all your circles on one map | [#1772](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1772) | 0.1.12 |
+| Dec 28 | A fresh TestFlight build before the 90 days run out | [#2069](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2069) | 0.1.12 |
 | Dec 23 | Live on an iPhone with Waybi closed | [#1807](https://github.com/NovaMoonX/moondreams-dev-apps/issues/1807) | later: needs a real iPhone to test on, agreed Dec 23 |
 | Dec 29 | A blocked person can't tell from the saved data either | [#2027](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2027) | later: before the full release; the owner, Dec 29: "Yes, that's fine" for the family test |
 
@@ -42,6 +41,10 @@ Questions for the owner that can wait. Each lane adds its own here and on its ta
 - **What counts as Live on the map** (#1677, live lane): how recent a spot must be to show "Live". The live lane's pick: under 15 seconds while moving, under 90 seconds while still.
 
 ## Log
+
+### Dec 31
+
+- **Drive history comes out first, for your own days and other people's** (11:12 AM ET): "Yes to all. Drive history (for myself and others) is the focus, so I want that out first." Both parts are in 0.1.9, and the features found missing on Dec 30 follow from 0.1.10 in the order he was shown. The same yes covers what drive history saves (each trip's route, a copy of the day for each person who may see it, and a server-only record of when someone was Hidden, at Arrive & leave or blocked; all gone after 30 days or with the account), and one more word on each Live update for the signs on the map ([#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786)).
 
 ### Dec 29
 
