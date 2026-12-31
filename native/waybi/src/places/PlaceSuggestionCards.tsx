@@ -7,9 +7,11 @@ import { useCSSVariable } from 'uniwind';
 
 import {
   getPointsBetween,
+  getRecentPoints,
   isTrackingAvailable,
 } from '../../modules/waybi-tracking';
 import { onBreak } from '@/data/breakTimes';
+import { devPlacesRead } from '@/map/devLook';
 import type { CircleMember } from '@/data/sharing';
 import { kindsAtSpot } from '@/map/useWhereNames';
 import type { VisiblePlace } from '@/places/placeModel';
@@ -23,7 +25,9 @@ import {
   shouldSuggestPlace,
   spotKind,
   stopToKeep,
+  type QuietSpan,
   type Spot,
+  type TimedSpot,
 } from './suggestions';
 import {
   loadSuggestionMemory,
@@ -37,6 +41,7 @@ import {
   rememberStop,
   type SuggestionMemory,
 } from './suggestionsStore';
+import { stayPoints } from './stayPoints';
 import { useTrialStay } from './trialStay';
 
 // The two quiet place offers on the map (owner, Dec 28), on this phone only and never a notification:
@@ -44,6 +49,14 @@ import { useTrialStay } from './trialStay';
 // made in the last 7 days. The rules are in ./suggestions.ts; what the phone keeps is in ./suggestionsStore.ts.
 
 /** How far back the phone's own kept points are read: one long stay plus the gap a stay may run across. */
+/** What place ideas make of the stay going on now. */
+type StayAnswer = {
+  stayAt: { lat: number; lng: number; points: number } | null;
+  waitsForTiles: boolean;
+  keep: ReturnType<typeof stopToKeep>;
+  answer: ReturnType<typeof shouldSuggestPlace>;
+};
+
 const LOOK_BACK_MS = FIRST_STAY_MS + MAX_STAY_GAP_MS + 60 * 60 * 1000;
 
 export type PlaceOffers = {
@@ -126,17 +139,32 @@ export function usePlaceOffers(input: {
     };
   }, [uid, inFront, version, settingTick]);
 
-  const stayAnswer = useMemo(() => {
+  // Worked out after the map is drawn, never while it is: reading the phone's points takes a moment (Dec 31, going back
+  // to the map was slow every time). The points are read again only once the phone has kept a newer one.
+  const [newAnswer, setStayAnswer] = useState<StayAnswer | null>(null);
+  const pointsRead = useRef<{ key: string; points: TimedSpot[] } | null>(null);
+  // The newest page or pages of the phone's points for the stay going on at `at`; read again only when the phone has
+  // kept a point since the last read.
+  const readStayPoints = (at: number, quiet: readonly QuietSpan[]): TimedSpot[] => {
+    const key = `${getRecentPoints(1)[0]?.atMs ?? 0}:${quiet.length}`;
+    const cached = pointsRead.current;
+    const points =
+      cached && cached.key === key
+        ? cached.points
+        : stayPoints(
+            (limit) => getRecentPoints(limit).map((p) => ({ lat: p.lat, lng: p.lon, at: p.atMs })),
+            at - LOOK_BACK_MS,
+            at,
+            quiet,
+          );
+    pointsRead.current = { key, points };
+    return points.filter((p) => p.at >= at - LOOK_BACK_MS && p.at <= at);
+  };
+  const compute = (readPoints: (at: number, quiet: readonly QuietSpan[]) => TimedSpot[]): StayAnswer | null => {
     if (!uid || !inFront || !memory || memory.ideasOff || (!isTrackingAvailable && !trial)) return null;
     const at = trial ? Math.max(minute * 60000, trial.points[trial.points.length - 1].at) : minute * 60000;
-    const points = trial
-      ? trial.points
-      : getPointsBetween(at - LOOK_BACK_MS, at).map((p) => ({
-          lat: p.lat,
-          lng: p.lon,
-          at: p.atMs,
-        }));
     const quiet = quietSpans(memory, at);
+    const points = trial ? trial.points : readPoints(at, quiet);
     const stay = currentStay(points, quiet);
     const kinds = stay
       ? kindsAtSpot({ lat: stay.spot.lat, lon: stay.spot.lng })
@@ -164,7 +192,26 @@ export function usePlaceOffers(input: {
         offsetMinutes: new Date(at).getTimezoneOffset(),
       }),
     };
-  }, [uid, inFront, memory, minute, places, trial, tilesTry]); // eslint-disable-line react-hooks/exhaustive-deps -- tilesTry reads the map data again
+  };
+  // Development builds only: 0.1.8's way, every point of the last 17 hours read while the map draws, so a check can
+  // time it beside the new way in one build (waybi://dev/look?places=all, .maestro/timing/map-return-seeded.yaml).
+  const oldWay = devPlacesRead() === 'all';
+  const oldAnswer = useMemo(
+    () =>
+      oldWay
+        ? compute((at) =>
+            getPointsBetween(at - LOOK_BACK_MS, at).map((p) => ({ lat: p.lat, lng: p.lon, at: p.atMs })),
+          )
+        : null,
+    [oldWay, uid, inFront, memory, minute, places, trial, tilesTry], // eslint-disable-line react-hooks/exhaustive-deps -- tilesTry reads the map data again
+  );
+  useEffect(() => {
+    if (oldWay) return;
+    // After this commit, so the map's first frame never waits for it.
+    const timer = setTimeout(() => setStayAnswer(compute(readStayPoints)), 0);
+    return () => clearTimeout(timer);
+  }, [oldWay, uid, inFront, memory, minute, places, trial, tilesTry]); // eslint-disable-line react-hooks/exhaustive-deps -- tilesTry reads the map data again
+  const stayAnswer = oldWay ? oldAnswer : newAnswer;
   const waitsForTiles = stayAnswer?.waitsForTiles === true;
   // Only with the map in front, and 30 tries at most (a minute); the next time the map comes to the front starts over.
   // Each try reads map data already on the phone (kindsAtSpot); fetching it is useWhereNames' job.
