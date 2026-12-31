@@ -3,6 +3,7 @@ import { get, getDatabase, onValue, ref, update } from '@react-native-firebase/d
 import { useSyncExternalStore } from 'react';
 
 import { holdTrackingUploads } from '../../modules/waybi-tracking';
+import { isRefusal } from './patientWatch';
 import {
   addPending,
   decide,
@@ -55,8 +56,16 @@ async function save(uid: string, next: PendingSet) {
 
 const memberPath = (cid: string, uid: string) => `waybi/circles/${cid}/members/${uid}`;
 
-/** The database's answer for a write the rules refused (anything else, such as no signal, just waits). */
-const isRefusal = (error: unknown) => /permission|denied/i.test(String((error as { message?: string })?.message ?? error));
+/**
+ * In the phone checks' log (dev builds, which the CI build is): each waiting pick handed to the database, what the
+ * server said, and what the start-up resend decided, so a pick that never sends says where it stopped (#2019's level
+ * flow, Dec 29 at 00:51 UTC: "Not sent yet" stayed for 90 seconds after the signal came back).
+ */
+function pendingLog(what: string, pick: Pending, extra = '') {
+  if (!__DEV__) return;
+  const made = new Date(pick.atMs).toISOString();
+  console.info(`[Pending] ${what} ${pick.cid} ${pick.field}=${String(pick.value)} made ${made}${extra}`);
+}
 
 /**
  * Saves the pick on the phone, writes it, and takes it off once the server has it. Rejects only when the rules
@@ -64,12 +73,15 @@ const isRefusal = (error: unknown) => /permission|denied/i.test(String((error as
  */
 export async function sendChoice(uid: string, pick: Pending): Promise<void> {
   await save(uid, addPending(await load(uid), pick));
+  pendingLog('handed to the database', pick);
   try {
     await update(ref(getDatabase(), memberPath(pick.cid, uid)), { [pick.field]: pick.value });
   } catch (error) {
+    pendingLog(isRefusal(error) ? 'refused by the server' : 'failed', pick, ` (${String(error)})`);
     if (isRefusal(error)) await save(uid, removeIfSame(current, pick));
     throw error;
   }
+  pendingLog('confirmed by the server', pick);
   await save(uid, removeIfSame(current, pick));
 }
 
@@ -87,7 +99,9 @@ async function sendWaiting(uid: string, onRefused: Refused) {
       if (isRefusal(error)) await save(uid, removeIfSame(current, pick));
       continue;
     }
-    if (decide(pick, server, Date.now()) === 'drop') {
+    const decision = decide(pick, server, Date.now());
+    pendingLog(`resend: ${decision}`, pick, ` (server has ${JSON.stringify(server)}, now ${new Date().toISOString()})`);
+    if (decision === 'drop') {
       await save(uid, removeIfSame(current, pick));
       continue;
     }
@@ -105,6 +119,8 @@ export function watchWaitingChoices(uid: string, onRefused: Refused): () => void
     if (Object.keys(all).length === 0) holdTrackingUploads(false);
   });
   return onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
+    // In the phone checks' log, so a check that finds Waybi out of touch shows when it dropped.
+    if (__DEV__) console.info(`Waybi's database: ${snapshot.val() === true ? 'connected' : 'not connected'}`);
     if (snapshot.val() === true) void sendWaiting(uid, onRefused);
   });
 }

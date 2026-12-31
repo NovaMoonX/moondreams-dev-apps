@@ -33,6 +33,7 @@ import {
 import type { PreventiveType } from '@apps/nine-lives/types';
 import { getVisitOptions } from '@apps/nine-lives/utils/visitOptions';
 
+import type { CatOption } from '../utils/catOptions';
 import CatPillSelector from './CatPillSelector';
 import DeleteIconButton from './DeleteIconButton';
 import DetailsDisclosure from './DetailsDisclosure';
@@ -79,7 +80,7 @@ interface PreventiveFormModalProps {
   isOpen: boolean;
   householdId: string;
   uid: string;
-  catOptions: { label: string; value: string }[];
+  catOptions: CatOption[];
   /** Cats to pre-check when adding a new dose (ignored when editing an existing one). */
   defaultCatIds?: string[];
   initialPreventive?: PreventiveFormInitialValues | null;

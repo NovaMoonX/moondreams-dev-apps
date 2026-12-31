@@ -26,6 +26,8 @@ export interface BatteryReading {
   chargeUah: number | null;
   charging: boolean;
   plugged?: string | null;
+  /** Battery Saver is on. Read with the live battery only; logged rows leave it out. */
+  powerSaver?: boolean;
   /** Why the row was logged: `interval`, `mode`, `profile`, `clear`, `trip-start`, `trip-end`. */
   reason?: string | null;
   mode?: TrackingMode | null;
@@ -57,6 +59,26 @@ export interface TrackingStatus {
   locationAccess?: 'always' | 'while-using' | 'off';
 }
 
+/** One place for the phone to watch (#1605), as `src/places/watchList.ts` picks them. */
+export interface WatchedPlaceInput {
+  id: string;
+  lat: number;
+  lon: number;
+  radiusM: number;
+  /** The circles that hear about arriving and leaving; empty when none does, and then nothing is kept or sent. */
+  reportTo: string[];
+}
+
+/** An arrival or departure the phone confirmed, kept on the phone with the account signed in at the time. */
+export interface PlaceVisit {
+  placeId: string;
+  kind: 'ARRIVE' | 'LEAVE';
+  atMs: number;
+  reportTo: string[];
+  uid: string;
+  /** False until the server has it (`waybi/visits`). */
+  sent: boolean;
+}
 /**
  * Why the app stopped tracking, kept on the native side while tracking stays stopped and sent with every upload of the
  * latest spot (`waybi/live/{uid}/stopped`), so an upload never wipes it. Only these values: database.rules.json
@@ -73,6 +95,13 @@ interface NativeTracking {
   getRecentPoints(limit: number): TrackedPoint[];
   setDemand(untilMs: number): Promise<void>;
   resume(): Promise<void>;
+  /** Android only: the same check as resume, counted as woken by the server's silent push (`wakes.push`). */
+  resumeFromPush?(): Promise<void>;
+  /** Android only: the quiet notification when power saving pauses sharing, its setting and when it may show. */
+  getPowerSaveNotice?(): boolean;
+  setPowerSaveNotice?(on: boolean): void;
+  setSharingWindow?(fromMs: number, untilMs: number): void;
+  setDevicePath?(path: string | null): void;
   setLive(
     mode: LiveMode,
     untilMs: number,
@@ -88,6 +117,9 @@ interface NativeTracking {
     emulatorPort: number | null,
     debugAppCheck: boolean,
   ): void;
+  setWatchedPlaces?(placesJson: string): void;
+  getVisits?(limit: number): string[];
+  recordTestVisit?(placeId: string, kind: string): void;
   holdUploads?(held: boolean, uid: string | null, picksJson: string | null): void;
   /** iOS only: asks for When In Use, then Always, as iOS requires. */
   requestPermission?(): Promise<'granted' | 'foreground-only' | 'denied'>;
@@ -97,6 +129,9 @@ interface NativeTracking {
   requestNotificationPermission?(): Promise<IosAnswer>;
   /** Android only: the phone-wide Location switch, which turns location off whatever the app's permission says. */
   isLocationEnabled?(): boolean;
+  isBackgroundRestricted?(): boolean;
+  /** The last accepted fix alone, without the counts getStatus reads from storage (your own dot reads it each second). */
+  getLastPoint?(): TrackedPoint | null;
   /** Android only: what Android reports at the bottom of the screen, in dp (`getBottomBars`). */
   getBottomBars?(): BottomBars | null;
 }
@@ -159,6 +194,10 @@ export const requestIosNotificationPermission = async () =>
 export const isPhoneLocationOn = () =>
   native?.isLocationEnabled ? native.isLocationEnabled() : true;
 
+/** Android: whether Waybi's battery setting is Restricted, which lets Android stop tracking in the background. */
+export const isBackgroundRestricted = () =>
+  native?.isBackgroundRestricted ? native.isBackgroundRestricted() : false;
+
 /** Starts tracking. Location permission, background location included, must already be granted. */
 export const startTracking = () => need().start();
 /** Stops tracking; `reason` is why, when the app stopped it for a permission, and is cleared by the next start. */
@@ -166,11 +205,31 @@ export const stopTracking = (reason: StoppedReason | null = null) =>
   need().stop(reason);
 export const getTrackingStatus = () => need().getStatus();
 export const getRecentPoints = (limit = 50) => need().getRecentPoints(limit);
+/** The last accepted fix, read without touching stored points; a build without getLastPoint reads it from the status. */
+export const getLastTrackedPoint = (): TrackedPoint | null => {
+  const tracking = need();
+  return tracking.getLastPoint ? tracking.getLastPoint() : tracking.getStatus().lastPoint;
+};
 /**
  * Waybi came to the front: if tracking is on, make sure it runs (Android may have ended it, with power saving for one)
  * and, after a long gap with no spot, get a fresh one at once rather than at the slow still-phone pace.
  */
 export const resumeTracking = () => need().resume();
+/** The server's silent push woke Waybi (src/tracking/quietCheck.ts): resume, counted as a push wake where it can be. */
+export const resumeTrackingFromPush = () => {
+  const n = need();
+  return n.resumeFromPush ? n.resumeFromPush() : n.resume();
+};
+/**
+ * Android: the quiet notification when power saving pauses sharing (Dec 29). Null where the phone has none (iOS,
+ * older builds), so the setting isn't shown there.
+ */
+export const readPowerSaveNotice = (): boolean | null => native?.getPowerSaveNotice?.() ?? null;
+export const savePowerSaveNotice = (on: boolean) => native?.setPowerSaveNotice?.(on);
+/** When the person shares with someone, from `fromMs` until `untilMs` (Infinity for no end, a start of Infinity for never). */
+export const setSharingWindow = (fromMs: number, untilMs: number) => native?.setSharingWindow?.(fromMs, untilMs);
+/** Where this phone's row in `waybi/devices` is, so tracking can mark there that it already notified its person. */
+export const setDevicePath = (path: string | null) => native?.setDevicePath?.(path);
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */
 export const setTrackingDemand = (untilMs: number) => need().setDemand(untilMs);
 /**
@@ -236,3 +295,26 @@ export const markBattery = async (reason: string) =>
 
 /** Deletes the phone's kept points and counters, to start a test run clean. The battery log stays. */
 export const clearTrackingData = () => need().clearData();
+
+/**
+ * The places to watch for arriving and leaving (#1605): the whole list each time it changes. The phone registers
+ * geofences for them (on an iPhone, the nearest 19) while tracking runs. Does nothing where tracking isn't available.
+ */
+export function setWatchedPlaces(places: WatchedPlaceInput[]) {
+  native?.setWatchedPlaces?.(JSON.stringify(places));
+}
+
+/**
+ * Development builds only: records a visit as if the phone had confirmed it, so the emulator check can prove that a
+ * visit recorded offline reaches the server once the phone is back online. Release builds ignore it.
+ */
+export function recordTestVisit(placeId: string, kind: 'ARRIVE' | 'LEAVE') {
+  native?.recordTestVisit?.(placeId, kind);
+}
+
+/** The newest visits the phone confirmed, newest first. */
+export function getPlaceVisits(limit = 50): PlaceVisit[] {
+  return (native?.getVisits?.(limit) ?? []).map(
+    (text) => JSON.parse(text) as PlaceVisit,
+  );
+}

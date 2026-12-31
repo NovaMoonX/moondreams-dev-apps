@@ -621,14 +621,17 @@ function SpendScreen() {
     }),
     ...[...counts.entries()]
       .filter(([id]) => id !== NEEDS_HOME_PLACE && id !== FREE_PLACE)
+      .sort(
+        ([a, countA], [b, countB]) =>
+          countB - countA || nameOf(a).localeCompare(nameOf(b)),
+      )
       .map(([id, count]) => ({
         value: id,
         label: nameOf(id),
         emoji: looks.get(id)?.emoji ?? undefined,
         detail: String(count),
         ariaLabel: `${nameOf(id)}, ${count}`,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+      })),
   ];
 
   const isFirstRun =

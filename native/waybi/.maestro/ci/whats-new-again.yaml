@@ -1,0 +1,41 @@
+# Coming back to the map with the What's new card on it, several times from a fresh start. On Dec 27 Waybi closed by
+# itself at this step once in CI, on the unfolded Fold 8 (#1918). ciFlows.sh runs this 5 times there when a PR changes
+# the What's new screens. The first trip starts as soon as the map shows, as in the run that stopped; the second leaves
+# the map by See and comes back, which is what people do.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- repeat:
+    times: 3
+    commands:
+      - runFlow: subflows/news-card.yaml
+      - tapOn:
+          id: news-card-close
+      - extendedWaitUntil:
+          notVisible:
+            id: news-card
+          timeout: 5000
+      - runFlow: subflows/news-card.yaml
+      - tapOn:
+          id: news-card-see
+      - extendedWaitUntil:
+          visible:
+            id: whats-new
+          timeout: 10000
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: map-screen
+          timeout: 10000
+# Still open a moment later.
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: map-screen

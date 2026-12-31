@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
@@ -7,8 +7,12 @@ import {
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { buttonsRoom } from './barRoom';
 import { cn } from './cn';
+import { READABLE_WIDTH } from './readable';
 import { FOOTER_GAP, StickyFooter } from './StickyFooter';
+
+export { READABLE_WIDTH };
 
 /** Room between the end of the content and a footer's top, on top of the footer's own top padding. */
 const CONTENT_GAP = 24;
@@ -23,6 +27,9 @@ export type ScreenProps = {
   className?: string;
   /** A tab's screen: the tab bar below already keeps clear of the home indicator, so the content ends at the bar. */
   inTabs?: boolean;
+  /** Let the content use the whole width, for a map. Otherwise it stops at a readable width and centres on a wide
+   *  screen (an unfolded foldable, a tablet), as `foldables.md` asks. */
+  wide?: boolean;
   /**
    * `useBringToTop().link`, when the hook is called in the component that renders this `Screen` (rather than inside
    * it): a hook above the Screen can't read the Screen's context, so the Screen hands itself over this way.
@@ -35,7 +42,7 @@ export type ScreenProps = {
  * visible while typing, the footer sits on the keys, and nothing is left behind when the keyboard closes. A screen
  * never adds its own (`.claude/rules/native.md`).
  */
-export function Screen({ children, scroll = true, footer, className, inTabs = false, link }: ScreenProps) {
+export function Screen({ children, scroll = true, footer, className, inTabs = false, link, wide = false }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [footerHeight, setFooterHeight] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
@@ -79,11 +86,15 @@ export function Screen({ children, scroll = true, footer, className, inTabs = fa
   // With a footer, the content ends a clear gap above it, so the last row never runs into the buttons (owner, Dec 23);
   // without one, above the home indicator or the tab bar.
   // The last button rests a gap above the home bar or Android's buttons, not touching them (#1801, folded Fold 8).
-  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom + CONTENT_GAP;
-  const sides = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
+  const barRoom = footer || inTabs ? 0 : buttonsRoom(Platform.OS, insets.bottom);
+  const endPadding = footer ? footerHeight + CONTENT_GAP : inTabs ? 0 : insets.bottom - barRoom + CONTENT_GAP;
+  const sides = { paddingTop: insets.top, paddingBottom: barRoom, paddingLeft: insets.left, paddingRight: insets.right };
   // The end padding sits on the content: keyboard-controller's KeyboardAvoidingView sets its own paddingBottom.
   const content = (
-    <View className={cn('flex-1 px-5', className)} style={{ paddingBottom: endPadding }}>
+    <View
+      className={cn('flex-1 px-5', className)}
+      style={[{ paddingBottom: endPadding }, !wide && styles.readable]}
+    >
       {children}
     </View>
   );
@@ -169,4 +180,8 @@ export function useBringToTop() {
   return { onLayout, bringToTop, backToTop, link };
 }
 
-const styles = StyleSheet.create({ grow: { flexGrow: 1 } });
+
+const styles = StyleSheet.create({
+  grow: { flexGrow: 1 },
+  readable: { width: '100%', maxWidth: READABLE_WIDTH, alignSelf: 'center' },
+});

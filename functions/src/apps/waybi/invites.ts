@@ -1,3 +1,4 @@
+import { hasBlockedWord } from '../../vendor/waybiWords/words.js';
 import { readMemberRecord } from './sharingGrants.js';
 import {
   MAX_CIRCLES_PER_PERSON,
@@ -105,6 +106,15 @@ export const cleanName = (value: unknown): string | null =>
     ? value.trim().slice(0, NAME_LIMIT)
     : null;
 
+/**
+ * The name others are shown: none when it has a word Waybi doesn't allow. A report about a person keeps the name as it
+ * is (personReports.ts), since the name can be what's wrong.
+ */
+export const nameForOthers = (value: unknown): string | null => {
+  const name = cleanName(value);
+  return name === null || hasBlockedWord(name) ? null : name;
+};
+
 function readInvite(value: unknown): InviteRecord | null {
   const r = asRecord(value);
   return typeof r.cid === 'string' &&
@@ -181,14 +191,31 @@ export async function issueInvite(
       return attempt(left - 1);
     }
     if (currentCode) await store.write(`waybi/invites/${currentCode}`, null);
+    const [stillMeta, stillMe] = await Promise.all([
+      store.read(`waybi/circles/${cid}/meta`),
+      store.read(`waybi/circles/${cid}/members/${uid}`),
+    ]);
     // A circle removed meanwhile takes its code with it, as its removal does.
-    if ((await store.read(`waybi/circles/${cid}/meta`)) === null) {
+    if (stillMeta === null) {
       await removeCircleInvites(store, cid);
       throw new InviteRefusal('gone');
+    }
+    // Someone taken out of the circle meanwhile never gets a code that would let them back in.
+    if (readMemberRecord(stillMe) === null) {
+      await withdrawCode(store, cid, code);
+      throw new InviteRefusal('not-a-member');
     }
     return { code, expiresAt: invite.expiresAt };
   };
   return attempt(3);
+}
+
+/** Takes one code back, leaving the circle's entry alone when a newer code has replaced it. */
+async function withdrawCode(store: SharingStore, cid: string, code: string) {
+  await store.write(`waybi/invites/${code}`, null);
+  await store.transaction(`waybi/circleInvites/${cid}`, (stored) =>
+    stored === null || asRecord(stored).code === code ? null : undefined,
+  );
 }
 
 async function claimFreshCode(

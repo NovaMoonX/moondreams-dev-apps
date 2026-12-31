@@ -3,13 +3,23 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 - tapOn:
     id: open-your-places
 - extendedWaitUntil:
     visible: Your places
     timeout: 10000
+# Newest first, folded after three: since Buoy joined the test data (#1886) Work sits under "Show 2 more places".
+# Open the fold when it shows, as a person would (0.1.6's release run, Dec 28).
+- runFlow:
+    when:
+      visible: Show [0-9]{1,2} more places
+    commands:
+      - tapOn: Show [0-9]{1,2} more places
 - extendedWaitUntil:
     visible:
       id: your-place-Work

@@ -1,0 +1,102 @@
+# Alerts for you about Kai and Sam and Alerts about you (MVP 16), on the seed that lib/start.yaml loads (lib/50-alerts.js
+# adds these): Kai's three places with Arrives on at Home, a chip turned on and off again (a real write under the
+# rules), then who can hear about you. Alerts for you opens by link, since the person page that links to it is another
+# PR; Alerts about you opens from the Sharing tab. Ends on the map tab.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+
+- openLink: waybi://alerts/seed-kai
+- extendedWaitUntil:
+    visible:
+      id: alerts-for-screen
+    timeout: 20000
+- extendedWaitUntil:
+    visible: Alerts about Kai
+    timeout: 10000
+- assertVisible:
+    id: alert-arrive-seedplace-home
+    checked: true
+- assertVisible:
+    id: alert-leave-seedplace-home
+    checked: false
+# Kai is in Family and Friends: each circle's places under its own name and picture, so two places called Home can be
+# told apart (build lane, #2020's review).
+- assertVisible:
+    id: alerts-group-seed-circle-family
+- takeScreenshot: alerts-for-kai
+# The page shows three places, then "Show N more places". With the places seed's other places (Corner cafe, Corner
+# store) ahead of it by name, Park is behind that button (#2008's run on Dec 28), so open the rest and bring it up.
+- runFlow:
+    when:
+      visible: Show .* more places
+    commands:
+      - tapOn: Show .* more places
+- scrollUntilVisible:
+    element:
+      id: alert-leave-seedplace-park
+    direction: DOWN
+    centerElement: true
+- assertVisible: Park
+- tapOn:
+    id: alert-leave-seedplace-park
+- assertVisible:
+    id: alert-leave-seedplace-park
+    checked: true
+- tapOn:
+    id: alert-leave-seedplace-park
+- assertVisible:
+    id: alert-leave-seedplace-park
+    checked: false
+
+# Sam is only in Friends: one list and no circle heading, as before.
+- openLink: waybi://alerts/seed-sam
+- extendedWaitUntil:
+    visible: Alerts about Sam
+    timeout: 10000
+- assertNotVisible:
+    id: alerts-group-seed-circle-friends
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: alerts-for-sam-one-circle
+
+- openLink: waybi://sharing
+- extendedWaitUntil:
+    visible: What each circle sees
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: open-alerts-about-you
+    direction: DOWN
+- tapOn:
+    id: open-alerts-about-you
+- extendedWaitUntil:
+    visible:
+      id: alerts-about-you-screen
+    timeout: 10000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 10000
+- takeScreenshot: alerts-about-you
+- tapOn: By place
+# Two places with one name in a circle (your School and Kai's) say who added each (Dec 30).
+- scrollUntilVisible:
+    element: Added by Kai
+    direction: DOWN
+- assertVisible: Added by you
+- scrollUntilVisible:
+    element:
+      id: heard-here-seed-circle-friends-seedplace-park
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: heard-here-seed-circle-friends-seedplace-park
+    checked: false
+- takeScreenshot: alerts-about-you-by-place
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- tapOn:
+    id: tab-map

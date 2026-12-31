@@ -1,6 +1,6 @@
 # Last seen (Dec 24): a spot their phone sent a while ago never reads as where they are now. Kai shares On the map in
 # Family. 01: Kai's phone last sent a spot 17 hours ago (the gray pin with a clock, "Last seen near ...").
-# 02: 50 minutes ago (the dashed amber pin, "Last seen near ..."). 03: a rough first spot from a minute ago, 900 m
+# 02: 50 minutes ago (the faded pin, "Last seen near ..."). 03: a rough first spot from a minute ago, 900 m
 # sure, after the phone was quiet (#1853): "Around ...".
 appId: dev.moondreams.waybi
 ---
@@ -68,12 +68,28 @@ appId: dev.moondreams.waybi
 - takeScreenshot: 03-rough-spot
 # The pins themselves, from the components screen, since CI's emulator draws no map pins: recent, quiet past its mark (45 min for a still phone), hours old.
 - openLink: waybi://dev/components
+- extendedWaitUntil:
+    visible: Components
+    timeout: 20000
+# Not centred: with "Your pin" above it now (#2022), centring the row kept the scroll going until the time ran out
+# though the row was on screen (screens-5, light).
+# Scrolled by text first, then the row (kept as its own view, collapsable={false}): at large text the row was on screen
+# and still never counted as seen (#2022's second run, OnePlus 12).
+# The test-only components page is long at large text: at the OnePlus 12 size the scroll ran out of its 15 seconds
+# before the line (c74f6a171's full run). More time, and half the line on screen is enough, since it wraps.
+- scrollUntilVisible:
+    element: 'Pins as the map draws them.*'
+    direction: DOWN
+    timeout: 45000
+    visibilityPercentage: 50
 - scrollUntilVisible:
     element:
       id: pin-samples
     direction: DOWN
-    timeout: 15000
-    centerElement: true
+    timeout: 10000
+    visibilityPercentage: 90
+- waitForAnimationToEnd:
+    timeout: 3000
 - assertVisible:
     id: pin-last-seen-badge
 - takeScreenshot: 04-pins

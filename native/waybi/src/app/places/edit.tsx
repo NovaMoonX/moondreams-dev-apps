@@ -6,6 +6,7 @@ import {
   useActionModal,
   useToast,
 } from '@moondreams/native-ui';
+import { hasBlockedWord, NOT_ALLOWED_NAME } from '@shared/waybi/words';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -19,7 +20,7 @@ import {
 import { useKeyboardState } from 'react-native-keyboard-controller';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { BackButton, goBack, useAndroidBack } from '@/circles/parts';
+import { goBack, PageHeader, useAndroidBack } from '@/circles/parts';
 import { memberName, OFFLINE_LINE, OfflineError } from '@/data/circles';
 import {
   changeLeftPlace,
@@ -59,8 +60,13 @@ type Params = {
   radiusM?: string;
   pid?: string;
   cid?: string;
+  /** What kind of place the address search found (`commercial.supermarket`), for its picture. */
+  category?: string;
   /** The place's address so far: what the search found, or the street a pin is near. */
   address?: string;
+  /** A new place where someone else is now: them, and the one circle it goes in (`circles` isn't asked then). */
+  forUid?: string;
+  forCid?: string;
   /** Waybi had no spot for the person, so the pin starts on a map of the whole country. */
   noSpot?: string;
 };
@@ -97,6 +103,7 @@ export default function EditPlace() {
   const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
+  const isUnkind = hasBlockedWord(name);
   const isChanged =
     center.lat !== start.lat ||
     center.lng !== start.lng ||
@@ -137,7 +144,7 @@ export default function EditPlace() {
     kind:
       params.kind && name === params.name
         ? asKind(params.kind)
-        : kindForName(name),
+        : kindForName(name, params.category),
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -148,18 +155,21 @@ export default function EditPlace() {
     setIsSaving(true);
     const address = await addressNow();
     setIsSaving(false);
-    router.push({
-      pathname: '/places/circles',
-      params: {
-        pid: newPid,
-        name: cleanName ?? '',
-        kind: kindForName(name),
-        lat: String(center.lat),
-        lng: String(center.lng),
-        radiusM: String(radiusM),
-        address,
-      },
-    });
+    const place = {
+      pid: newPid,
+      name: cleanName ?? '',
+      kind: kindForName(name, params.category),
+      lat: String(center.lat),
+      lng: String(center.lng),
+      radiusM: String(radiusM),
+      address,
+    };
+    if (params.forUid && params.forCid)
+      router.push({
+        pathname: '/places/from-spot',
+        params: { ...place, uid: params.forUid, cid: params.forCid },
+      });
+    else router.push({ pathname: '/places/circles', params: place });
   };
 
   const save = async () => {
@@ -226,12 +236,12 @@ export default function EditPlace() {
     <Screen
       // The map takes drags; a page that scrolls would take them first on Android.
       scroll={false}
-      className='gap-4 pt-14'
+      className='gap-4 pt-3'
       footer={
         <Button
           size='full'
           testID='place-next'
-          disabled={!cleanName || isSaving || (!isNew && !loaded)}
+          disabled={!cleanName || isUnkind || isSaving || (!isNew && !loaded)}
           loading={isSaving}
           onPress={isNew ? next : save}
         >
@@ -239,16 +249,10 @@ export default function EditPlace() {
         </Button>
       }
     >
-      <View className='flex-row items-center gap-3'>
-        <BackButton onPress={leave} />
-        <Text
-          accessibilityRole='header'
-          numberOfLines={1}
-          className='font-title text-foreground flex-1 text-2xl'
-        >
-          {isNew ? 'Name this place' : `Change ${params.name ?? 'place'}`}
-        </Text>
-      </View>
+      <PageHeader
+        title={isNew ? 'Name this place' : `Change ${params.name ?? 'place'}`}
+        onBack={leave}
+      />
 
       <View
         testID='place-map-fold'
@@ -296,6 +300,7 @@ export default function EditPlace() {
             placeholder='Name it, like Home'
             maxLength={40}
             accessibilityLabel='Place name'
+            errorMessage={isUnkind ? NOT_ALLOWED_NAME : undefined}
           />
           <View className='flex-row flex-wrap gap-2'>
             {QUICK_PLACE_NAMES.map((quick) => {
@@ -329,8 +334,10 @@ export default function EditPlace() {
         </View>
 
         <View className='gap-1'>
-          <View className='flex-row items-baseline'>
-            <Text className='font-sans-extrabold text-foreground flex-1 text-base'>
+          {/* The size goes under the heading when both don't fit on one line, with a gap when they do (Dec 30: at the
+              largest text they touched, "How big is this place?Block, 500 ft"). */}
+          <View className='flex-row flex-wrap items-baseline justify-between gap-x-3'>
+            <Text className='font-sans-extrabold text-foreground text-base'>
               How big is this place?
             </Text>
             <Text className='text-muted-foreground font-sans text-sm'>
@@ -339,11 +346,9 @@ export default function EditPlace() {
                 : (formatDistance(radiusM, unit) ?? '')}
             </Text>
           </View>
+          {/* No hint under it: the size's name above and the ring on the map show what it does (owner: no helper text
+              for what the screen already shows; the hint was cut on the folded Fold, Dec 28). */}
           <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
-          <Text className='text-muted-foreground font-sans text-[13px]'>
-            Tap a size or slide in between. You count as here once you&apos;re
-            inside the circle.
-          </Text>
         </View>
       </ScrollView>
     </Screen>

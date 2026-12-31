@@ -149,7 +149,7 @@ export const router = createBrowserRouter([
           return { Component: SharedPinch };
         },
       },
-      // Waybi is a phone app: these are its product page, privacy policy and account deletion page, with its own
+      // Waybi is a phone app: these are its product page, privacy policy, rules and account deletion page, with its own
       // header and no site menu (Layout's OWN_CHROME_PREFIXES). They arrive prerendered (src/prerender/pages.ts), and
       // KeepPrerendered keeps that HTML on screen while their code loads.
       {
@@ -166,6 +166,14 @@ export const router = createBrowserRouter([
         lazy: async () => {
           const { WaybiPrivacy } = await import('@screens/waybi');
           return { Component: WaybiPrivacy };
+        },
+      },
+      {
+        path: 'waybi/rules',
+        HydrateFallback: KeepPrerendered,
+        lazy: async () => {
+          const { WaybiRules } = await import('@screens/waybi');
+          return { Component: WaybiRules };
         },
       },
       {

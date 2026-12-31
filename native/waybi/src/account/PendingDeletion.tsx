@@ -1,4 +1,6 @@
 import { Button, useToast } from '@moondreams/native-ui';
+import { getApp } from '@react-native-firebase/app';
+import { getAuth } from '@react-native-firebase/auth';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -33,6 +35,10 @@ export function usePendingDeletion(uid: string | null): {
       (pending) => setState({ uid, pending }),
       (error) => {
         setState({ uid, pending: null });
+        // Signing out (from the rules screen, say) ends read access before this listener is let go, so the database
+        // refuses it once more. That refusal is about an account no longer signed in here: nothing to tell the person
+        // (#2022's counting run, Dec 29: the error showed on the welcome screen on a Fold 8 after Sign out).
+        if (getAuth(getApp()).currentUser?.uid !== uid) return;
         showError(
           "Couldn't check whether your account is set to be deleted.",
           error,
@@ -80,7 +86,7 @@ export function PendingDeletionCard({ pending }: { pending: PendingDeletion }) {
 
   if (pending.startedAt !== null)
     return (
-      <View className='bg-muted gap-1 rounded-2xl p-4'>
+      <View testID='pending-deletion' className='bg-muted gap-1 rounded-2xl p-4'>
         <Text className='font-sans-extrabold text-foreground text-base'>
           Waybi is deleting your account
         </Text>
@@ -91,7 +97,7 @@ export function PendingDeletionCard({ pending }: { pending: PendingDeletion }) {
     );
 
   return (
-    <View className='bg-muted gap-3 rounded-2xl p-4'>
+    <View testID='pending-deletion' className='bg-muted gap-3 rounded-2xl p-4'>
       <View className='gap-1'>
         <Text className='font-sans-extrabold text-foreground text-base'>
           {`Waybi deletes your account on ${deletionDay(pending.deleteAt)}`}

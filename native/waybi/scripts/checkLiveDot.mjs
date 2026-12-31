@@ -9,13 +9,18 @@ import { formatAge, readFreshness } from '../src/data/freshness.ts';
 import { slowedExplainer, viewerPausedLine } from '../src/live/liveCopy.ts';
 import {
   GLIDE_FRAME_MS,
+  GLIDE_MAX_MS,
+  GLIDE_MIN_MS,
   GLIDE_MS,
+  glideMsFor,
   glideAt,
   glideFrame,
   LIVE_MOVING_MS,
   LIVE_STILL_MS,
   liveDetail,
   pinLook,
+  pinPhotoLook,
+  remakeAfterLoad,
   readLiveDot,
   readLiveRecord,
   readsFor,
@@ -237,6 +242,16 @@ const cases = [
   [
     'a glide starts where the dot was and ends on the new spot',
     () => {
+      // The glide fills the time between two received spots, so every second reads as one smooth move, never past
+      // the newest spot; a late update leaves the dot where it last was (Dec 28).
+      assert.equal(glideMsFor(1_000), 1_000);
+      assert.equal(glideMsFor(2_000), 2_000);
+      assert.equal(glideMsFor(9_000), GLIDE_MAX_MS, 'a late update glides no longer than 2 s');
+      assert.equal(glideMsFor(50), GLIDE_MIN_MS);
+      assert.equal(glideMsFor(null), GLIDE_MS);
+      assert.equal(glideMsFor(-5), GLIDE_MS);
+      assert.deepEqual(glideFrame(999, 900, 33, 1_000).done, false, 'a 1 s glide is still going at 999 ms');
+      assert.deepEqual(glideFrame(1_000, 900, 33, 1_000), { draw: true, t: 1, done: true });
       assert.deepEqual(glideAt([0, 0], [1, 2], 0), [0, 0]);
       assert.deepEqual(glideAt([0, 0], [1, 2], 1), [1, 2]);
       assert.deepEqual(glideAt([0, 0], [1, 2], 3), [1, 2]);
@@ -292,9 +307,25 @@ const cases = [
       const look = (freshness, extra = {}) => pinLook({ freshness, slowed: false, name: 'Kai', ...extra });
       assert.notEqual(look('live'), look('recent'), 'Live to recent changes size, and a redraw in place can be left half drawn');
       assert.notEqual(look('live'), look('lastKnown'), 'Live to an old spot left a plain green dot (Dec 24)');
-      assert.notEqual(look('gettingOld'), look('lastKnown'), 'dashed amber to gray is the same size');
+      assert.notEqual(look('gettingOld'), look('lastKnown'), 'faded to gray ring is the same size');
       assert.notEqual(look('recent'), look('recent', { slowed: true }), 'the slowed badge adds no size');
       assert.notEqual(look('recent', { name: null }), look('recent'), 'a new initial adds no size');
+      // #2008's pictures (Dec 28): the pin kept the initial after the photo loaded, while the list showed the photo.
+      assert.notEqual(look('recent', { photo: 'loading' }), look('recent', { photo: 'ready' }), 'a photo loading in adds no size');
+      assert.notEqual(look('recent'), look('recent', { photo: 'ready' }), 'a photo set later adds no size');
+      // #2019's pictures (Dec 28): your own pin, made before the map was ready, kept its initial with the photo loaded.
+      assert.equal(pinPhotoLook(true, true, false), 'loading', 'a photo loaded before the map is ready already reads ready');
+      assert.equal(pinPhotoLook(true, true, true), 'ready', 'a loaded photo once the map is ready never reads ready');
+      assert.equal(pinPhotoLook(false, false, false), 'none', 'no photo reads as a photo');
+      assert.notEqual(
+        look('recent', { photo: pinPhotoLook(true, true, false) }),
+        look('recent', { photo: pinPhotoLook(true, true, true) }),
+        'the map turning ready leaves a pin made before it as it was',
+      );
+      // A pin made after the map is ready, with its photo already loaded, gets no change of look, so the first load inside
+      // it makes it again once, and only once.
+      assert.equal(remakeAfterLoad(false).remake, true, 'a photo loading inside a pin never makes the pin again');
+      assert.equal(remakeAfterLoad(remakeAfterLoad(false).remade).remake, false, 'the made-again pin makes itself again forever');
     },
   ],
 ];

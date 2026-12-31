@@ -10,7 +10,7 @@ import { Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import {
-  BackButton,
+  PageHeader,
   Copy,
   goBack,
   GroupHeading,
@@ -25,6 +25,7 @@ import { CircleSwitches } from '@/places/CircleSwitches';
 import { circlesLine, Group, SwitchRow } from '@/places/parts';
 import { PlaceMap } from '@/places/PlaceMap';
 import { sizeLabel, spotLine, type VisiblePlace } from '@/places/placeModel';
+import { rememberNewPlaceShown } from '@/places/suggestionsStore';
 import { type PlacesView, usePlaces } from '@/places/usePlaces';
 import { usePutInCircle } from '@/places/usePutInCircle';
 
@@ -216,7 +217,6 @@ function CirclePlace({ place, view, uid, onRemoving }: PartProps) {
           line={unseenLine}
           value={isHeard}
           onChange={setHeard}
-          isLast
         />
       </Group>
       {place.isLeft && first ? (
@@ -292,6 +292,12 @@ export default function PlaceScreen() {
   const left = useRef(false);
   useAndroidBack(goBack);
 
+  // Seen here (from the notification that it was added, say), so the map doesn't tell them about it as new as well.
+  const seenKey = place && !place.isMine ? place.key : null;
+  useEffect(() => {
+    if (seenKey) void rememberNewPlaceShown(seenKey);
+  }, [seenKey]);
+
   // Gone (removed, here or by someone else, or no longer shared with the person): this screen goes back by itself,
   // but only while it's in front, so a screen opened over it is never popped.
   useEffect(() => {
@@ -308,7 +314,7 @@ export default function PlaceScreen() {
     goBack();
   }, [loaded, place, isFocused, key, places.length, showError, addToast]);
 
-  if (!place) return <Screen className='pt-14'>{null}</Screen>;
+  if (!place) return <Screen className='pt-3'>{null}</Screen>;
   const names = circles
     .filter((circle) => place.circleIds.includes(circle.cid))
     .map((circle) => circle.name);
@@ -327,15 +333,9 @@ export default function PlaceScreen() {
   };
 
   return (
-    <Screen className='gap-4 pt-14'>
-      <BackButton />
+    <Screen className='gap-4 pt-3'>
       <View className='gap-1'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          {place.name}
-        </Text>
+        <PageHeader title={place.name} />
         {/* With no address, the spot's map numbers, labelled so nobody wonders what they are. Long-press copies the
             address or just the numbers, for a map app. */}
         {place.address ? (

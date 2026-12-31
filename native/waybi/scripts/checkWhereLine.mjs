@@ -4,21 +4,21 @@
 // names read from the map's features; and how often the server is asked. The app has no test runner, so this runs the
 // pure functions with Node's type stripping. Run: npm run -s where-line:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { formatDistance } from '../src/lib/units.ts';
 import {
-  askServerNow,
-  cellKey,
   formatSpeed,
   isMoving,
-  mergeNames,
   metersBetween,
+  namesFromTiles,
+  NAME_ZOOM,
+  tileAt,
+  tilesFor,
   namesFromFeatures,
-  needsServer,
   placeAt,
   roadName,
   roadRef,
-  SERVER_MOVING_MS,
   whereLine,
 } from '../src/map/whereLine.ts';
 
@@ -84,6 +84,12 @@ check('moving with no road name yet: "On the move", never a road they aren\'t on
   assert.equal(line({ freshness: 'live', moving: true, speedMps: null, names: null }), 'On the move');
 });
 
+check('moving with a rough spot names no road: it can be a street away (Nova, Dec 29: no exactness line says so now)', () => {
+  const rough = { freshness: 'live', moving: true, speedMps: 12, accuracyM: 180, names: names({ road: 'Elm Street' }) };
+  assert.equal(line(rough), 'On the move · 27 mph');
+  assert.equal(line({ ...rough, accuracyM: 20 }), 'On Elm Street · 27 mph');
+});
+
 check('speed above a walk counts as moving even when the record doesn\'t say so; an old spot never moves', () => {
   assert.equal(isMoving({ freshness: 'live', moving: null, speedMps: 3 }), true);
   assert.equal(isMoving({ freshness: 'recent', moving: false, speedMps: 1.4 }), false);
@@ -105,8 +111,14 @@ check('the town shows only when it isn\'t the viewer\'s own (or the viewer\'s is
   assert.equal(line({ names: roundRock, viewer: { spot: VIEWER, town: null } }), 'Near Main Street, Round Rock');
   assert.equal(
     line({ freshness: 'live', moving: true, speedMps: 27.7, names: names({ road: 'I-35', town: 'Round Rock' }) }),
-    'On I-35 · 62 mph, Round Rock',
+    'On I-35, Round Rock · 62 mph',
   );
+});
+
+check('moving: the speed comes after the street and town, never between them', () => {
+  const moving = { freshness: 'live', moving: true, speedMps: 1.34, names: names({ road: 'Brooklyn Avenue', town: 'New York' }) };
+  assert.equal(line(moving), 'On Brooklyn Avenue, New York · 3 mph');
+  assert.equal(line({ ...moving, names: names({ road: null, town: 'New York' }) }), 'On the move, New York · 3 mph');
 });
 
 check('"Near you" within about 0.2 miles; nothing about distance up to 1 mile', () => {
@@ -127,8 +139,9 @@ check('miles away only past 1 mile, in the viewer\'s units, never a bare "m"', (
     assert.doesNotMatch(shown, /\d m\b/);
 });
 
-check('not known yet: "Finding where they are…"; known with no name: the distance, or a plain line', () => {
-  assert.equal(line({ names: null }), 'Finding where they are…');
+check('names not here yet, or no name: the distance or a plain line, never "Finding" (no signal can last hours)', () => {
+  assert.equal(line({ names: null, spot: north(700) }), '0.4 mi away');
+  assert.equal(line({ names: null, viewer: { spot: null, town: null } }), 'Their spot is on the map');
   assert.equal(line({ names: null, waiting: 'Staying put' }), 'Staying put');
   assert.equal(line({ names: null, waiting: 'Staying put', places: [HOME] }), 'At Home');
   assert.equal(line({ names: names(), spot: north(700) }), '0.4 mi away');
@@ -165,6 +178,9 @@ check('road names: a highway by its number, a street by its name', () => {
   assert.equal(roadName({ class: 'motorway', name: 'North Interregional Highway', ref: 'I 35' }), 'I-35');
   assert.equal(roadName({ class: 'minor', name: '2nd Street', ref: null }), '2nd Street');
   assert.equal(roadName({ class: 'primary', name: null, ref: 'TX 71' }), 'TX 71');
+  // A road known only by its number, as the map data has California's 20: never "Near 20".
+  assert.equal(roadName({ class: 'primary', name: null, ref: '20' }), 'Route 20');
+  assert.equal(roadName({ class: 'trunk', name: 'Ukiah Road', ref: '20;101' }), 'Route 20');
   assert.equal(roadName({ class: 'minor', name: '  ' }), null);
 });
 
@@ -205,17 +221,55 @@ check('names from the map\'s features: the nearest road, spot, park and town wit
   assert.deepEqual(namesFromFeatures(spot, { roads: [{ properties: { name: 'X' }, geometry: null }], spots: [], parks: [], towns: [] }), names());
 });
 
-check('the server is asked only when the map names no road or spot, once a square, every 30 s while moving', () => {
-  assert.equal(needsServer(names({ town: 'Austin' })), true);
-  assert.equal(needsServer(names({ road: '2nd Street' })), false);
-  assert.deepEqual(mergeNames(names({ town: 'Austin' }), names({ road: 'Maple Avenue', town: 'Ignored' })), names({ road: 'Maple Avenue', town: 'Austin' }));
-  assert.equal(askServerNow({ askedCell: true, moving: false, lastAskMs: null, nowMs: 0 }), false);
-  assert.equal(askServerNow({ askedCell: false, moving: false, lastAskMs: 5, nowMs: 6 }), true);
-  assert.equal(askServerNow({ askedCell: false, moving: true, lastAskMs: 0, nowMs: SERVER_MOVING_MS - 1 }), false);
-  assert.equal(askServerNow({ askedCell: false, moving: true, lastAskMs: 0, nowMs: SERVER_MOVING_MS }), true);
-  assert.equal(cellKey({ lat: 30.26721, lon: -97.74309 }), cellKey({ lat: 30.26739, lon: -97.74281 }));
-  assert.notEqual(cellKey({ lat: 30.2672, lon: -97.7431 }), cellKey({ lat: 30.2685, lon: -97.7431 }));
-  assert.ok(Math.abs(metersBetween(VIEWER, north(1000)) - 1000) < 1);
+check('one spot, one name: read from the map data at zoom 14, never from what the viewer\'s map draws', () => {
+  // The names take only the spot and its tiles: no zoom, screen size or drawn labels (#1791 read the drawn map).
+  const hook = readFileSync(new URL('../src/map/useWhereNames.ts', import.meta.url), 'utf8');
+  assert.equal(/queryRenderedFeatures|\.project\(|getZoom|width|height/.test(hook), false);
+  // The tiles a spot needs are the same however it is asked for.
+  const spot = { lat: 30.2672, lon: -97.7431 };
+  const views = [
+    { zoom: 11, width: 412, height: 915 },
+    { zoom: 15, width: 475, height: 751 },
+    { zoom: 18, width: 731, height: 979 },
+  ];
+  const tilesEach = views.map(() => tilesFor(spot).map((t) => `${t.z}/${t.x}/${t.y}`).join(','));
+  assert.equal(new Set(tilesEach).size, 1);
+  assert.equal(tilesFor(spot)[0].z, NAME_ZOOM);
+});
+
+check('a spot near a tile\'s edge reads the tile next door too, so a road across the line still names it', () => {
+  const at = tileAt({ lat: 30.2672, lon: -97.7431 }, NAME_ZOOM);
+  // The tile's west edge, and a spot 30 m inside it.
+  const westLon = (at.x / 2 ** NAME_ZOOM) * 360 - 180;
+  const metersPerDegLon = 111320 * Math.cos((30.2672 * Math.PI) / 180);
+  const spot = { lat: 30.2672, lon: westLon + 30 / metersPerDegLon };
+  const ids = tilesFor(spot);
+  assert.equal(ids.length, 2);
+  assert.ok(ids.some((id) => id.x === at.x - 1));
+  // A road 20 m west of the edge, so only in the tile next door: found with both tiles, missed with one.
+  const roadLon = westLon - 20 / metersPerDegLon;
+  const road = { properties: { name: 'Edge Street' }, geometry: { type: 'LineString', coordinates: [[roadLon, 30.26], [roadLon, 30.28]] } };
+  const empty = { roads: [], spots: [], parks: [], places: [] };
+  const next = { ...empty, roads: [road] };
+  assert.equal(namesFromTiles(spot, [empty, next], null).road, 'Edge Street');
+  assert.equal(namesFromTiles(spot, [empty], null).road, null);
+  // Mid-tile, one tile is enough.
+  assert.equal(tilesFor({ lat: 30.2672 + 0.003, lon: westLon + 0.01 }).length, 1);
+});
+
+check('no street close: the neighborhood ("Near Park Slope"), then the town (#1801\'s order)', () => {
+  const spot = { lat: 40.67, lon: -73.98 };
+  const hood = { properties: { name: 'Park Slope', class: 'neighbourhood' }, geometry: { type: 'Point', coordinates: [-73.979, 40.671] } };
+  const town = { properties: { name: 'Brooklyn', class: 'city' }, geometry: { type: 'Point', coordinates: [-73.95, 40.65] } };
+  const tile = { roads: [], spots: [], parks: [], places: [hood, town] };
+  const got = namesFromTiles(spot, [tile], null);
+  assert.equal(got.area, 'Park Slope');
+  assert.equal(got.town, 'Brooklyn');
+  const base = { access: 'street', spot, freshness: 'live', moving: false, speedMps: null, viewer: { spot: null, town: 'Brooklyn' }, units: 'imperial', distance: (m) => `${Math.round(m)} m` };
+  assert.equal(whereLine({ ...base, names: got }), 'Near Park Slope');
+  assert.equal(whereLine({ ...base, names: { ...got, area: null } }), 'In Brooklyn');
+  // A town only in the coarser tile still names the town.
+  assert.equal(namesFromTiles(spot, [{ ...tile, places: [hood] }], { ...tile, places: [town] }).town, 'Brooklyn');
 });
 
 console.log(`\n${passed} where-line checks passed${failed ? `, ${failed} failed` : ''}.`);

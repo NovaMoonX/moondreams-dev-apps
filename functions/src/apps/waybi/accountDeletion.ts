@@ -1,3 +1,4 @@
+import { blockPath } from './blocks.js';
 import {
   removeCircleInvites,
   syncMember,
@@ -50,6 +51,8 @@ export type AccountPort = {
   removePhone: (uid: string) => Promise<void>;
   /** Deletes one Firestore document; one already gone counts as deleted. */
   deleteDocument: (path: string) => Promise<void>;
+  /** Deletes every report they made and every report about them, pictures included; throws when any is left. */
+  deleteReports: (uid: string) => Promise<void>;
 };
 
 export type DeletionLog = SharingLog & {
@@ -72,6 +75,7 @@ export const PERSON_NODES = [
   'stream', // Live record (#1680)
   'points', // day history points
   'history', // day history (#1698)
+  'historyWork', // where working out today's day got to (server-only)
   'visits', // place arrivals and leavings (#1707)
   'devices', // push tokens (#1705)
   'alertsFor', // alerts waiting for them (#1708)
@@ -84,13 +88,22 @@ export const PERSON_NODES = [
   'historyShared', // the shared copy of their day history (#1698)
   'historyOff', // whom they turned day history off for (#1698)
   'breaks', // their breaks kept for day history, server-only (#1698)
+  'rulesOk', // which rules they agreed to, and when
+  'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
+  'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`
+  'reportSends', // how many they sent today, and the keys of what they sent
   'liveWanted', // their own level, break and Go Live per circle, for their phone's Live (server-only writes)
+  'settings', // their own settings, such as being told when their location stops updating
+  'quietPhones', // the server's note of a quiet phone and the notifications sent about it (server-only)
+  'watchMode', // "I only want to see my people", kept on the account (#1759)
+  'placeQuietEnded', // when they last turned a place's "People can hear when I'm here" back on, for arrival alerts (server-only)
+  'visitQuiet', // when they last stopped being Hidden or on a break, per circle, for arrival alerts (server-only)
 ] as const;
 
 /**
  * Their id as the second key under someone else's: what others asked to hear about them, the asks to check in they
- * made, and others' day history switches that name them. Cleared for everyone they were in a circle with, shared
- * with or were granted by, read before they leave.
+ * made, and others' day history switches that name them. Cleared under everyone who holds one (`holdersOf`), so
+ * someone they stopped sharing with before they deleted their account is cleared too, not only today's contacts.
  */
 export const PERSON_KEYS_UNDER_OTHERS = [
   (other: string, uid: string) => `waybi/alertsFor/${other}/${uid}`, // #1708
@@ -108,7 +121,11 @@ export const NODES_NOT_KEYED_BY_PERSON = [
   'circleInvites', // keyed by circle: its current code; the sweep removes a code the person made (#1655)
   'invites', // keyed by code: a code the person made goes with them, the rest stay with their circles (#1655)
   'circlePhotos', // keyed by circle: leaving a circle removes their copy there (#1765)
+  'problemReports', // keyed by number: theirs go by `deleteReports`, with their pictures
+  'personReports', // the same, theirs and the ones about them
+  'circlePicture', // keyed by circle: the circle's own picture; leaving a circle removes a photo they gave it
   'meta',
+  'jobRuns', // keyed by job name: when each scheduled job last finished well, no one's data (jobRuns.ts)
 ] as const;
 
 /**
@@ -339,6 +356,27 @@ async function contactsOf(store: SharingStore, uid: string) {
   return [...new Set(lists.flat())].filter((other) => other !== uid).sort();
 }
 
+/**
+ * Everyone whose records under PERSON_KEYS_UNDER_OTHERS still name them, found by reading those nodes: someone they
+ * left a circle with, or stopped sharing with, is no longer a contact but can still hold one. Each node holds small
+ * settings and ask times, read once per deletion.
+ */
+async function holdersOf(store: SharingStore, uid: string): Promise<string[]> {
+  const holders = new Set<string>();
+  await Promise.all(
+    PERSON_KEYS_UNDER_OTHERS.map(async (path) => {
+      // The node is the path up to the holder's key: waybi/alertsFor, waybi/checkIns, waybi/historyOff.
+      const node = path('\u0000', uid).split('/\u0000/')[0];
+      const tree = await store.read(node);
+      if (!tree || typeof tree !== 'object') return;
+      for (const other of Object.keys(tree)) {
+        if (other !== uid && (await store.read(path(other, uid))) !== null) holders.add(other);
+      }
+    }),
+  );
+  return [...holders];
+}
+
 /** Clears their id under each contact's alerts, check-in asks and day history switches. */
 async function clearUnderOthers(
   store: SharingStore,
@@ -349,6 +387,31 @@ async function clearUnderOthers(
     contacts.flatMap((other) =>
       PERSON_KEYS_UNDER_OTHERS.map((path) =>
         store.write(path(other, uid), null),
+      ),
+    ),
+  );
+}
+
+/**
+ * What happens to the blocks other people made of them. A block can outlast every circle the two shared, so all of
+ * them are looked through. Gone with the sign-in; where the sign-in is kept for the site's other apps the block stays,
+ * without their name, or deleting and coming back would be a way out of it.
+ */
+async function settleBlocksOf(
+  store: SharingStore,
+  uid: string,
+  { keepSignIn }: { keepSignIn: boolean },
+) {
+  const all = await store.read('waybi/blocks');
+  if (typeof all !== 'object' || all === null) return;
+  const owners = Object.entries(all)
+    .filter(([, people]) => keysOf(people).includes(uid))
+    .map(([owner]) => owner);
+  await Promise.all(
+    owners.map((owner) =>
+      store.write(
+        keepSignIn ? `${blockPath(owner, uid)}/name` : blockPath(owner, uid),
+        null,
       ),
     ),
   );
@@ -366,7 +429,7 @@ async function clearGrants(store: SharingStore, uid: string) {
 /**
  * Deletes one due account: their places in their circles settled by their answer (`settlePlaces`), out of every circle (an emptied circle is removed the way leaving removes it), every
  * direct share both ways, every grant, their id under their contacts' alerts, asks and switches
- * (`PERSON_KEYS_UNDER_OTHERS`), everything under their own id (`PERSON_NODES`) and their Waybi documents in
+ * (`PERSON_KEYS_UNDER_OTHERS`), every report they made and every one about them with its picture, everything under their own id (`PERSON_NODES`) and their Waybi documents in
  * Firestore, then the sign-in account with its phone
  * number. The request goes last, so a run that fails part way leaves it started and the next sweep finishes the job;
  * every step is safe to run again. Returns null when the request was cancelled or isn't due.
@@ -386,12 +449,15 @@ export async function deleteAccount(
   const circles = await leaveCircles(store, uid, log);
   const shares = await endDirectShares(store, uid);
   await clearGrants(store, uid);
-  await clearUnderOthers(store, uid, contacts);
+  const holders = await holdersOf(store, uid);
+  await clearUnderOthers(store, uid, [...new Set([...contacts, ...holders])]);
+  await account.deleteReports(uid);
   await Promise.all(personPaths(uid).map((path) => store.write(path, null)));
   await Promise.all(
     personDocuments(uid).map((path) => account.deleteDocument(path)),
   );
   const keepSignIn = await account.usesOtherApps(uid);
+  await settleBlocksOf(store, uid, { keepSignIn });
   await (keepSignIn ? account.removePhone(uid) : account.deleteUser(uid));
   await store.transaction(deletionPath(uid), (current) =>
     current === null || readDeletion(current)?.startedAt != null

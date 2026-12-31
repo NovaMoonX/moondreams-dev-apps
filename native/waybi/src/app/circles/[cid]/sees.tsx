@@ -6,8 +6,9 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { splitBlocked } from '@/blocks/blockModel';
 import { alsoElsewhereLine, breakUntilLine, stillSeesLine } from '@/circles/breakCopy';
-import { BackButton, Copy, goBack, GroupHeading, useAndroidBack } from '@/circles/parts';
+import { Copy, goBack, PageHeader, GroupHeading, useAndroidBack } from '@/circles/parts';
 import { LevelPicker } from '@/circles/LevelPicker';
 import { NotSentYet, STILL_SEES, stillSees, useNotSentShown } from '@/circles/NotSentYet';
 import {
@@ -18,9 +19,12 @@ import {
   useNowUntil,
   useOtherCircles,
 } from '@/circles/useCircleSees';
+import { useMyBlocks } from '@/data/blocks';
 import { type BreakChoice, onBreak } from '@/data/breakTimes';
-import { peopleLine, useCircle, useMyCircleIds } from '@/data/circles';
+import { useCircle, useMyCircleIds } from '@/data/circles';
+import { peopleLine } from '@/data/peopleLine';
 import type { SharingLevel } from '@/data/sharing';
+import { isRefusal } from '@/data/patientWatch';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveBatteryNote } from '@/live/liveCopy';
 import { useStillOnServer, useWaitingBreak, useWaitingLevel, useWaitingSet } from '@/data/pendingChoices';
@@ -47,6 +51,7 @@ export default function CircleSeesScreen() {
   const { cids } = useMyCircleIds(uid || null);
   const { others, error: othersError } = useOtherCircles(uid, cids, cid);
   const places = useHeardPlaces(uid, cid);
+  const { blocks } = useMyBlocks(uid || null);
   const showError = useShowError();
   const { addToast } = useToast();
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -74,7 +79,8 @@ export default function CircleSeesScreen() {
   // Removed from the circle, or it is gone: its reads are refused, and there is nothing left to show.
   useEffect(() => {
     if (!error) return;
-    showError("You're no longer in this circle.", error);
+    // Taken out of it: the sheet on the screen under this one says so (src/circles/RemovedFromCircle.tsx).
+    if (!isRefusal(error)) showError("Couldn't load this circle. Try again.", error);
     goBack();
   }, [error, showError]);
 
@@ -112,20 +118,18 @@ export default function CircleSeesScreen() {
       : `Once this is sent, **${name}** sees nothing of you, so a break wouldn't change anything for them.`
     : [
         `People only in **${name}** see **Taking a break** instead of where you are.`,
-        alsoElsewhereLine(members ?? [], uid, othersNow, nowMs),
+        // Someone the person blocked gets nothing of theirs from any circle.
+        alsoElsewhereLine(splitBlocked(members ?? [], blocks ?? {}).seen, uid, othersNow, nowMs),
         stillSeesLine(othersNow, nowMs),
       ]
         .filter(Boolean)
         .join(' ');
 
   return (
-    <Screen className='gap-[14px] pt-14'>
+    <Screen className='gap-[14px] pt-3'>
       <View testID='circle-sees-screen' className='gap-[14px]'>
-        <BackButton />
         <View className='gap-1'>
-          <Text accessibilityRole='header' className='font-title text-foreground text-[30px] leading-[35px]'>
-            {name || ' '}
-          </Text>
+          <PageHeader title={name || ' '} />
           <Text className='text-muted-foreground font-sans text-[15px]'>
             {members ? `${peopleLine(members, uid)} · each person chooses what this circle sees of them` : ' '}
           </Text>
@@ -165,14 +169,16 @@ export default function CircleSeesScreen() {
             ) : hidden ? null : (
               <>
                 <GroupHeading>{`Take a break from ${name}`}</GroupHeading>
-                <View className='flex-row gap-2'>
+                {/* Each button as wide as its words, wrapping to a second row when they don't fit: at the largest text
+                    three equal shares split "Till morning" mid-word (#2022's run of Dec 30, OnePlus 12). */}
+                <View className='flex-row flex-wrap gap-2'>
                   {BREAKS.map((item) => (
                     <Button
                       key={item.choice}
                       testID={item.testID}
                       variant='outline'
                       size='sm'
-                      className='min-w-0 flex-1 px-1'
+                      className='grow px-3'
                       onPress={() => takeBreakFor(item.choice)}
                     >
                       {item.label}

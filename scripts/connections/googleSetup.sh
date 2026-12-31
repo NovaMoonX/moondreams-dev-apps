@@ -14,7 +14,7 @@ PROJECT=moondreams-dev-apps
 SECRET=GOOGLE_OAUTH_CLIENT
 CONSENT_PAGE="https://console.cloud.google.com/apis/credentials/consent?project=$PROJECT"
 CREDENTIALS_PAGE="https://console.cloud.google.com/apis/credentials?project=$PROJECT"
-APIS=(calendar-json.googleapis.com gmail.googleapis.com drive.googleapis.com people.googleapis.com)
+APIS=(calendar-json.googleapis.com gmail.googleapis.com drive.googleapis.com people.googleapis.com sheets.googleapis.com)
 SCOPES=(
   openid
   email
@@ -24,9 +24,10 @@ SCOPES=(
   https://www.googleapis.com/auth/contacts.readonly
   https://www.googleapis.com/auth/calendar.events
   https://www.googleapis.com/auth/calendar.app.created
+  https://www.googleapis.com/auth/drive.file
 )
 ORIGINS=(https://apps.moondreams.dev)
-REDIRECTS=(https://apps.moondreams.dev/helm)
+REDIRECTS=(https://apps.moondreams.dev/helm https://apps.moondreams.dev/admin)
 LAST_STEP=5
 # Holds only the last confirmed step and the scopes and addresses already added in the console, never a secret.
 SETUP_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/moondreams/google-setup"
@@ -133,6 +134,7 @@ scope_label() {
     */contacts.readonly) echo "read Contacts" ;;
     */calendar.events) echo "write events to a calendar" ;;
     */calendar.app.created) echo "make a calendar for the plan" ;;
+    */drive.file) echo "make files in Drive, and reach only those" ;;
     *) echo "$1" ;;
   esac
 }
@@ -157,7 +159,7 @@ else
 fi
 if (( ${#new_scopes[@]} )); then
   if printf '%s\n' "${new_scopes[@]}" | grep -q 'calendar\.\(events\|app\.created\)$'; then
-    echo "   The calendar.events and calendar.app.created scopes let a person's plan be written to one calendar they choose; every other scope is read-only."
+    echo "   The calendar.events and calendar.app.created scopes let a person's plan be written to one calendar they choose; drive.file reaches only the files the site made; every other scope is read-only."
   fi
   echo "   Open $CONSENT_PAGE, then Data access, \"Add or remove scopes\", paste into \"Manually add scopes\","
   echo "   then Add to table, Update and Save (one already in the table is simply kept)."

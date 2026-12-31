@@ -11,9 +11,12 @@ import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
+import { hasBlockedWord } from '@shared/waybi/words';
 
+import { forgetKnownCircle } from '@/circles/knownCirclesStore';
 import { makeInviteCache } from '@/data/inviteCache';
 import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
+import { watchPatiently } from '@/data/patientWatch';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 
 import {
@@ -77,10 +80,13 @@ export const LEVEL_CHOICES: readonly {
   },
 ];
 
-/** The name a circle shows for the signed-in person: their sign-in name, never an email address. */
+/**
+ * The name a circle shows for the signed-in person: their sign-in name, never an email address, and none when it has a
+ * word Waybi doesn't allow (the server does the same when they join one).
+ */
 export function memberName(user: User): string | null {
   const name = user.displayName?.trim() ?? '';
-  return name.length > 0 && !name.includes('@')
+  return name.length > 0 && !name.includes('@') && !hasBlockedWord(name)
     ? name.slice(0, CIRCLE_NAME_LIMIT)
     : null;
 }
@@ -105,7 +111,7 @@ export const OFFLINE_LINE =
  */
 export function whenConnected(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const state = { settled: false, stop: () => {} };
+    const state = { settled: false, said: 'gave no answer', stop: () => {} };
     const settle = (finish: () => void) => {
       if (state.settled) return;
       state.settled = true;
@@ -118,7 +124,8 @@ export function whenConnected(): Promise<void> {
         settle(() =>
           reject(
             new OfflineError(
-              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s`,
+              // For the error's details: a phone out of touch and a phone that never heard back need different fixes.
+              `Not connected to the database after ${CONNECT_WAIT_MS / 1000} s (it ${state.said})`,
             ),
           ),
         ),
@@ -126,6 +133,7 @@ export function whenConnected(): Promise<void> {
     );
     state.stop = onValue(ref(getDatabase(), '.info/connected'), (snapshot) => {
       if (snapshot.val() === true) settle(resolve);
+      else state.said = 'said it was offline';
     });
     if (state.settled) state.stop();
   });
@@ -218,6 +226,8 @@ export async function leaveCircle(
   alsoWrite: Record<string, unknown> = {},
 ) {
   await whenConnected();
+  // Their own leaving isn't news: only being taken out is told (src/circles/RemovedFromCircle.tsx).
+  await forgetKnownCircle(uid, cid);
   await confirmedWithin(
     update(ref(getDatabase(), 'waybi'), {
       ...alsoWrite,
@@ -282,6 +292,9 @@ export const getInvite = (cid: string) => invites.get(cid);
 
 /** Starts fetching a circle's code for the screen that shows it next (a new circle's ready screen, Invite). */
 export const prefetchInvite = (cid: string) => invites.prefetch(cid);
+
+/** Drops the code this phone holds for a circle, once taking someone out has ended it on the server. */
+export const forgetInvite = (cid: string) => invites.forget(cid);
 
 export type InviteLook = {
   cid: string;
@@ -390,9 +403,15 @@ export function useCircle(cid: string): CircleView {
         cid,
       }));
     const failed = (error: Error) => change({ error });
-    const stopMeta = watchCircleMeta(cid, (meta) => change({ meta }), failed);
-    const stopMembers = watchCircleMembers(
-      cid,
+    // Patient, like the map: a refused first read (just put back in the circle, a grant not written yet) is tried
+    // again before the screen shows an error.
+    const stopMeta = watchPatiently<CircleMeta | null>(
+      (onValue, onError) => watchCircleMeta(cid, onValue, onError),
+      (meta) => change({ meta }),
+      failed,
+    );
+    const stopMembers = watchPatiently<CircleMember[]>(
+      (onValue, onError) => watchCircleMembers(cid, onValue, onError),
       (members) => change({ members }),
       failed,
     );
@@ -404,14 +423,4 @@ export function useCircle(cid: string): CircleView {
   return state.cid === cid
     ? { meta: state.meta, members: state.members, error: state.error }
     : { meta: null, members: null, error: null };
-}
-
-/** "7 people", "Just you", "You and Ash". */
-export function peopleLine(members: CircleMember[], myUid: string): string {
-  if (members.length <= 1) return 'Just you';
-  if (members.length === 2) {
-    const other = members.find((member) => member.uid !== myUid);
-    return other?.name ? `You and ${other.name}` : '2 people';
-  }
-  return `${members.length} people`;
 }
