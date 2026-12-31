@@ -20,7 +20,7 @@ What happens to a problem someone reports in Waybi, from the shake to the fix, f
 ## The person who reports
 
 1. **They start a report.** They shake the phone and tap **Report a problem**, or tap the bug on the map, or **Report a problem** on **Your account**. **Shake to report** can be turned off there.
-2. **They say what happened.** Waybi takes a picture of the screen they were on, and it stays out until they add it. **What's sent** lists what else goes: their name, the screen's name, the phone and its settings, and Waybi's own counts and battery readings. Waybi never adds where they are or who is in their circles, though a picture they add can show it.
+2. **They say what happened.** Waybi takes a picture of the screen they were on, and it stays out until they add it. Once it is in, a tap opens it full screen. **What's sent** lists what else goes: their name, the screen's name, the phone and its settings, and Waybi's own counts and battery readings. Waybi never adds where they are or who is in their circles, though a picture they add can show it.
 3. **They tap Send.** The report is saved on the phone first. With no signal it waits there, up to 10 at once, and goes out by itself later. One that keeps failing for about two days says **Not sent**, with **Try again** and **Remove**.
 4. **They follow it in Your reports.** It says **New**, **Being fixed**, **A question for you**, **Fixed** or **Staying the same**.
 5. **They can write back** on any report. That makes it **New** again, so it gets another look, unless it is already being fixed.

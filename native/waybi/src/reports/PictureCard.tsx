@@ -1,14 +1,18 @@
-import { Button } from '@moondreams/native-ui';
-import { Image, Text, View } from 'react-native';
+import { Button, PictureViewer } from '@moondreams/native-ui';
+import { Maximize2 } from 'lucide-react-native';
+import { useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
 
 import { setPictureIn, type ReportDraft } from './draft';
 import { pictureLine } from './sentCopy';
 
 const THUMB_HEIGHT = 124;
+const PICTURE_LABEL = 'The picture of your screen';
 
-/** The picture of the screen: out of the report until the person adds it, and never shown before that. */
+/** The picture of the screen: out of the report until the person adds it, and never shown before that. Once added, a tap opens it full screen. */
 export function PictureCard({ draft }: { draft: ReportDraft }) {
   const { picture, isPictureIn, about } = draft;
+  const [isFull, setIsFull] = useState(false);
   if (picture === null)
     return (
       <View className='bg-muted rounded-[18px] p-3.5'>
@@ -30,19 +34,27 @@ export function PictureCard({ draft }: { draft: ReportDraft }) {
     );
   return (
     <View className='bg-muted flex-row items-center gap-3.5 rounded-[18px] p-3.5'>
-      <Image
+      <Pressable
         testID='picture-in'
-        source={{ uri: picture.uri }}
-        accessibilityLabel='The picture of your screen'
-        className='border-border rounded-xl border'
+        accessibilityRole='imagebutton'
+        accessibilityLabel={PICTURE_LABEL}
+        accessibilityHint='Opens it full screen'
+        onPress={() => setIsFull(true)}
+        className='border-border overflow-hidden rounded-xl border active:opacity-80'
         style={{ height: THUMB_HEIGHT, aspectRatio: picture.width / picture.height, maxWidth: '45%' }}
-      />
+      >
+        <Image source={{ uri: picture.uri }} accessibilityIgnoresInvertColors className='size-full' />
+        <View className='absolute right-1 bottom-1 size-6 items-center justify-center rounded-full bg-black/60'>
+          <Maximize2 size={13} color='white' strokeWidth={2.5} />
+        </View>
+      </Pressable>
       <View className='min-w-0 flex-1 items-start gap-2.5'>
         <Text className='text-muted-foreground font-sans text-sm'>{line}</Text>
         <Button testID='take-picture-out' size='sm' variant='outline' className='bg-background' onPress={() => setPictureIn(false)}>
           Take it out
         </Button>
       </View>
+      <PictureViewer pictures={[{ uri: picture.uri, label: PICTURE_LABEL }]} isOpen={isFull} onClose={() => setIsFull(false)} />
     </View>
   );
 }

@@ -51,6 +51,34 @@ onFlowComplete:
     timeout: 5000
 - waitForAnimationToEnd
 - takeScreenshot: 04-picture-in
+# A tap opens it full screen; Back and Close each return to the form with the words still there.
+- tapOn:
+    id: picture-in
+- extendedWaitUntil:
+    visible:
+      id: close-picture
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: 04b-picture-full
+- back
+- extendedWaitUntil:
+    notVisible:
+      id: close-picture
+    timeout: 5000
+- assertVisible: The map opened zoomed out to the whole state.
+- tapOn:
+    id: picture-in
+- extendedWaitUntil:
+    visible:
+      id: close-picture
+    timeout: 5000
+- tapOn:
+    id: close-picture
+- extendedWaitUntil:
+    notVisible:
+      id: close-picture
+    timeout: 5000
+- assertVisible: The map opened zoomed out to the whole state.
 - tapOn:
     id: take-picture-out
 - scrollUntilVisible:

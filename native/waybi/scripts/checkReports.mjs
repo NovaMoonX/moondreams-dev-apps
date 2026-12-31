@@ -506,5 +506,14 @@ check('What’s sent about a person has a row for all of it, and thanks shows on
   assert.match(outbox, /about \? \{ key, words, about \} :/, 'nothing about the phone goes with a report about a person');
 });
 
+check('a report’s picture opens full screen on a tap, over the form, so what was typed stays', () => {
+  const card = readFileSync(join(ROOT, 'native/waybi/src/reports/PictureCard.tsx'), 'utf8');
+  assert.match(card, /<Pressable\s+testID='picture-in'[\s\S]*?onPress=\{\(\) => setIsFull\(true\)\}/);
+  assert.match(card, /<PictureViewer\b[^>]*isOpen=\{isFull\}/);
+  const dir = join(ROOT, 'native/waybi/src/reports');
+  const stills = readdirSync(dir).filter((file) => file !== 'PictureCard.tsx' && file.endsWith('.tsx') && /<Image\b/.test(readFileSync(join(dir, file), 'utf8')));
+  assert.deepEqual(stills, [], 'a picture shown in a report without its full view');
+});
+
 console.log(`${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
