@@ -4,6 +4,8 @@ Tap through this before a Waybi release merges, on an Android emulator (the Maes
 
 The release PR (the one that bumps the version) carries the `all-screens` label before its last push, so CI runs every screens flow and not only the ones the PR changes. Without it a release PR changes no flow, both screens parts skip, and its phone checks show green after running only core and live (0.1.6's #1947, Dec 28).
 
+Before the release PR, go through the [agreed list](decisions.md#agreed-features): every row planned for this version is in it, or moved with a reason the owner is told. Read the owner's messages since the last release against the list too, for anything agreed that has no row.
+
 Before merging a PR, and before the release PR, read what each merged PR's server part does to phones still on the last version: it goes live with the merge, while its phone part waits for this release (`docs/conventions/mobile-release.md`, "The backend and installed versions").
 
 Each line names what to do and what should happen. A line that the Maestro flows already cover says so, and the run's screenshots stand in for tapping it by hand on the emulator; on the phone, tap every line.
