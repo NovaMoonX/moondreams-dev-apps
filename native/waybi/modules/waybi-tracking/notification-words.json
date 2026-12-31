@@ -1,0 +1,144 @@
+{
+  "about": "The words of Waybi's phone notifications, as Nova said yes to them on Dec 31 (#2101). Read by scripts/checkSharingWindow.mjs and by tracking's own test. How they work: docs/waybi/notifications.md. {time} is the end of a break as the phone writes it: \"6 PM\", \"6:30 PM\", \"18:30\", \"Tue 9 AM\".",
+  "alwaysOn": [
+    {
+      "id": "notSentYet",
+      "when": "Hidden or a break is picked, and still waits to be sent",
+      "title": "Waybi is waiting to hide you",
+      "body": "People still see your last spot."
+    },
+    {
+      "id": "noCircle",
+      "when": "In no circle, and no one-to-one share",
+      "title": "Waybi is ready when you are",
+      "body": "You're not in a circle yet."
+    },
+    {
+      "id": "hidden",
+      "when": "Hidden from everyone",
+      "title": "Waybi is keeping you hidden",
+      "body": "Only you can see your spot."
+    },
+    {
+      "id": "break",
+      "when": "On a break from everyone, ending on the hour today",
+      "title": "Waybi is giving you space",
+      "body": "Only you see your spot until {time}."
+    },
+    {
+      "id": "breakLongTime",
+      "when": "On a break from everyone, ending at any other time",
+      "title": "Waybi is giving you space",
+      "body": "Nobody sees you until {time}."
+    },
+    {
+      "id": "breakNoEnd",
+      "when": "On a break from everyone, until they're back",
+      "title": "Waybi is giving you space",
+      "body": "Only you can see your spot."
+    },
+    {
+      "id": "locationOff",
+      "when": "Location is off",
+      "title": "Waybi can't find you right now",
+      "body": "You're not sharing your location."
+    },
+    {
+      "id": "noInternet",
+      "when": "No internet for 2 minutes, with spots waiting",
+      "title": "Waybi is waiting for internet",
+      "body": "New spots wait until then."
+    },
+    {
+      "id": "oldSpot",
+      "when": "No new spot for 45 minutes. {time} is when the last one was",
+      "title": "Waybi can't find you right now",
+      "body": "People see your {time} spot."
+    },
+    {
+      "id": "noSpotYet",
+      "when": "No spot ever",
+      "title": "Waybi is looking for you",
+      "body": "People can't see you yet."
+    },
+    {
+      "id": "liveSlowed",
+      "when": "Live is slowed, for any reason",
+      "title": "Waybi is taking it slow",
+      "body": "New spots every few minutes."
+    },
+    {
+      "id": "live",
+      "when": "Live",
+      "title": "Waybi is keeping an eye out",
+      "body": "You're Live. People see you move."
+    },
+    {
+      "id": "places",
+      "when": "Arrive & leave only",
+      "title": "Waybi is watching your places",
+      "body": "Your spot isn't on the map."
+    },
+    {
+      "id": "sharing",
+      "when": "Anything else",
+      "title": "Waybi is keeping an eye out",
+      "body": "People see your latest spot."
+    }
+  ],
+  "ofItsOwn": [
+    {
+      "id": "locationOff",
+      "when": "Location is off",
+      "title": "Location is off",
+      "body": "Tap to turn it back on.",
+      "sound": true,
+      "beside": [
+        "locationOff"
+      ]
+    },
+    {
+      "id": "quiet",
+      "when": "No new spot for an hour, then 4 hours, then daily for 3 days. {since} is \"an hour\", \"4 hours\", \"2 days\"",
+      "title": "Your location isn't updating",
+      "body": "It's been {since}. Tap to update it.",
+      "sound": true,
+      "beside": [
+        "oldSpot",
+        "noInternet"
+      ]
+    },
+    {
+      "id": "powerSaving",
+      "when": "Power saving turns on",
+      "title": "Sharing may pause",
+      "body": "Tap when power saving is off.",
+      "sound": false,
+      "beside": [
+        "liveSlowed",
+        "sharing",
+        "places"
+      ]
+    },
+    {
+      "id": "hiddenNotSent",
+      "when": "Hidden still isn't sent after 2 minutes",
+      "title": "You're not Hidden yet",
+      "body": "It's sent once you're online.",
+      "sound": true,
+      "beside": [
+        "notSentYet"
+      ]
+    },
+    {
+      "id": "breakNotSent",
+      "when": "A break still isn't sent after 2 minutes",
+      "title": "Your break hasn't started yet",
+      "body": "It's sent once you're online.",
+      "sound": true,
+      "beside": [
+        "notSentYet"
+      ]
+    }
+  ]
+}

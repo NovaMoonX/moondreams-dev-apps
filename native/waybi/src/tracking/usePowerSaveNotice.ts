@@ -4,6 +4,7 @@ import { getId, getInstallations } from '@react-native-firebase/installations';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { BREAK_TILL_BACK } from '@/data/breakTimes';
 import {
   type CircleMember,
   watchMyCircleIds,
@@ -16,12 +17,14 @@ import {
   savePowerSaveNotice,
   setDevicePath,
   setSharingWindow,
+  setWhoSees,
 } from '../../modules/waybi-tracking';
-import { sharingWindow } from './sharingWindow';
+import { sharingWindow, whoSees } from './sharingWindow';
 
 /**
  * Keeps the phone told when the person shares with someone, so its quiet power-saving notification (Dec 29,
- * PowerSaveNotice.kt) never shows to someone Hidden everywhere or on a break everywhere. Reads only the person's own
+ * PowerSaveNotice.kt) never shows to someone Hidden everywhere or on a break everywhere, and what people see of them,
+ * so the always-on notification says what's true now (docs/waybi/notifications.md). Kept on this phone only. Reads only the person's own
  * records: their circle list, their own member record in each, and their one-to-one shares. Android only.
  */
 export function usePowerSaveNotice(uid: string | null): void {
@@ -113,6 +116,7 @@ export function usePowerSaveNotice(uid: string | null): void {
     const nowMs = Date.now();
     const w = sharingWindow(members, untils, nowMs);
     setSharingWindow(w.fromMs, w.untilMs);
+    setWhoSees(whoSees(members, untils, nowMs, BREAK_TILL_BACK));
     // A break or a share that ends while nothing else changes: worked out again then (at most an hour apart).
     const next = [w.fromMs, w.untilMs].filter(
       (t) => t > nowMs && Number.isFinite(t),

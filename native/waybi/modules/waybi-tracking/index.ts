@@ -106,6 +106,8 @@ interface NativeTracking {
   getPowerSaveNotice?(): boolean;
   setPowerSaveNotice?(on: boolean): void;
   setSharingWindow?(fromMs: number, untilMs: number): void;
+  /** What people see from now on, as JSON (`Stretch[]`). Android only; missing until tracking's part of #2101 is in. */
+  setWhoSees?(stretches: string): void;
   setDevicePath?(path: string | null): void;
   setLive(
     mode: LiveMode,
@@ -248,6 +250,9 @@ export const readPowerSaveNotice = (): boolean | null => native?.getPowerSaveNot
 export const savePowerSaveNotice = (on: boolean) => native?.setPowerSaveNotice?.(on);
 /** When the person shares with someone, from `fromMs` until `untilMs` (Infinity for no end, a start of Infinity for never). */
 export const setSharingWindow = (fromMs: number, untilMs: number) => native?.setSharingWindow?.(fromMs, untilMs);
+/** What people see of the person from now on, for the always-on notification (src/tracking/sharingWindow.ts, `whoSees`). */
+export const setWhoSees = (stretches: readonly { fromMs: number; sees: string; why: string | null }[]) =>
+  native?.setWhoSees?.(JSON.stringify(stretches));
 /** Where this phone's row in `waybi/devices` is, so tracking can mark there that it already notified its person. */
 export const setDevicePath = (path: string | null) => native?.setDevicePath?.(path);
 /** Asks for fresher spots until `untilMs`, as a viewer would; a time in the past ends it. */

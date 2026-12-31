@@ -216,37 +216,23 @@ export function isSharing(
   return inCircle || directUntils.some((u) => typeof u === 'number' && u > nowMs);
 }
 
-/** Levels at which a circle sees a person's spot on the map (Arrive & leave shows only arrivals and departures). */
-const SHOWS_SPOT: ReadonlySet<string> = new Set(['stream', 'live']);
-
-/**
- * Whether anyone sees the person's spot on the map now: a circle at Live or On the map with no break running, or a
- * one-to-one share. False for someone who shares only at Arrive & leave, whose circles hear arrivals, not a spot.
- */
-export function showsSpot(
-  members: ReadonlyArray<{ level?: unknown; breakUntil?: unknown } | null>,
-  directUntils: ReadonlyArray<unknown>,
-  nowMs: number,
-): boolean {
-  const inCircle = members.some(
-    (m) =>
-      m !== null &&
-      typeof m.level === 'string' &&
-      SHOWS_SPOT.has(m.level) &&
-      !(typeof m.breakUntil === 'number' && m.breakUntil > nowMs),
-  );
-  return inCircle || directUntils.some((u) => typeof u === 'number' && u > nowMs);
+/** How long it's been, rounded down to whole hours, then days: "an hour", "4 hours", "a day", "3 days". */
+export function quietFor(quietMs: number): string {
+  const hours = Math.max(1, Math.floor(quietMs / HOUR));
+  const days = Math.floor(hours / 24);
+  if (days >= 1) return days === 1 ? 'a day' : `${days} days`;
+  return hours === 1 ? 'an hour' : `${hours} hours`;
 }
 
 /**
- * The words, at about a 5th grade reading level. Nothing about why goes to anyone else. Someone who shares only at
- * Arrive & leave hears what their circles miss, arrivals and departures, since nobody sees their spot.
+ * The words (Nova's yes, Dec 31, #2101), short enough to read whole at large text: a title and a body, never more. The
+ * same for every sharing level, since the always-on notification says what people see. They match the phone's own
+ * (native/waybi/modules/waybi-tracking/notification-words.json; docs/waybi/notifications.md).
  */
-export function quietPush(kind: 'quiet' | 'stopped', spotShown = true) {
-  const what = spotShown ? 'Your circles see an old spot.' : 'Your circles may not hear when you arrive or leave.';
+export function quietPush(kind: 'quiet' | 'stopped', quietMs: number) {
   return {
-    title: kind === 'stopped' ? "Waybi can't get your location" : "Your location isn't updating",
-    body: kind === 'stopped' ? `${what} Tap to turn location back on.` : `${what} Tap to update it.`,
+    title: kind === 'stopped' ? 'Location is off' : "Your location isn't updating",
+    body: kind === 'stopped' ? 'Tap to turn it back on.' : `It's been ${quietFor(quietMs)}. Tap to update it.`,
     path: '/',
     collapseKey: 'waybi-quiet',
     // The phone's own power-saving notification uses this tag too (QUIET_TAG in the app's PowerSaveNotice.kt).

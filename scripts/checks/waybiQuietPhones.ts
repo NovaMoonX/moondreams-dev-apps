@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   atNight,
@@ -9,9 +10,9 @@ import {
   QUIET_TAG,
   RETRY_AFTER_MS,
   QUIET_WAIT_AFTER_ASK_MS,
+  quietFor,
   quietPush,
   quietReady,
-  showsSpot,
   SILENT_WAIT_MS,
   type QuietFacts,
   type QuietState,
@@ -198,22 +199,25 @@ check('no phone that can get a push: nothing is sent', () => {
   assert.deepEqual(r.notified, []);
 });
 
-check('someone at Arrive & leave only hears what their circles miss, not that they see an old spot', () => {
-  assert.equal(showsSpot([{ level: 'places' }], [], SPOT), false);
-  assert.equal(showsSpot([{ level: 'places' }, { level: 'live', breakUntil: SPOT + HOUR }], [], SPOT), false);
-  assert.equal(showsSpot([{ level: 'places' }, { level: 'live' }], [], SPOT), true);
-  assert.equal(showsSpot([{ level: 'stream' }], [], SPOT), true);
-  assert.equal(showsSpot([{ level: 'places' }], [SPOT + HOUR], SPOT), true, 'a one-to-one share shows a spot');
-  assert.equal(quietPush('quiet').body, 'Your circles see an old spot. Tap to update it.');
-  assert.equal(quietPush('stopped').body, 'Your circles see an old spot. Tap to turn location back on.');
-  assert.equal(quietPush('quiet', false).body, 'Your circles may not hear when you arrive or leave. Tap to update it.');
-  assert.equal(quietPush('stopped', false).body, 'Your circles may not hear when you arrive or leave. Tap to turn location back on.');
-  assert.equal(quietPush('quiet', false).title, "Your location isn't updating");
-  assert.equal(quietPush('stopped', false).title, "Waybi can't get your location");
+check('the words say how long it has been, and match the list the phone uses too (#2101)', () => {
+  assert.deepEqual(
+    [1, 1.4, 4, 10, 23.9, 24, 28, 52, 76].map((h) => quietFor(h * HOUR)),
+    ['an hour', 'an hour', '4 hours', '10 hours', '23 hours', 'a day', 'a day', '2 days', '3 days'],
+  );
+  const words = JSON.parse(readFileSync('native/waybi/modules/waybi-tracking/notification-words.json', 'utf8')) as {
+    ofItsOwn: { id: string; title: string; body: string }[];
+  };
+  const listed = (id: string) => words.ofItsOwn.find((one) => one.id === id)!;
+  const quiet = quietPush('quiet', 4 * HOUR);
+  assert.equal(quiet.title, listed('quiet').title);
+  assert.equal(quiet.body, listed('quiet').body.replace('{since}', '4 hours'));
+  const stopped = quietPush('stopped', HOUR);
+  assert.equal(stopped.title, listed('locationOff').title);
+  assert.equal(stopped.body, listed('locationOff').body);
   // One tag, shared with the phone's own power-saving notification, so a later one replaces an earlier one.
   assert.equal(QUIET_TAG, 'waybi-quiet');
-  assert.equal(quietPush('quiet').tag, QUIET_TAG);
-  assert.equal(quietPush('stopped').tag, QUIET_TAG);
+  assert.equal(quiet.tag, QUIET_TAG);
+  assert.equal(stopped.tag, QUIET_TAG);
 });
 
 check('the job waits until Android phones have been asked for the version that answers the silent push for a day', () => {

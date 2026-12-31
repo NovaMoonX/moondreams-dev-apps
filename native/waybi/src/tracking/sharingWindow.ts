@@ -33,3 +33,45 @@ export function sharingWindow(
     };
   return { fromMs: Infinity, untilMs: 0 };
 }
+
+/** What anyone sees of the person: their spot on the map, only when they arrive and leave, or nothing. */
+export type Sees = 'map' | 'places' | 'nobody';
+/** Why nobody sees them: in no circle and no one-to-one share, Hidden from everyone, or on a break. */
+export type Unseen = 'noCircle' | 'hidden' | 'break';
+/** From `fromMs` on (0 is now), until the next stretch starts. */
+export type Stretch = { fromMs: number; sees: Sees; why: Unseen | null };
+
+const sending = (members: readonly NonNullable<WindowMember>[]) => members.filter((m) => SENDS.has(m.level));
+
+const MAP: ReadonlySet<string> = new Set(['stream', 'live']);
+
+/**
+ * What people see of the person from now on, in order, for the always-on Android notification, which says what's true
+ * right now (Nova, Dec 31, #2101). It's worked out ahead because a break can end, or a one-to-one share run out, while
+ * Waybi is closed. The most anyone sees counts: Hidden from one circle and on the map for another is on the map. A
+ * break with no end (`tillBackMs`) never brings a next stretch.
+ */
+export function whoSees(
+  members: readonly WindowMember[],
+  directUntils: readonly number[],
+  nowMs: number,
+  tillBackMs: number,
+): Stretch[] {
+  const inCircles = members.filter((m): m is NonNullable<WindowMember> => m !== null);
+  const at = (ms: number): Omit<Stretch, 'fromMs'> => {
+    const sends = sending(inCircles);
+    const open = sends.filter((m) => m.breakUntil === null || m.breakUntil <= ms);
+    if (directUntils.some((until) => until > ms) || open.some((m) => MAP.has(m.level))) return { sees: 'map', why: null };
+    if (open.length > 0) return { sees: 'places', why: null };
+    return { sees: 'nobody', why: inCircles.length === 0 ? 'noCircle' : sends.length > 0 ? 'break' : 'hidden' };
+  };
+  const changes = [...sending(inCircles).map((m) => m.breakUntil), ...directUntils]
+    .filter((ms): ms is number => ms !== null && ms > nowMs && ms < tillBackMs)
+    .sort((a, b) => a - b);
+  return [nowMs, ...changes].reduce<Stretch[]>((all, ms) => {
+    const next = at(ms);
+    const last = all[all.length - 1];
+    if (last && last.sees === next.sees && last.why === next.why) return all;
+    return [...all, { fromMs: ms === nowMs ? 0 : ms, ...next }];
+  }, []);
+}
