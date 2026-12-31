@@ -57,6 +57,12 @@ export function whoToFrame<T>(me: T | null, others: readonly T[]): T[] {
   return me === null ? [] : [me];
 }
 
+/**
+ * Whether **See everyone** shows: two or more others on the map, and someone out of the part of it on show. With one
+ * other person, their own marker at the map's edge already takes you to them.
+ */
+export const offersEveryone = (othersOnMap: number, outOfView: number): boolean => othersOnMap > 1 && outOfView > 0;
+
 /** Where the camera goes to show every spot, or null when there is none. */
 export function cameraFrame(spots: FrameSpot[], padding: FramePadding): CameraFrame | null {
   if (spots.length === 0) return null;

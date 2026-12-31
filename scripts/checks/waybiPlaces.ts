@@ -646,12 +646,12 @@ check(
     // so Home vanished under the pile (places-map.yaml, 03-pile-at-home). Android draws pins as pictures Maestro
     // can't read, so this reads the map screen itself.
     const map = readFileSync('native/waybi/src/app/(tabs)/map.tsx', 'utf8');
-    const pile = map.slice(
-      map.indexOf("testID='pin-pile'") - 400,
-      map.indexOf("testID='pin-pile'"),
-    );
+    const before = map.slice(0, map.indexOf("testID='pin-pile'"));
+    const wrapper = before.slice(before.lastIndexOf('<PinWithPlace'));
     assert.ok(
-      pile.includes('<PinWithPlace place={pilePlace}>'),
+      before.includes('<PinWithPlace') &&
+        wrapper.includes('place={pilePlace}') &&
+        !wrapper.includes('</PinWithPlace>'),
       'the pile pin is not wrapped in PinWithPlace',
     );
   },

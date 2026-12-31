@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { pinKey } from '../src/map/pinKey.ts';
-import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, SINGLE_SPOT_ZOOM, whoToFrame } from '../src/map/frame.ts';
+import { cameraFrame, FRAME_START, framePadding, middleSheetHeight, nextFrameStep, offersEveryone, SINGLE_SPOT_ZOOM, whoToFrame } from '../src/map/frame.ts';
 
 const AREA = 800;
 const SHEET_MIDDLE = AREA * 0.52;
@@ -38,6 +38,12 @@ const cases = [
         assert.ok(area - frame(room).top - frame(room).bottom >= 95.9, `${area}: too little map for two pins`);
       }
     }
+  }],
+  ['See everyone shows only with two others or more on the map and someone out of view (Nova, Dec 31)', () => {
+    assert.equal(offersEveryone(3, 1), true);
+    assert.equal(offersEveryone(3, 0), false, 'everyone is in view');
+    assert.equal(offersEveryone(1, 1), false, 'their own marker at the edge does it');
+    assert.equal(offersEveryone(0, 0), false);
   }],
   ['however tall the card, the middle of the list stays above folded', () => {
     assert.ok(middleSheetHeight(400, [0.22, 0.52, 0.9], 200) > 400 * 0.22);

@@ -6,7 +6,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
 import { SavingIcon } from '@/components/SavingMark';
-import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
+import { personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
 import type { FromSpot } from '@/data/alertsModel';
 import { formatSeenAt } from '@/data/clock';
 import { formatAge } from '@/data/freshness';
@@ -21,12 +21,10 @@ import { DirectionsIcon } from '@/person/DirectionsIcon';
 import { keepUnits, type PersonStatus } from '@/person/personLine';
 import { BreakIcon } from '@/ui/BreakIcon';
 import { closeFact, directionsButton, type MySpot, updatedFact } from '@/person/personSummary';
-import type { StoredPhoto } from '@/photos/photoModel';
 
 type Props = PersonStatus & {
   uid: string;
   name: string | null;
-  photo: StoredPhoto | null;
   spot: { lat: number; lon: number; accuracyM: number } | null;
   /** The circle's place they're at, the one the line under their name says; null anywhere else. */
   place: PlaceNow | null;
@@ -119,7 +117,6 @@ function AskToOpenCard() {
 export function PersonPage({
   uid,
   name,
-  photo,
   spot,
   place,
   somewhere,
@@ -181,58 +178,56 @@ export function PersonPage({
   };
 
   return (
-    <View testID='person-page' className='gap-4 pt-2'>
-      <View className='flex-row items-center gap-3'>
-        <BackButton onPress={onBack} />
-        {/* The name beside it says who this is, so a screen reader skips the initial. */}
-        <View accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
-          <PersonAvatar uid={uid} name={name} freshness={freshness} saving={saving} photo={photo} />
-        </View>
-        <View className='min-w-0 flex-1'>
+    <View testID='person-page' className='gap-3 pt-2'>
+      {/* No picture: theirs is on the map right above (Nova, Dec 31). Where they are has the full width under the name, so
+          a long street and town don't squeeze into the space between two buttons. */}
+      <View className='gap-1'>
+        <View className='flex-row items-center gap-3'>
+          <BackButton onPress={onBack} />
           <Text
             testID='person-page-name'
             accessibilityRole='header'
             numberOfLines={2}
-            className='font-title text-foreground text-2xl'
+            className='font-title text-foreground min-w-0 flex-1 text-2xl'
           >
             {shownName}
           </Text>
-          {/* While Live is slowed the line says why, and a tap on it says what that means. */}
-          <Pressable
-            testID={onExplainLive ? 'person-page-live-info' : undefined}
-            disabled={!onExplainLive}
-            accessible={onExplainLive !== undefined}
-            accessibilityRole={onExplainLive ? 'button' : undefined}
-            accessibilityLabel={onExplainLive ? `${spokenLine(line)}. What this means` : undefined}
-            hitSlop={{ top: 10, bottom: 14 }}
-            onPress={onExplainLive}
-            className='flex-row items-center gap-1.5 self-start active:opacity-70'
-          >
-            {freshness === 'break' ? <BreakIcon size={18} color={muted} strokeWidth={2} /> : null}
-            <Text
-              testID='person-page-line'
-              accessibilityLabel={spokenLine(line)}
-              className='font-sans text-muted-foreground shrink text-[15px]'
-            >
-              {keepUnits(line)}
-            </Text>
-            {onExplainLive ? <InfoIcon size={18} color={muted} strokeWidth={2} /> : null}
-          </Pressable>
-          {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
-          {liveLine && whereLine ? (
-            <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
-              {keepUnits(whereLine)}
-            </Text>
-          ) : null}
+          <AlertsBell
+            uid={uid}
+            name={shownName}
+            freshness={freshness}
+            place={place}
+            somewhere={somewhere}
+            seesSpot={spot !== null}
+          />
         </View>
-        <AlertsBell
-          uid={uid}
-          name={shownName}
-          freshness={freshness}
-          place={place}
-          somewhere={somewhere}
-          seesSpot={spot !== null}
-        />
+        {/* While Live is slowed the line says why, and a tap on it says what that means. */}
+        <Pressable
+          testID={onExplainLive ? 'person-page-live-info' : undefined}
+          disabled={!onExplainLive}
+          accessible={onExplainLive !== undefined}
+          accessibilityRole={onExplainLive ? 'button' : undefined}
+          accessibilityLabel={onExplainLive ? `${spokenLine(line)}. What this means` : undefined}
+          hitSlop={{ top: 10, bottom: 14 }}
+          onPress={onExplainLive}
+          className='flex-row items-center gap-1.5 self-start active:opacity-70'
+        >
+          {freshness === 'break' ? <BreakIcon size={18} color={muted} strokeWidth={2} /> : null}
+          <Text
+            testID='person-page-line'
+            accessibilityLabel={spokenLine(line)}
+            className='font-sans text-muted-foreground shrink text-[15px]'
+          >
+            {keepUnits(line)}
+          </Text>
+          {onExplainLive ? <InfoIcon size={18} color={muted} strokeWidth={2} /> : null}
+        </Pressable>
+        {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
+        {liveLine && whereLine ? (
+          <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
+            {keepUnits(whereLine)}
+          </Text>
+        ) : null}
       </View>
 
       {updated ? (

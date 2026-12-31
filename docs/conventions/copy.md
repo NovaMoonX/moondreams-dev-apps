@@ -22,6 +22,7 @@ text a screen shows is in [design-ux.md](design-ux.md); this page is about the w
   the map, in a notification and in the store listing ([Apple][apple]).
 - **Bold the part of the screen you name**, like **Your account**, or put it in quotes where bold can't show (owner, Dec 21).
 - **Say "notified" or "notification", never "a note"** (owner, Dec 23, every app).
+- **A notification is a title and a body**, each short enough to read whole at large text (owner, Dec 31, every app; `mobile-design.md`).
 - **Be specific, and be true.** Say how often, who and what changes, and check the code first. No "real time" when it
   isn't, and no "always" or "never" unless it is.
 - **Say what the person can do or keeps**, not only what they lose ([Mailchimp][mc]).

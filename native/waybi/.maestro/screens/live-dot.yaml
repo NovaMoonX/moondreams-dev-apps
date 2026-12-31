@@ -37,13 +37,16 @@ appId: dev.moondreams.waybi
     timeout: 20000
 
 # Walking: Kai's dot with its green ring, and Live in the list. Since #1794 the list says where Kai is ("On Brooklyn
-# Avenue · 3 mph", or "On the move" until the road's name is found); the speed shows only while Live does.
+# Avenue", or "On the move" until the road's name is found), and the speed is on Kai's picture on the map (Nova, Dec
+# 31), which the dev-only probe `map-speeds` reads; it shows only while Live does.
 - runScript:
     file: lib/30-live.js
     env:
       STEP: '1'
 - extendedWaitUntil:
-    visible: 'On the move.*|.*[0-9]+.mph.*|.*[0-9]+.km/h.*'
+    visible:
+      id: map-speeds
+      text: '.*Kai:[0-9]+.mph.*|.*Kai:[0-9]+.km/h.*'
     timeout: 10000
 - takeScreenshot: 01-live-dot
 
@@ -53,7 +56,9 @@ appId: dev.moondreams.waybi
     env:
       STEP: '2'
 - waitForAnimationToEnd
-- assertVisible: 'On the move.*|.*[0-9]+.mph.*|.*[0-9]+.km/h.*'
+- assertVisible:
+    id: map-speeds
+    text: '.*Kai:[0-9]+.mph.*|.*Kai:[0-9]+.km/h.*'
 - takeScreenshot: 02-live-dot-moved
 
 # Kai's battery is low: Live is slowed, the list says why, and the info button explains it.
@@ -65,7 +70,9 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     visible: 'Live slowed: their battery is low'
     timeout: 10000
-- assertNotVisible: '.*[0-9]+.mph.*|.*[0-9]+.km/h.*'
+- assertVisible:
+    id: map-speeds
+    text: '.*Kai:no speed.*'
 - takeScreenshot: 03-live-slowed
 - tapOn:
     id: live-slowed-info

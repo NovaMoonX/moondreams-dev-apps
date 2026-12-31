@@ -119,6 +119,8 @@ type RowProps = PersonStatus & {
   nowMs: number;
   /** Their power saving is on: the mark on their picture says so, with no line of its own (Nova, Dec 29). */
   saving?: boolean;
+  /** How fast they go, for a screen reader only: it's on their picture on the map, which one can't reach on Android. */
+  spokenSpeed?: string;
   /** Opens their page (src/person/PersonPage.tsx). */
   onPress?: () => void;
   /** Offered only while the viewer can see the person's spot: opens it in the phone's own map app. */
@@ -127,7 +129,7 @@ type RowProps = PersonStatus & {
   onExplainLive?: () => void;
 };
 
-type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'saving' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
+type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'saving' | 'spokenSpeed' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
 
 /** The line under someone's name, with this phone's clock (`detailLine`, src/person/personLine.ts). */
 export const personLine = (status: PersonStatus, nowMs: number) =>
@@ -146,7 +148,7 @@ function spokenDetail(status: Status, detail: string) {
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
-export function PersonRow({ uid, name, photo = null, saving = false, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
+export function PersonRow({ uid, name, photo = null, saving = false, spokenSpeed = '', onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
   const detail = personLine(status, status.nowMs);
   const { fontScale } = useWindowDimensions();
   // At larger text the freshness ("Just now") goes under the lines, not beside them: beside them, with the Live slowed
@@ -164,7 +166,7 @@ export function PersonRow({ uid, name, photo = null, saving = false, onPress, on
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : undefined}
-        accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}${saving ? ', power saving is on' : ''}`}
+        accessibilityLabel={`${shownName}, ${spokenDetail(status, detail)}${spokenSpeed}${saving ? ', power saving is on' : ''}`}
         className='min-h-16 min-w-0 flex-1 flex-row items-center gap-3.5 py-2'
       >
         <PersonAvatar uid={uid} name={name} freshness={status.freshness} saving={saving} photo={photo} />

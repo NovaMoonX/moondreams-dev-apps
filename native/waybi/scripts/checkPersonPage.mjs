@@ -229,8 +229,6 @@ check('the line under a name never starts a line with a dot: own lines at larger
   assert.deepEqual(whereLines('On Brooklyn Avenue, New York · 2,573 mi away', 1.3), ['On Brooklyn Avenue, New York', '2,573\u00a0mi\u00a0away']);
   assert.deepEqual(whereLines('On Brooklyn Avenue · 2 mi away', 1), ['On Brooklyn Avenue\u00a0· 2\u00a0mi\u00a0away']);
   assert.deepEqual(whereLines('Hidden', 1.3), ['Hidden']);
-  // person--01-kai-live, Dec 29: "3" ended one line and "mph" started the next.
-  assert.equal(keepUnits('On Brooklyn Avenue · 3 mph · 100 km/h'), 'On Brooklyn Avenue · 3\u00a0mph · 100\u00a0km/h');
 });
 
 console.log(`Person page checks: ${passed}/${passed + failed} passed`);

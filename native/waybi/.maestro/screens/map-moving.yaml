@@ -1,0 +1,98 @@
+# People on the move (Nova, Dec 31): how fast Kai drives is under Kai's picture on the map, and the list says only where
+# people are. See everyone shows while someone is out of view and brings them all back. Two people in one car share one
+# speed. A person's page has no picture and room for a long name. Android draws pins as pictures outside what Maestro can
+# read, so the dev-only probe `map-speeds` says what each pin shows, and the pictures are looked at. Made-up people only.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406
+- runFlow:
+    file: lib/start.yaml
+    env:
+      PHONE_SET: 'yes'
+- runScript:
+    file: lib/moving.js
+    env:
+      STEP: '0'
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: map-zoom
+      text: framed
+    timeout: 20000
+# Down to Elm Street: Kai in view, the other about 1.5 miles off the map.
+- openLink: waybi://dev/look?lat=40.6786&lon=-73.9438&zoom=16
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: map-see-everyone
+    timeout: 10000
+- runScript:
+    file: lib/moving.js
+    env:
+      STEP: '1'
+- extendedWaitUntil:
+    visible:
+      id: map-speeds
+      text: '.*Kai:35.mph.*Alexandria Montgomery:no speed.*'
+    timeout: 10000
+# The list says where, never how fast or how far.
+- assertNotVisible:
+    id: person-where
+    text: '.*[0-9]+.mph.*|.*[0-9]+.km/h.*|.*[0-9]+.mi.away.*'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-driving
+# Everyone back in view, and the button goes with nobody left out of it.
+- tapOn:
+    id: map-see-everyone
+- extendedWaitUntil:
+    notVisible:
+      id: map-see-everyone
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-everyone
+# In one car: one pin for both, with one speed.
+- openLink: waybi://dev/look?lat=40.6794&lon=-73.9433&zoom=16
+- runScript:
+    file: lib/moving.js
+    env:
+      STEP: '2'
+      TOGETHER: 'yes'
+- extendedWaitUntil:
+    visible:
+      id: map-speeds
+      text: '.*Kai:35.mph.*Alexandria Montgomery:36.mph.*'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-one-car
+# The page: the name first, no picture, where they are under it at full width.
+- tapOn:
+    id: person-row-seed-mom
+- extendedWaitUntil:
+    visible:
+      id: person-page-name
+      text: Alexandria Montgomery
+    timeout: 10000
+- runScript:
+    file: lib/moving.js
+    env:
+      STEP: '3'
+      TOGETHER: 'yes'
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: person-directions
+- takeScreenshot: 04-long-name

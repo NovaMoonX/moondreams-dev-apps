@@ -29,7 +29,7 @@ function PeopleSample() {
   const [nowMs] = useState(() => Date.now());
   const [shown, setShown] = useState<{ person: MapsPerson; isOpen: boolean } | null>(null);
   const people: (MapsPerson & { uid: string; name: string; where: string })[] = [
-    { uid: 'sample-kai', name: 'Kai', spot: { lat: 40.758, lon: -73.9855 }, freshness: 'recent', spotMs: nowMs - 4 * MINUTE, where: 'Near 7th Avenue · 3.2 mi away' },
+    { uid: 'sample-kai', name: 'Kai', spot: { lat: 40.758, lon: -73.9855 }, freshness: 'recent', spotMs: nowMs - 4 * MINUTE, where: 'Near 7th Avenue, New York' },
     { uid: 'sample-robin', name: 'Robin', spot: { lat: 40.6782, lon: -73.9442 }, freshness: 'lastKnown', spotMs: nowMs - 2 * 24 * 60 * MINUTE, where: 'Last seen near Eastern Parkway, Brooklyn' },
   ];
   return (

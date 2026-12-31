@@ -1,16 +1,13 @@
 // The line under a person's name on the map's list (src/map/whereLine.ts, #1791): at a place first, then the road
-// they're moving along (with speed on Live), then the street or named spot near them; "Near you" up close, the town
-// only when it isn't the viewer's, "· 3.2 mi away" only past 1 mile and never at a place; what each level may see;
+// they're moving along, then the street or named spot near them; "Near you" up close, the town
+// only when it isn't the viewer's; never how fast or how far (Nova, Dec 31); what each level may see;
 // names read from the map's features; and how often the server is asked. The app has no test runner, so this runs the
 // pure functions with Node's type stripping. Run: npm run -s where-line:check
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { formatDistance } from '../src/lib/units.ts';
 import {
-  formatSpeed,
   isMoving,
-  metersBetween,
   namesFromTiles,
   NAME_ZOOM,
   tileAt,
@@ -50,8 +47,6 @@ const line = (extra = {}) =>
     places: [],
     atPlaceName: null,
     viewer: { spot: VIEWER, town: 'Austin' },
-    units: 'imperial',
-    distance: (meters) => formatDistance(meters, extra.units ?? 'imperial'),
     ...extra,
   });
 const HOME = { name: 'Home', lat: north(800).lat, lng: VIEWER.lon, radiusM: 150 };
@@ -59,7 +54,7 @@ const HOME = { name: 'Home', lat: north(800).lat, lng: VIEWER.lon, radiusM: 150 
 check('at a place the circle can see: "At Home", with no town or distance', () => {
   assert.equal(line({ places: [HOME] }), 'At Home');
   assert.equal(line({ places: [HOME], spot: north(800 + 120) }), 'At Home');
-  assert.equal(line({ places: [HOME], spot: north(5000), names: names({ road: 'Lamar', town: 'Austin' }) }), 'Near Lamar · 3.1 mi away');
+  assert.equal(line({ places: [HOME], spot: north(5000), names: names({ road: 'Lamar', town: 'Austin' }) }), 'Near Lamar');
   assert.equal(line({ places: [HOME], moving: true, freshness: 'live', speedMps: 3 }), 'At Home');
 });
 
@@ -70,24 +65,22 @@ check('two places that overlap: the nearer one', () => {
   assert.equal(placeAt(north(2000), [HOME, work]), null);
 });
 
-check('moving: "On I-35", with speed only while Live shows, in mph or km/h', () => {
+check('moving: "On I-35", and never how fast: that is on their picture on the map (Nova, Dec 31)', () => {
   const driving = { freshness: 'live', moving: true, speedMps: 27.7, names: names({ road: 'I-35', town: 'Austin' }) };
-  assert.equal(line(driving), 'On I-35 · 62 mph');
-  assert.equal(line({ ...driving, units: 'metric' }), 'On I-35 · 100 km/h');
+  assert.equal(line(driving), 'On I-35');
   assert.equal(line({ ...driving, speedMps: null }), 'On I-35');
-  assert.equal(line({ ...driving, freshness: 'recent' }), 'On I-35', 'no speed once Live gives way to the age');
-  assert.equal(formatSpeed(0, 'imperial'), '0 mph');
+  assert.equal(line({ ...driving, freshness: 'recent' }), 'On I-35');
 });
 
 check('moving with no road name yet: "On the move", never a road they aren\'t on', () => {
-  assert.equal(line({ freshness: 'live', moving: true, speedMps: 12, names: names() }), 'On the move · 27 mph');
+  assert.equal(line({ freshness: 'live', moving: true, speedMps: 12, names: names() }), 'On the move');
   assert.equal(line({ freshness: 'live', moving: true, speedMps: null, names: null }), 'On the move');
 });
 
 check('moving with a rough spot names no road: it can be a street away (Nova, Dec 29: no exactness line says so now)', () => {
   const rough = { freshness: 'live', moving: true, speedMps: 12, accuracyM: 180, names: names({ road: 'Elm Street' }) };
-  assert.equal(line(rough), 'On the move · 27 mph');
-  assert.equal(line({ ...rough, accuracyM: 20 }), 'On Elm Street · 27 mph');
+  assert.equal(line(rough), 'On the move');
+  assert.equal(line({ ...rough, accuracyM: 20 }), 'On Elm Street');
 });
 
 check('speed above a walk counts as moving even when the record doesn\'t say so; an old spot never moves', () => {
@@ -111,14 +104,14 @@ check('the town shows only when it isn\'t the viewer\'s own (or the viewer\'s is
   assert.equal(line({ names: roundRock, viewer: { spot: VIEWER, town: null } }), 'Near Main Street, Round Rock');
   assert.equal(
     line({ freshness: 'live', moving: true, speedMps: 27.7, names: names({ road: 'I-35', town: 'Round Rock' }) }),
-    'On I-35, Round Rock · 62 mph',
+    'On I-35, Round Rock',
   );
 });
 
-check('moving: the speed comes after the street and town, never between them', () => {
+check('moving: the street, then the town', () => {
   const moving = { freshness: 'live', moving: true, speedMps: 1.34, names: names({ road: 'Brooklyn Avenue', town: 'New York' }) };
-  assert.equal(line(moving), 'On Brooklyn Avenue, New York · 3 mph');
-  assert.equal(line({ ...moving, names: names({ road: null, town: 'New York' }) }), 'On the move, New York · 3 mph');
+  assert.equal(line(moving), 'On Brooklyn Avenue, New York');
+  assert.equal(line({ ...moving, names: names({ road: null, town: 'New York' }) }), 'On the move, New York');
 });
 
 check('"Near you" within about 0.2 miles; nothing about distance up to 1 mile', () => {
@@ -129,22 +122,20 @@ check('"Near you" within about 0.2 miles; nothing about distance up to 1 mile', 
   assert.equal(line({ spot: north(150), places: [{ ...HOME, lat: north(150).lat }] }), 'At Home', 'a place wins');
 });
 
-check('miles away only past 1 mile, in the viewer\'s units, never a bare "m"', () => {
-  assert.equal(line({ spot: north(1700) }), 'Near 2nd Street · 1.1 mi away');
-  assert.equal(line({ spot: north(5150) }), 'Near 2nd Street · 3.2 mi away');
-  assert.equal(line({ spot: north(5200), units: 'metric' }), 'Near 2nd Street · 5.2 km away');
-  assert.equal(line({ spot: north(5150), names: names({ road: 'Main Street', town: 'Round Rock' }) }), 'Near Main Street, Round Rock · 3.2 mi away');
+check('how far away never shows here, however far: it is on their page (Nova, Dec 31)', () => {
+  for (const meters of [400, 1700, 5150, 4_000_000])
+    for (const extra of [{}, { freshness: 'lastKnown' }, { freshness: 'live', moving: true, speedMps: 27.7 }, { names: null }, { names: names() }])
+      assert.doesNotMatch(line({ spot: north(meters), ...extra }), /\d+(\.\d+)? ?(mi|ft|km|m|mph)\b|away|·/, `${meters} ${JSON.stringify(extra)}`);
+  assert.equal(line({ spot: north(5150), names: names({ road: 'Main Street', town: 'Round Rock' }) }), 'Near Main Street, Round Rock');
   assert.equal(line({ spot: north(5150), viewer: { spot: null, town: null } }), 'Near 2nd Street, Austin');
-  for (const shown of [line({ spot: north(5150), units: 'metric' }), line({ spot: north(1200), units: 'metric' })])
-    assert.doesNotMatch(shown, /\d m\b/);
 });
 
-check('names not here yet, or no name: the distance or a plain line, never "Finding" (no signal can last hours)', () => {
-  assert.equal(line({ names: null, spot: north(700) }), '0.4 mi away');
+check('names not here yet, or no name: a plain line, never "Finding" (no signal can last hours)', () => {
+  assert.equal(line({ names: null, spot: north(700) }), 'Their spot is on the map');
   assert.equal(line({ names: null, viewer: { spot: null, town: null } }), 'Their spot is on the map');
   assert.equal(line({ names: null, waiting: 'Staying put' }), 'Staying put');
   assert.equal(line({ names: null, waiting: 'Staying put', places: [HOME] }), 'At Home');
-  assert.equal(line({ names: names(), spot: north(700) }), '0.4 mi away');
+  assert.equal(line({ names: names(), spot: north(700) }), 'Their spot is on the map');
   assert.equal(line({ names: names(), viewer: { spot: null, town: null } }), 'Their spot is on the map');
   for (const shown of [line({ names: null }), line({ names: names() })]) assert.doesNotMatch(shown, /^Tap to/);
 });
