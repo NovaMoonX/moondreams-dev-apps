@@ -357,6 +357,13 @@ function FirebaseUsageView({ apps }: FirebaseUsageViewProps) {
                 <UsageRow key={line.id} line={line} />
               ))}
           </ul>
+          {product === 'Functions' ? (
+            <p className='text-muted-foreground text-xs'>
+              CPU and memory time are estimates: Google&apos;s own count runs
+              higher than the bill, so they are scaled to match December
+              2026&apos;s.
+            </p>
+          ) : null}
         </section>
       ))}
 
