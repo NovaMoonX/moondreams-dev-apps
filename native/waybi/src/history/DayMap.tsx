@@ -25,7 +25,13 @@ import {
   tripBox,
   type TripLine,
   tripLines,
+  metresPerPoint,
+  TAP_REACH_PT,
+  tripNearTap,
 } from './dayMap';
+
+/** Before the map reports its zoom (it does once it settles), a tap reaches as at a city's streets. */
+const FALLBACK_ZOOM = 14;
 
 // A day on one map: each trip's route in its own colour over the stops, as dayMap.ts lays it out. As a card on the
 // History screen it doesn't move (a tap opens the full screen); full screen it pans and zooms, a tap on a route picks
@@ -70,6 +76,8 @@ export function DayMap({
   const land = String(useCSSVariable('--color-land') ?? '');
   const ink = String(useCSSVariable('--color-foreground') ?? '');
   const camera = useRef<CameraRef>(null);
+  // The map's zoom after it last moved, so a tap's reach is a fingertip at any zoom.
+  const zoom = useRef<number | null>(null);
   // The camera can't move before the map has loaded, so the first framing waits for it.
   const [loaded, setLoaded] = useState(false);
 
@@ -144,12 +152,26 @@ export function DayMap({
         dragPan={interactive}
         touchZoom={interactive}
         doubleTapZoom={interactive}
-        onPress={interactive ? () => onPick?.(null) : undefined}
+        onPress={
+          interactive
+            ? (event) => {
+                // The press position only: the trip is worked out from Waybi's own routes, never asked of the map.
+                const [lon, lat] = event.nativeEvent.lngLat;
+                const reach =
+                  TAP_REACH_PT *
+                  metresPerPoint(zoom.current ?? FALLBACK_ZOOM, lat);
+                onPick?.(tripNearTap(lines, [lon, lat], reach, picked));
+              }
+            : undefined
+        }
+        onRegionDidChange={(event) => {
+          zoom.current = event.nativeEvent.zoom;
+        }}
         onDidFinishLoadingMap={() => setLoaded(true)}
       >
         <Camera ref={camera} initialViewState={{ bounds: day, padding }} />
-        {/* No tap on the routes: asking the map engine what it drew can close the app (#1959). A trip is picked from
-            its row under the map, and a tap on the map shows every trip again. */}
+        {/* No onPress here: asking the map engine what it drew can close the app (#1959). The map's own press picks the
+            nearest route (tripNearTap), and a tap away from every route shows every trip again. */}
         <GeoJSONSource id='day-routes' data={routes}>
           {/* A light edge under every route keeps two routes on one road apart, and each readable on the map. */}
           <Layer
