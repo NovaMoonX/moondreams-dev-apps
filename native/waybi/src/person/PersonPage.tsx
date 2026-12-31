@@ -2,12 +2,24 @@ import { Button } from '@moondreams/native-ui';
 import { Clock, InfoIcon, Shield, Smartphone } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect } from 'react';
-import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Linking,
+  Platform,
+  Pressable,
+  Text,
+  View,
+} from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { BackButton } from '@/circles/parts';
 import { SavingIcon } from '@/components/SavingMark';
-import { PersonAvatar, personLine, spokenLine, UNNAMED } from '@/components/PersonRow';
+import {
+  PersonAvatar,
+  personLine,
+  spokenLine,
+  UNNAMED,
+} from '@/components/PersonRow';
 import type { FromSpot } from '@/data/alertsModel';
 import { formatSeenAt } from '@/data/clock';
 import { formatAge } from '@/data/freshness';
@@ -20,7 +32,12 @@ import { type PlaceNow } from '@/person/bellModel';
 import { AlertsBell } from '@/person/AlertsBell';
 import { DirectionsIcon } from '@/person/DirectionsIcon';
 import { keepUnits, type PersonStatus } from '@/person/personLine';
-import { closeFact, directionsButton, type MySpot, updatedFact } from '@/person/personSummary';
+import {
+  closeFact,
+  directionsButton,
+  type MySpot,
+  updatedFact,
+} from '@/person/personSummary';
 import type { StoredPhoto } from '@/photos/photoModel';
 
 type Props = PersonStatus & {
@@ -50,29 +67,63 @@ type Props = PersonStatus & {
 };
 
 /** One of the two cards under the name: a small label over a bold value, read aloud as one. */
-function FactCard({ label, value, dot }: { label: string; value: string; dot?: 'live' | 'stale' }) {
+function FactCard({
+  label,
+  value,
+  dot,
+}: {
+  label: string;
+  value: string;
+  dot?: 'live' | 'stale';
+}) {
   return (
     <View
       accessible
       accessibilityLabel={`${label}, ${value}`}
       className='bg-muted min-w-[140px] flex-1 rounded-[18px] px-3.5 py-3'
     >
-      <Text className='font-sans-bold text-muted-foreground text-[13px]'>{label}</Text>
+      <Text className='font-sans-bold text-muted-foreground text-[13px]'>
+        {label}
+      </Text>
       <View className='flex-row items-center gap-2'>
-        {dot ? <View className={`h-[9px] w-[9px] rounded-full ${dot === 'live' ? 'bg-live' : 'bg-stale'}`} /> : null}
-        <Text className='font-sans-extrabold text-foreground shrink text-lg'>{value}</Text>
+        {dot ? (
+          <View
+            className={`h-[9px] w-[9px] rounded-full ${dot === 'live' ? 'bg-live' : 'bg-stale'}`}
+          />
+        ) : null}
+        <Text className='font-sans-extrabold text-foreground shrink text-lg'>
+          {value}
+        </Text>
       </View>
     </View>
   );
 }
 
 /** About their phone, under the facts: a sign, what's so, and what that means or what would help. */
-function PhoneCard({ testID, icon, title, body }: { testID: string; icon: ReactNode; title: string; body: string }) {
+function PhoneCard({
+  testID,
+  icon,
+  title,
+  body,
+}: {
+  testID: string;
+  icon: ReactNode;
+  title: string;
+  body: string;
+}) {
   return (
-    <View testID={testID} accessible className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3'>
-      <View className='bg-secondary h-10 w-10 items-center justify-center rounded-full'>{icon}</View>
+    <View
+      testID={testID}
+      accessible
+      className='bg-muted flex-row items-center gap-3 rounded-[20px] px-4 py-3'
+    >
+      <View className='bg-secondary h-10 w-10 items-center justify-center rounded-full'>
+        {icon}
+      </View>
       <View className='min-w-0 flex-1'>
-        <Text className='font-sans-extrabold text-foreground text-base'>{title}</Text>
+        <Text className='font-sans-extrabold text-foreground text-base'>
+          {title}
+        </Text>
         <Text className='text-muted-foreground font-sans text-sm'>{body}</Text>
       </View>
     </View>
@@ -90,7 +141,11 @@ function SavingCard({ isOld }: { isOld: boolean }) {
       testID='person-saving'
       icon={<SavingIcon size={22} color={ink} />}
       title='Power saving is on'
-      body={isOld ? 'Their spot may not update until they open Waybi.' : 'Their spot may update less often.'}
+      body={
+        isOld
+          ? 'Their spot may not update until they open Waybi.'
+          : 'Their spot may update less often.'
+      }
     />
   );
 }
@@ -143,7 +198,12 @@ export function PersonPage({
   const age = spotMs === null ? '' : formatAge(spotMs, nowMs);
   const updated = spotMs === null ? null : updatedFact(freshness, age);
   const close = closeFact(
-    { meters: metersAway, accuracyM: spot?.accuracyM ?? null, freshness, mine: mySpot },
+    {
+      meters: metersAway,
+      accuracyM: spot?.accuracyM ?? null,
+      freshness,
+      mine: mySpot,
+    },
     (meters) => formatDistance(meters, units),
   );
   const platform = Platform.OS === 'ios' ? 'ios' : 'android';
@@ -185,8 +245,17 @@ export function PersonPage({
       <View className='flex-row items-center gap-3'>
         <BackButton onPress={onBack} />
         {/* The name beside it says who this is, so a screen reader skips the initial. */}
-        <View accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
-          <PersonAvatar uid={uid} name={name} freshness={freshness} saving={saving} photo={photo} />
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility='no-hide-descendants'
+        >
+          <PersonAvatar
+            uid={uid}
+            name={name}
+            freshness={freshness}
+            saving={saving}
+            photo={photo}
+          />
         </View>
         <View className='min-w-0 flex-1'>
           <Text
@@ -203,7 +272,9 @@ export function PersonPage({
             disabled={!onExplainLive}
             accessible={onExplainLive !== undefined}
             accessibilityRole={onExplainLive ? 'button' : undefined}
-            accessibilityLabel={onExplainLive ? `${spokenLine(line)}. What this means` : undefined}
+            accessibilityLabel={
+              onExplainLive ? `${spokenLine(line)}. What this means` : undefined
+            }
             hitSlop={{ top: 10, bottom: 14 }}
             onPress={onExplainLive}
             className='flex-row items-center gap-1.5 self-start active:opacity-70'
@@ -211,15 +282,20 @@ export function PersonPage({
             <Text
               testID='person-page-line'
               accessibilityLabel={spokenLine(line)}
-              className='font-sans text-muted-foreground shrink text-[15px]'
+              className='text-muted-foreground shrink font-sans text-[15px]'
             >
               {keepUnits(line)}
             </Text>
-            {onExplainLive ? <InfoIcon size={18} color={muted} strokeWidth={2} /> : null}
+            {onExplainLive ? (
+              <InfoIcon size={18} color={muted} strokeWidth={2} />
+            ) : null}
           </Pressable>
           {/* Why Live slowed takes the line, so where they are follows it here, where there's room for both. */}
           {liveLine && whereLine ? (
-            <Text accessibilityLabel={spokenLine(whereLine)} className='font-sans text-muted-foreground text-[15px]'>
+            <Text
+              accessibilityLabel={spokenLine(whereLine)}
+              className='text-muted-foreground font-sans text-[15px]'
+            >
               {keepUnits(whereLine)}
             </Text>
           ) : null}
@@ -239,7 +315,13 @@ export function PersonPage({
         <View className='flex-row flex-wrap gap-2.5'>
           <FactCard
             {...updated}
-            dot={freshness === 'live' ? 'live' : freshness === 'gettingOld' ? 'stale' : undefined}
+            dot={
+              freshness === 'live'
+                ? 'live'
+                : freshness === 'gettingOld'
+                  ? 'stale'
+                  : undefined
+            }
           />
           {close ? <FactCard {...close} /> : null}
         </View>
@@ -273,17 +355,21 @@ export function PersonPage({
       />
 
       {/* Their day (plan.md, drawing 1): open to anyone in a circle together. If they haven't shared it, the day screen
-          says so and offers to ask. Without the name, since the page is already theirs; screen readers keep it. */}
-      <Button
-        testID='person-their-day'
-        size='full'
-        variant='outline'
-        accessibilityLabel={`${shownName}'s day`}
-        icon={<Clock size={18} color={muted} strokeWidth={2} />}
-        onPress={() => router.push({ pathname: '/day/[uid]', params: { uid } })}
-      >
-        Their day
-      </Button>
+          says so and offers to ask. Half width, like the other buttons here. Without the name, since the page is already theirs; screen readers keep it. */}
+      <View className='flex-row'>
+        <Button
+          testID='person-their-day'
+          size='half'
+          variant='outline'
+          accessibilityLabel={`${shownName}'s day`}
+          icon={<Clock size={18} color={muted} strokeWidth={2} />}
+          onPress={() =>
+            router.push({ pathname: '/day/[uid]', params: { uid } })
+          }
+        >
+          Their day
+        </Button>
+      </View>
 
       {/* Always the last thing on the page, whatever they share (Nova asked, Dec 29). */}
       <Pressable
@@ -294,7 +380,9 @@ export function PersonPage({
         className='min-h-12 flex-row items-center justify-center gap-2 self-center px-4 py-2 active:opacity-70'
       >
         <Shield size={18} color={muted} strokeWidth={2} />
-        <Text className='font-sans-bold text-muted-foreground shrink text-[15px]'>{blockRow.label}</Text>
+        <Text className='font-sans-bold text-muted-foreground shrink text-[15px]'>
+          {blockRow.label}
+        </Text>
       </Pressable>
     </View>
   );

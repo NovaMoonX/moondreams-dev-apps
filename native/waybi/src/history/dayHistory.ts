@@ -34,8 +34,8 @@ export type Trip = {
   /** Still going: on the move now, with a point in the last few minutes. */
   ongoing: boolean;
   /**
-   * The way they went, from where they left to where they got, thinned to at most ROUTE_MAX_POINTS (routeOf). Only
-   * the owner's own day has it: the copy others read leaves it out (historyDays.ts, shareDays).
+   * The way they went, from where they left to where they got, thinned to at most ROUTE_MAX_POINTS (routeOf). A
+   * viewer's copy keeps it only for times they could see the person at Live or On the map (historyShare.ts).
    */
   route?: RoutePoint[];
 };
@@ -60,7 +60,7 @@ export const GAP_MS = 30 * 60 * 1000;
 export const MOVING_SILENCE_MS = 10 * 60 * 1000;
 /** A route keeps a point only where leaving it out would move the line more than this (about a street's width). */
 export const ROUTE_TOLERANCE_M = 15;
-/** The most points one trip's route keeps, so a long drive stays small to store and draw. */
+/** The most points one trip's route keeps, so a long drive stays small to store, download and draw. */
 export const ROUTE_MAX_POINTS = 150;
 
 const EARTH_M = 6_371_000;
@@ -80,14 +80,21 @@ export function distanceM(
 }
 
 // While walking the points: the entry being built, with its last point, and the finished ones.
-type Open =
+export type Open =
   | { kind: 'stop'; place: KeptPoint; fromMs: number; last: KeptPoint }
-  | { kind: 'trip'; fromMs: number; distanceM: number; last: KeptPoint; path: KeptPoint[] };
-type Walk = { done: DayEntry[]; open: Open | null };
+  | {
+      kind: 'trip';
+      fromMs: number;
+      distanceM: number;
+      last: KeptPoint;
+      /** The trip's points so far, thinned as it grows (keptPath), so the kept walk stays small to read back. */
+      path: RoutePoint[];
+    };
+export type Walk = { done: DayEntry[]; open: Open | null };
 
 const openFor = (p: KeptPoint): Open =>
   p.reason === 'MOVING'
-    ? { kind: 'trip', fromMs: p.atMs, distanceM: 0, last: p, path: [p] }
+    ? { kind: 'trip', fromMs: p.atMs, distanceM: 0, last: p, path: [at(p)] }
     : { kind: 'stop', place: p, fromMs: p.atMs, last: p };
 
 const close = (open: Open, toMs: number): DayEntry =>
@@ -122,12 +129,11 @@ function step(walk: Walk, p: KeptPoint): Walk {
   }
   if (open.kind === 'trip') {
     const distance = open.distanceM + distanceM(open.last, p);
-    // The path is this walk's own array, so it grows in place (a long drive has thousands of points).
-    open.path.push(p);
+    const path = keptPath([...(open.path ?? []), at(p)]);
     if (p.reason === 'MOVING')
-      return { done, open: { ...open, distanceM: distance, last: p } };
+      return { done, open: { ...open, distanceM: distance, last: p, path } };
     // A STOP ends the trip where they got there; any other still point means the trip ended unrecorded there.
-    done.push(close({ ...open, distanceM: distance }, p.atMs));
+    done.push(close({ ...open, distanceM: distance, path }, p.atMs));
     return { done, open: { kind: 'stop', place: p, fromMs: p.atMs, last: p } };
   }
   const away = distanceM(open.place, p);
@@ -137,7 +143,13 @@ function step(walk: Walk, p: KeptPoint): Walk {
     return {
       done,
       // The route starts where they left from.
-      open: { kind: 'trip', fromMs: p.atMs, distanceM: away, last: p, path: [{ ...open.place, atMs: open.last.atMs }, p] },
+      open: {
+        kind: 'trip',
+        fromMs: p.atMs,
+        distanceM: away,
+        last: p,
+        path: [{ ...at(open.place), atMs: open.last.atMs }, at(p)],
+      },
     };
   }
   // A STOP or a fresh START somewhere else: they moved without a recorded trip (a short walk, tracking restarted).
@@ -176,27 +188,46 @@ const joinShortStops = (entries: DayEntry[]): DayEntry[] =>
   }, []);
 
 /**
- * The day's stops, trips and unknown stretches from `dayStartMs` to `dayEndMs` (the person's own midnights), oldest
- * first, as of `nowMs`. The caller passes the day's points and the one point before the day, which says where the day
- * began if it is recent (a heartbeat before midnight); an older one is ignored. Today's last stop is "Here now" only
- * while its points are recent, and a trip is ongoing only while points keep coming.
+ * The points a day is read from: its own, after the one just before midnight, which says where the day began if it is
+ * recent (a heartbeat before midnight); an older one is ignored.
  */
-export function readDay(
+export function pointsOfDay(
   allPoints: KeptPoint[],
   dayStartMs: number,
   dayEndMs: number,
-  nowMs: number,
-): DayEntry[] {
+): KeptPoint[] {
   const sorted = [...allPoints].sort((a, b) => a.atMs - b.atMs);
   const before = sorted.filter((p) => p.atMs < dayStartMs).slice(-1);
   const recentBefore = before
     .filter((p) => dayStartMs - p.atMs <= GAP_MS)
     .map((p): KeptPoint => ({ ...p, atMs: dayStartMs }));
-  const points = [
+  return [
     ...recentBefore,
     ...sorted.filter((p) => p.atMs >= dayStartMs && p.atMs < dayEndMs),
   ];
-  const { done, open } = points.reduce<Walk>(step, { done: [], open: null });
+}
+
+/**
+ * Carries a walk on over the next points, oldest first, leaving `from` as it was. Walking a day in parts gives the
+ * same walk as walking it at once, which is what lets the server keep one and read only the points after it.
+ */
+export function walkOn(from: Walk | null, points: KeptPoint[]): Walk {
+  const { done, open } = points.reduce<Walk>(step, {
+    done: [...(from?.done ?? [])],
+    open: from?.open ?? null,
+  });
+  return { done: joinShortStops(done), open };
+}
+
+/**
+ * The walked day as of `nowMs`. Today's last stop is "Here now" only while its points are recent, and a trip is ongoing
+ * only while points keep coming.
+ */
+export function finishDay(
+  { done, open }: Walk,
+  dayEndMs: number,
+  nowMs: number,
+): DayEntry[] {
   if (open === null) return [];
   const end = Math.min(nowMs, dayEndMs);
   const isToday = nowMs < dayEndMs;
@@ -219,19 +250,50 @@ export function readDay(
   return joinShortStops([...done, ...last]);
 }
 
+/**
+ * The day's stops, trips and unknown stretches from `dayStartMs` to `dayEndMs` (the person's own midnights), oldest
+ * first, as of `nowMs`. The caller passes the day's points and the one point before the day.
+ */
+export function readDay(
+  allPoints: KeptPoint[],
+  dayStartMs: number,
+  dayEndMs: number,
+  nowMs: number,
+): DayEntry[] {
+  return finishDay(
+    walkOn(null, pointsOfDay(allPoints, dayStartMs, dayEndMs)),
+    dayEndMs,
+    nowMs,
+  );
+}
+
+const at = (p: { lat: number; lon: number; atMs: number }): RoutePoint => ({
+  lat: p.lat,
+  lon: p.lon,
+  atMs: p.atMs,
+});
+
 // How far `p` is from the line a to b, in metres, on a flat map around a (fine at a trip's scale).
-function offLineM(p: { lat: number; lon: number }, a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+function offLineM(
+  p: { lat: number; lon: number },
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): number {
   const k = Math.cos(rad(a.lat));
   const x = (q: { lon: number }) => rad(q.lon - a.lon) * k * EARTH_M;
   const y = (q: { lat: number }) => rad(q.lat - a.lat) * EARTH_M;
   const [bx, by, px, py] = [x(b), y(b), x(p), y(p)];
   const len2 = bx * bx + by * by;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / len2));
+  const t =
+    len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / len2));
   return Math.hypot(px - t * bx, py - t * by);
 }
 
 // Douglas-Peucker: keeps the first and last points, and any point the line would miss by more than `toleranceM`.
-function thin<T extends { lat: number; lon: number }>(points: T[], toleranceM: number): T[] {
+function thin<T extends { lat: number; lon: number }>(
+  points: T[],
+  toleranceM: number,
+): T[] {
   if (points.length <= 2) return points;
   const keep = new Array<boolean>(points.length).fill(false);
   keep[0] = keep[points.length - 1] = true;
@@ -256,7 +318,7 @@ function thin<T extends { lat: number; lon: number }>(points: T[], toleranceM: n
  * A trip's route from its points: lines thinned to a street's width, then more if it's still over ROUTE_MAX_POINTS,
  * with places to 5 decimals (about a metre).
  */
-export function routeOf(points: { lat: number; lon: number; atMs: number }[]): RoutePoint[] {
+export function routeOf(points: RoutePoint[]): RoutePoint[] {
   let tolerance = ROUTE_TOLERANCE_M;
   let route = thin(points, tolerance);
   while (route.length > ROUTE_MAX_POINTS) {
@@ -264,7 +326,19 @@ export function routeOf(points: { lat: number; lon: number; atMs: number }[]): R
     route = thin(points, tolerance);
   }
   const round = (n: number) => Math.round(n * 1e5) / 1e5;
-  return route.map((q) => ({ lat: round(q.lat), lon: round(q.lon), atMs: q.atMs }));
+  return route.map((q) => ({
+    lat: round(q.lat),
+    lon: round(q.lon),
+    atMs: q.atMs,
+  }));
+}
+
+/**
+ * The path an ongoing trip keeps in the walk: once it reaches twice ROUTE_MAX_POINTS it is thinned to a route, so the
+ * walk read back on each upload stays a few kilobytes even on a long drive (#2042 cut those reads).
+ */
+export function keptPath(path: RoutePoint[]): RoutePoint[] {
+  return path.length >= 2 * ROUTE_MAX_POINTS ? routeOf(path) : path;
 }
 
 /**
