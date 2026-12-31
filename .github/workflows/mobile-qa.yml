@@ -336,6 +336,10 @@ jobs:
       - name: Check Metro is reached from the runner and the phone
         if: env.RUN == 'true'
         run: bash scripts/ciMetroReadyTest.sh
+      # A tab slow to show fails core, and one much slower than the last release is named (Nova, Dec 31).
+      - name: Check the tabs' load times are held to their limits
+        if: env.RUN == 'true'
+        run: bash scripts/ciLoadTimesTest.sh
       # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
       - name: Check the CPU sampler
         if: env.RUN == 'true'

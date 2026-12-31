@@ -155,6 +155,22 @@ Nothing should sit under Android's buttons or be cut off at either edge (docs/co
 |---|---|---|---|
 $devices_table"
 fi
+# How long the tabs took to show (scripts/ciLoadTime.sh), and each screen the screens flows opened (light runs).
+if [ -s "$OUT/load-times.md" ]; then
+  body+="
+
+#### How long each tab takes to show
+From the tap to the second frame drawn after it, on the emulator's development build (slower than a real phone's).
+
+$(cat "$OUT/load-times.md")"
+fi
+screen_loads="$(cat "$OUT"/screens/load-lines-*.txt 2>/dev/null | python3 scripts/ciLoadTimes.py table /dev/stdin || true)"
+if [ -n "$screen_loads" ]; then
+  body+="
+
+#### How long the screens took to show in the screens flows
+$screen_loads"
+fi
 # A tap that did nothing the first time (the flow took a second-tap-<where> picture, then tapped again): could be the
 # emulator, could be a bug people would see, so it is always listed.
 second_taps="$(find "$OUT" -name '*second-tap-*.png' 2>/dev/null | sed 's|.*second-tap-||; s|--.*||; s|\.png$||' | sort -u | paste -sd, - | sed 's/,/, /g')"

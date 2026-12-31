@@ -18,6 +18,7 @@ import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { logLoad } from '@/debug/loadTime';
 import { logRouterMoves, useRouteLog } from '@/debug/navLog';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
@@ -144,7 +145,11 @@ function Routes() {
   // that only redirects (signing back in by phone on iOS once showed a blank screen, #1653).
   const start = startRoute({ signedIn, agreed, introSeen: introSeen === true });
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}
+      // Development builds only: how long each screen took to show after the move that asked for it (src/debug/loadTime.ts).
+      screenListeners={({ route }) => ({ focus: () => logLoad(route.name) })}
+    >
       <Stack.Protected guard={signedIn && !agreed} redirectTo={start}>
         <Stack.Screen name='rules' />
       </Stack.Protected>

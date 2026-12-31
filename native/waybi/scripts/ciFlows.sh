@@ -215,6 +215,12 @@ if runs core && [ "${OPEN_TIME:-false}" = true ]; then
   echo "::group::How long opening Waybi takes"; open_time; rc=$?; echo "::endgroup::"
   [ "$rc" -eq 0 ] || status=1
 fi
+# How long each tab takes to show, opened and gone back to, on every PR that runs core (scripts/ciLoadTime.sh).
+if runs core; then
+  source scripts/ciLoadTime.sh
+  echo "::group::How long each tab takes to show"; load_time; rc=$?; echo "::endgroup::"
+  [ "$rc" -eq 0 ] || status=1
+fi
 # Screens in light and dark (.maestro/screens/, README there): each flow a PR adds or changes there, or every one with
 # the all-screens label, runs once with the phone light and once dark. Each starts from a fresh install
 # with the made-up data (lib/start.yaml), so one screen's flow failing doesn't stop the next. Its screenshots go to .qa/ci/screens as
@@ -464,6 +470,9 @@ if [ ${#screens[@]} -gt 0 ]; then
     fi
     # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
     nav_after "$name" "$mode" "$since"
+    # How long each screen the flow opened took to show (src/debug/loadTime.ts), on the Pixel 7 only, so runs compare:
+    # a PR that changes a screen shows its first open and return from here (its "**Load time:**" line).
+    adb logcat -d -T "$since" 2>/dev/null | grep -oE '\[load\] [^ ]+ (first|return) [0-9]+ ms' >> "$OUT/screens/load-lines-$PART.txt" || true
     while IFS= read -r shot; do
       mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
     done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')

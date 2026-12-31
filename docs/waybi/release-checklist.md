@@ -123,6 +123,10 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **A circle's picture with no signal** ([#1914](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1914)). In a circle you made, tap **Change picture** and pick one, turn on airplane mode, wait a few seconds and tap **Save**: it says it couldn't reach Waybi and your pick stays. Turn the signal back on, tap **Save** again, and the circle shows it. CI's phone can't lose its signal for this one.
 - [ ] **A circle's picture from your own photos** ([#1914](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1914)). In a circle you made, tap **Change picture**, then **Choose your own photo**, pick one and tap **Save**: it shows on the circle's page and on the map's circle button. CI's phone can't open the photo picker.
 
+## Load times, for the next release
+
+- [ ] **Copy this release's tab load times into `.maestro/ci/load-limits.json`**: the release PR's core part writes `load-times.json` (in the run's files) with the middle time of each tab's first open and return. Put them under `release.loads`, with the version in `release.version`, so the next PR's phone checks name any tab much slower than this release (`docs/conventions/mobile-design.md` "Screens show fast").
+
 ## After it's out
 
 - [ ] **Play's internal testing** shows the new version and it updates over the old one, keeping you signed in and the tracking counters.
