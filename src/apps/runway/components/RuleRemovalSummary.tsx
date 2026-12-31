@@ -1,4 +1,4 @@
-import { CircleHelp, Inbox, Mail } from 'lucide-react';
+import { CircleHelp, Inbox } from 'lucide-react';
 import { RULE_WORDS } from '@apps/runway/constants';
 import type { useRuleNames } from '@apps/runway/hooks/useRuleNames';
 
@@ -30,7 +30,7 @@ function RuleRemovalSummary({ removal }: RuleRemovalSummaryProps) {
                   ) : kind === 'asks' ? (
                     <CircleHelp className='h-4 w-4' />
                   ) : (
-                    (emoji ?? <Mail className='h-4 w-4' />)
+                    (emoji ?? Array.from(title.trim())[0]?.toUpperCase())
                   )}
                 </span>
                 <div className='min-w-0 space-y-0.5'>

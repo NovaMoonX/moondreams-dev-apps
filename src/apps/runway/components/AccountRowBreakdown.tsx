@@ -214,6 +214,7 @@ function AccountRowBreakdown({
       searchText: name,
       node: (
         <ItemRow
+          itemId={item.id}
           name={name}
           emoji={looks.get(item.id)?.emoji ?? null}
           figure={formatSigned(item.cents)}

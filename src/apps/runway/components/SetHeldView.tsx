@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { Check, ChevronDown, LogIn, Lock, Wallet } from 'lucide-react';
 
@@ -24,6 +24,8 @@ import {
 } from '@/utils/moneyUtils';
 import AvailableChip from '@apps/runway/components/AvailableChip';
 import BankBadge from '@apps/runway/components/BankBadge';
+import ItemMark from '@apps/runway/components/ItemMark';
+import PriorityMark from '@apps/runway/components/PriorityMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import MoveSavedView from '@apps/runway/components/MoveSavedView';
 import {
@@ -493,16 +495,15 @@ function SetHeldView({
     return before.hasMoney ? heldCents + before.freeToSpendCents : null;
   };
   const maxHeldCents = getMaxHeld();
-  const rows =
+  const rows: { name: string; text: string; mark?: ReactNode }[] =
     blocker !== null || target === null
       ? []
       : [
-          isBill
-            ? {
-                name: BILL_SET_ASIDE_WORDS.setAside(name),
-                text: change(heldCents, target),
-              }
-            : { name, text: change(heldCents, target) },
+          {
+            name: isBill ? BILL_SET_ASIDE_WORDS.setAside(name) : name,
+            text: change(heldCents, target),
+            mark: <ItemMark itemId={itemId} name={name} />,
+          },
           ...(before.hasMoney &&
           after.moneyOnHandCents !== before.moneyOnHandCents
             ? [
@@ -518,12 +519,19 @@ function SetHeldView({
                 {
                   name: MOVE_WORDS.freeToSpendNow,
                   text: change(before.freeToSpendCents, after.freeToSpendCents),
+                  mark: <PriorityMark kind='free' />,
                 },
               ]
             : []),
           ...(freeChange === null
             ? []
-            : [{ name: freeChange.name, text: freeIn(freeChange.spare) }]),
+            : [
+                {
+                  name: freeChange.name,
+                  text: freeIn(freeChange.spare),
+                  mark: <PriorityMark kind='free' />,
+                },
+              ]),
         ];
 
   const getFreeName = () => {
@@ -884,8 +892,11 @@ function SetHeldView({
         >
           {rows.map((row) => (
             <li key={row.name} className='px-3 py-2 text-sm'>
-              <p className='flex items-baseline justify-between gap-3'>
-                <span className='min-w-0 break-words'>{row.name}</span>
+              <p className='flex items-center justify-between gap-3'>
+                <span className='flex min-w-0 items-center gap-2'>
+                  {row.mark}
+                  <span className='min-w-0 break-words'>{row.name}</span>
+                </span>
                 <span className='shrink-0 font-medium whitespace-nowrap tabular-nums'>
                   <MaskedText>{row.text}</MaskedText>
                 </span>

@@ -114,7 +114,7 @@ function GoalRow({
         }
         figureWord={isPart ? null : `of ${formatCentsShort(goal.targetCents)}`}
         ariaLabel={`${goal.name}, ${progress} saved. ${paceLine}. ${isMarked ? `${HOLDS_PROMPT_WORDS.unchosenMark}. ` : ''}Open`}
-        onOpen={reorder ? undefined : () => setIsOpen(true)}
+        onOpen={reorder || select ? undefined : () => setIsOpen(true)}
         reorder={reorder}
         isHighlighted={isHighlighted}
         isFaded={isFaded}
