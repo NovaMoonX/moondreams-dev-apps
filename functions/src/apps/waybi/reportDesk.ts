@@ -11,6 +11,7 @@ import {
   type ReportStatus,
   type ReportStore,
 } from './problemReports.js';
+import { type HowTo, KEEP_IT_WORKING } from './reportSheet.js';
 
 // Problem reports in the owner's Google Drive, in a folder only she opens. Each report is a file of its own, with its
 // picture beside it, and is deleted for good on time. A Google Sheet lists them, and never holds what someone wrote or
@@ -40,7 +41,9 @@ export type Book = {
   toFileText(number: string, report: ProblemReport, zone: string): string;
   /** The columns between **Sent** and the two links. */
   toDetails(report: ProblemReport): string[];
-  toStatus(report: ProblemReport): string;
+  toStatus(report: Pick<ProblemReport, 'status' | 'fixedIn'>): string;
+  /** The words of the sheet's **How to use** tab, written once when it is made. */
+  howTo: HowTo;
 };
 
 export type SheetPort = {
@@ -171,6 +174,95 @@ export const PROBLEMS: Book = {
   toFileText,
   toDetails: ({ details }) => [details.screen, details.appVersion],
   toStatus: statusLine,
+  howTo: {
+    title: 'How this sheet works',
+    intro: 'Waybi fills in Reports by itself. You only ever write in Answers.',
+    sections: [
+      {
+        heading: 'Answer someone',
+        rows: [
+          ['1. Open Answers', 'Use the next empty row.'],
+          ['2. Report', 'Pick the report’s number, like WB-12.'],
+          [
+            '3. Your answer',
+            'Write what they’ll read. Leave out names and places, since Google keeps old versions of this sheet.',
+          ],
+          [
+            '4. Then',
+            'Pick what the report becomes: A question for them, or Staying the same.',
+          ],
+          [
+            '5. Send it',
+            'Tick the box. It goes out within about 10 minutes, and they’re notified.',
+          ],
+          [
+            '6. What happened',
+            'Shows Sent and the time, or what to fix. The box unticks itself. To try again, fix it and tick the box again.',
+          ],
+        ],
+      },
+      {
+        heading: 'What each status means',
+        rows: [
+          [
+            'New',
+            'Nobody has picked it up yet. Claude sorts these each morning.',
+          ],
+          [
+            'Being fixed',
+            'A fix is on its way. Set on GitHub, by you or Claude.',
+          ],
+          [
+            'A question for them',
+            'You asked them something. What they write back is added to the report’s file. Set by your answer.',
+          ],
+          [
+            'Staying the same',
+            'You told them why it isn’t changing. Set by your answer.',
+          ],
+          [
+            'Fixed in a version',
+            'The fix is in a version they can install, and they’re notified. Set on GitHub, by you or Claude.',
+          ],
+        ],
+      },
+      {
+        heading: 'Mark one Being fixed or Fixed yourself',
+        rows: [
+          [
+            '1. Open the page',
+            'https://github.com/NovaMoonX/moondreams-dev-apps/actions/workflows/waybi-report-status.yml',
+          ],
+          [
+            '2. Press Run workflow',
+            'Type the report’s number, and pick fixing or fixed. For several, put a space between the numbers.',
+          ],
+          [
+            '3. For fixed',
+            'Add the version people can install now, like 0.1.9. The status here changes by itself.',
+          ],
+        ],
+      },
+      KEEP_IT_WORKING,
+      {
+        heading: 'Good to know',
+        rows: [
+          [
+            'Reports about a person',
+            'These go to their own folder and sheet, Waybi reports about people. Only you read them. It appears with the first one.',
+          ],
+          [
+            'What gets deleted',
+            'Pictures after 30 days and the rest after a year, or sooner if the person deletes their account.',
+          ],
+          [
+            'The report’s words',
+            'They’re in the linked file, not here, so they can really be deleted.',
+          ],
+        ],
+      },
+    ],
+  },
 };
 
 const bookOf = ({ book }: Pick<SheetPort, 'book'>): Book => book ?? PROBLEMS;
