@@ -15,6 +15,9 @@
 //    its buttons again, and a press halfway through is lost (very likely #1940's "Block Kai", tapped over a map that was redrawing).
 // 7. A screen with no footer ends above Android's three buttons, so its text doesn't show faintly behind them while it
 //    scrolls (What's sent on a OnePlus 12, Dec 28).
+// 8. Every up-and-down scroll area fades at the bottom while there's more below, and the fade is gone at the end (owner,
+//    Dec 31: Your account's pinned buttons hid that there was more). Screen and Sheet do it for every screen; a scroll
+//    area of its own takes useScrollFade, and a new one without it fails here.
 // Run by `npm run bars:check` and the Mobile checks workflow. docs/conventions/foldables.md has the rules behind it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buttonsRoom } from '../../../packages/native-ui/src/barRoom.ts';
+import { fadeImage, isMoreBelow, moreBelowStore } from '../../../packages/native-ui/src/fadeModel.ts';
 import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '../src/ui/tabBar.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,8 +118,49 @@ const screenSource = fs.readFileSync(path.join(SHARED, 'Screen.tsx'), 'utf8');
 if (!/barRoom = footer \|\| inTabs \? 0 : buttonsRoom\(Platform\.OS, insets\.bottom\)/.test(screenSource) || !/paddingBottom: barRoom\b/.test(screenSource))
   problems.push("packages/native-ui/src/Screen.tsx: a screen with no footer must end above Android's three buttons (buttonsRoom).");
 
+// 8. The fade shows while there's more, is gone at the end, and is on every scroll area.
+const reading = (offset, viewport = 600, content = 1000) => ({ offset, viewport, content });
+assert.equal(isMoreBelow(reading(0)), true, 'more below');
+assert.equal(isMoreBelow(reading(400)), false, 'the end');
+assert.equal(isMoreBelow(reading(397)), false, 'a rounded point is not more');
+assert.equal(isMoreBelow(reading(380), 24), false, 'only the empty room at the end is left');
+assert.equal(isMoreBelow(reading(370), 24), true, 'the last row is still partly below');
+assert.equal(isMoreBelow(reading(0, 600, 580)), false, 'everything fits');
+assert.equal(isMoreBelow(reading(0, 0, 580)), false, 'not measured yet');
+let told = 0;
+const area = moreBelowStore();
+area.subscribe(() => (told += 1));
+area.read({ viewport: 600 });
+area.read({ content: 5_000 });
+for (let offset = 0; offset <= 4_400; offset += 10) area.read({ offset });
+assert.equal(area.get(), false);
+assert.equal(told, 2, 'scrolling from top to end redraws the fade twice, not on every step');
+const solid = /^linear-gradient\(to bottom, (#[0-9a-f]{6})00 0%, \1[0-9a-f]{2} \d+%, \1ff 100%\)$/i;
+['--color-background', '--color-popover'].forEach((name) => {
+  const colors = [...fs.readFileSync(path.join(ROOT, 'global.css'), 'utf8').matchAll(new RegExp(`${name}: ([^;]+);`, 'g'))];
+  assert.equal(colors.length, 2, `${name} in light and dark`);
+  colors.forEach(([, color]) =>
+    assert.match(fadeImage(color) ?? '', solid, `${name} ${color}: from the same color with no strength, never plain transparent, to solid`),
+  );
+});
+let scrolls = 0;
+[...walk(path.join(ROOT, 'src')), ...walk(SHARED)].forEach((file) => {
+  const source = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  // Each opening tag up to its first child: `=>` inside a prop is not its end, so read to the next line that ends it.
+  const areas = [...source.matchAll(/<(?:\w*ScrollView|\w*(?:Flat|Section)List)\b(?!>?\()[\s\S]*?\n?\s*\/?>(?=\s*\n)/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => !/\bhorizontal\b/.test(tag));
+  scrolls += areas.length;
+  const missing = areas.filter((tag) => !tag.includes('{...scrollProps}')).length;
+  if (missing > 0 || (areas.length > 0 && !/<ScrollFade\b/.test(source)))
+    problems.push(
+      `${path.relative(path.join(ROOT, '../..'), file)}: a scroll area with no fade. Spread useScrollFade's scrollProps on it and draw <ScrollFade fade={fade} /> after it, so it's clear there's more below.`,
+    );
+});
+assert.ok(scrolls >= 5, `the scroll areas were found (${scrolls})`);
+
 if (problems.length > 0) {
   problems.forEach((line) => console.error(`::error::${line}`));
   process.exit(1);
 }
-console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars, ${lifting} screens that bring a field above the keyboard are connected, both pinned footers line up unfolded.`);
+console.log(`System bars OK: the tab bar fits at every text size, ${screens} screens draw through Screen, nothing pinned under the bars, ${lifting} screens that bring a field above the keyboard are connected, both pinned footers line up unfolded, all ${scrolls} scroll areas fade while there's more below.`);

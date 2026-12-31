@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, READABLE_WIDTH, Screen, ScrollFade, Sheet, useScrollFade, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -780,6 +780,8 @@ export default function MapHome() {
   const camera = useRef<CameraRef>(null);
   const mapStarted = useMapCanStart(uid);
   const sheet = useRef<BottomSheet>(null);
+  // The people list and a person's page fade at the bottom while there's more below.
+  const { fade, scrollProps } = useScrollFade({ spare: styles.list.paddingBottom, of: openPerson?.member.uid });
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
   // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
@@ -1875,7 +1877,11 @@ export default function MapHome() {
           handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
         >
           {openPerson ? (
-            <BottomSheetScrollView key={openPerson.member.uid} contentContainerStyle={[styles.list, styles.page]}>
+            <BottomSheetScrollView
+              key={openPerson.member.uid}
+              contentContainerStyle={[styles.list, styles.page]}
+              {...scrollProps}
+            >
               <PersonPage
                 uid={openPerson.member.uid}
                 name={openPerson.name}
@@ -1920,6 +1926,7 @@ export default function MapHome() {
               data={people}
               keyExtractor={(person: Person) => person.member.uid}
               contentContainerStyle={[styles.list, styles.readable]}
+              {...scrollProps}
               ListHeaderComponent={
                 <View>
                   <Pressable
@@ -2025,6 +2032,7 @@ export default function MapHome() {
               )}
             />
           )}
+          <ScrollFade fade={fade} on='sheet' />
         </BottomSheet>
       </View>
 

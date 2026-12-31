@@ -17,16 +17,19 @@ appId: dev.moondreams.waybi
 - tapOn:
     id: open-account
 - extendedWaitUntil:
-    visible: Sign out
+    visible:
+      id: account-name
     timeout: 8000
     optional: true
 - runFlow:
     when:
-      notVisible: Sign out
+      notVisible:
+        id: account-name
     commands:
       - takeScreenshot: second-tap-to-account
       - tapOn:
           id: open-account
 - extendedWaitUntil:
-    visible: Sign out
+    visible:
+      id: account-name
     timeout: 10000

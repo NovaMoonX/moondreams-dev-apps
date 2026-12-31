@@ -20,7 +20,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 
 ## Questions and sheets
 
-- [ ] **Your account, then Sign out:** the question opens. **Cancel**, a drag down, Back and a tap outside each close it and leave you signed in.
+- [ ] **Your account, then Sign out, at the end of the list:** the list fades at the bottom until its end, and the question opens. **Cancel**, a drag down, Back and a tap outside each close it and leave you signed in.
 - [ ] **Sign out again:** it opens a second time, and **Sign out** signs you out.
 - [ ] **Two questions in a row** (**See the components**, in development builds only, so on the emulator): the second opens after the first is closed by dragging it down.
 
