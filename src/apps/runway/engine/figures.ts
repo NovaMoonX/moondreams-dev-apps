@@ -45,7 +45,7 @@ import {
   withDayPairings,
   type ComingDay,
 } from './comingDays';
-import { addUtcMonths } from './dates';
+import { DAY_MS, addUtcMonths, startOfUtcDay } from './dates';
 import { planBillPayments, type BillPayment } from './demands';
 import { deriveBalances, type Balances, type BalancesInput } from './balances';
 import { findEmailTwins } from './emailTwins';
@@ -586,6 +586,31 @@ export const coverBalances = (
   billCover,
 });
 
+/** An unpaid payment due before its bill was added, which asks for nothing: a bill made from an older charge starts on that charge's day. Half a day of slack keeps one due the evening it was added west of UTC. */
+const isBeforeBill = (
+  payment: Pick<BillPayment, 'paid' | 'dueOn'>,
+  createdAt: number,
+) =>
+  payment.paid === null &&
+  payment.dueOn < startOfUtcDay(createdAt - DAY_MS / 2);
+
+/** Every bill's payments without the unpaid ones due before the bill was added. */
+export const getOwedPayments = (
+  payments: Record<string, BillPayment[]>,
+  bills: readonly ResolvedBill[],
+): Record<string, BillPayment[]> =>
+  Object.fromEntries(
+    bills.map(({ item }) => {
+      const list = payments[item.id] ?? [];
+      return [
+        item.id,
+        list.some((payment) => isBeforeBill(payment, item.createdAt))
+          ? list.filter((payment) => !isBeforeBill(payment, item.createdAt))
+          : list,
+      ];
+    }),
+  );
+
 /** What the bills still unpaid at or above `dial` ask before the next pay arrives, a bill due on the pay day itself left to that pay; null when no pay is coming; `payOn` is that pay's day. */
 export const getBillsDueBeforePay = (
   payments: Record<string, BillPayment[]>,
@@ -597,7 +622,11 @@ export const getBillsDueBeforePay = (
   if (!nextPay) return null;
   const cents = bills
     .filter(({ version }) => isCountedAt(version.payload.priority, dial))
-    .flatMap(({ item }) => payments[item.id] ?? [])
+    .flatMap(({ item }) =>
+      (payments[item.id] ?? []).filter(
+        (payment) => !isBeforeBill(payment, item.createdAt),
+      ),
+    )
     .filter(({ paid, payOn }) => paid === null && payOn < nextPay.on)
     .reduce((sum, { totalCents }) => sum + totalCents, 0);
   return { cents, payOn: nextPay.on };

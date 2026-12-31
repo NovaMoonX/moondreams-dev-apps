@@ -2879,7 +2879,25 @@ export const AUTO_PAY_WORDS = {
   fallbackBillName: 'A bill',
   itsABillCaption: 'Or a bill',
   itsABill: 'It\u2019s a bill',
-  itsABillSub: 'Mark a bill paid with this charge',
+  itsABillSub: 'Count it as a bill\u2019s payment',
+  itsANewBillSub: 'Make a new bill from it',
+  billWaitsSub: 'Once it posts',
+  billWaitsBody:
+    'Come back when your bank posts it, usually in a few days, and you can say which bill it paid.',
+  billWaitsTitle: 'It\u2019s still pending',
+  billPickNew: 'Make a new bill',
+  newBillTitle: 'New bill',
+  newBillFirst: 'This charge becomes its first payment.',
+  newBillDueTitle: 'Which day was this payment due?',
+  newBillDueOutside: (from: string, to: string) =>
+    `Pick a day from ${from} to ${to}, near this charge.`,
+  newBillAdded: (name: string) => `${name} added`,
+  newBillAddedSub: 'This charge is its first payment.',
+  newBillUndone: (name: string) => `${name} removed and the charge put back`,
+  newBillUndoFailed: (name: string) => `${name} was kept`,
+  newBillChanged: 'It changed since, so nothing was undone.',
+  newBillUndoneSummary: (name: string, due: string) =>
+    `Removed ${name} and undid its ${due} payment.`,
   billPickTitle: 'Which bill did it pay?',
   billPickSub: 'Runway matches charges like this from now on',
   billPickCharge: (merchant: string, amount: string, date: string) =>

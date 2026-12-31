@@ -30,6 +30,7 @@ import {
 import {
   getBillProgress,
   getCostPaid,
+  getOwedPayments,
   getRecordsSinceStart,
   getSettledKey,
   isListed,
@@ -1417,6 +1418,12 @@ export const selectBillPayments = createSelector(
   planAllBillPayments,
 );
 
+/** `selectBillPayments` without the unpaid ones due before a bill was added; for anything that says what is still owed. */
+export const selectOwedBillPayments = createSelector(
+  [selectBillPayments, selectBills],
+  getOwedPayments,
+);
+
 const CHANGEABLE_KINDS = new Set(['envelope', 'goal', 'bill']);
 const changeableCache = new WeakMap<object, ReadonlySet<string>>();
 
@@ -2146,15 +2153,31 @@ export const selectHolderById = createSelector([selectAccounts], getHolderById);
 export const selectIsAccountsLoaded = (state: RootState) =>
   state.runway.isAccountsLoaded;
 
-/** The listed bills, goals and envelopes on `on` that no open account holds: what the "where it is kept" question lists. */
+/** The listed bills, goals and envelopes on `on` that no open account holds: what the "where it is kept" question lists. A one-time bill already paid is left out, since no money waits for it. */
 export const selectUnheldIds = createSelector(
-  [selectHolderById, selectBills, selectGoals, selectEnvelopes],
-  (holderById, bills, goals, envelopes) =>
-    new Set(
-      [...bills, ...goals, ...envelopes]
+  [
+    selectHolderById,
+    selectBills,
+    selectGoals,
+    selectEnvelopes,
+    selectBillPayments,
+  ],
+  (holderById, bills, goals, envelopes, payments) => {
+    const openBills = bills.filter(({ item, version }) => {
+      const list = payments[item.id] ?? [];
+      return (
+        version.payload.timing.schedule.kind !== 'once' ||
+        list.length === 0 ||
+        list.some(({ paid }) => paid === null)
+      );
+    });
+    const result = new Set(
+      [...openBills, ...goals, ...envelopes]
         .map(({ item }) => item.id)
         .filter((id) => holderById[id] === undefined),
-    ),
+    );
+    return result;
+  },
 );
 
 const selectIsHoldsPromptOff = (state: RootState) =>

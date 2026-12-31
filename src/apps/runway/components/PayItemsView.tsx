@@ -27,7 +27,7 @@ import {
 import { useLiveEmojiResolver } from '@apps/runway/hooks/useItemEmoji';
 import { usePlanBulk } from '@apps/runway/hooks/usePlanBulk';
 import {
-  selectBillPayments,
+  selectOwedBillPayments,
   selectComingDays,
   selectHorizonItems,
   selectItemNames,
@@ -118,7 +118,7 @@ function PayItemsView({
   );
   const { envelopes } = useEnvelopesByUse(today);
   const billPayments = useAppSelector((state) =>
-    selectBillPayments(state, today),
+    selectOwedBillPayments(state, today),
   );
   const itemNames = useAppSelector(selectItemNames);
   const horizons = useAppSelector((state) => selectHorizonItems(state, today));

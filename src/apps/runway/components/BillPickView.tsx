@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import BackLink from '@/components/BackLink';
+import CantFindItButton from '@/components/CantFindItButton';
 import SearchInput from '@/components/SearchInput';
 import { useAppSelector } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
@@ -23,10 +24,16 @@ interface BillPickViewProps {
   onBack: () => void;
   /** Called once the charge is matched to the bill picked. */
   onDone: () => void;
+  onMakeNew: () => void;
 }
 
 /** The bill payments a charge could have paid, to pick the one it did; the pick teaches Runway the charge for next time. */
-function BillPickView({ purchase, onBack, onDone }: BillPickViewProps) {
+function BillPickView({
+  purchase,
+  onBack,
+  onDone,
+  onMakeNew,
+}: BillPickViewProps) {
   const choices = useBillChoices(purchase);
   const looks = useAppSelector(selectItemLooks);
   const isLink = useAppSelector(selectLevel) === 'link';
@@ -103,6 +110,13 @@ function BillPickView({ purchase, onBack, onDone }: BillPickViewProps) {
           />
         ))}
       </ul>
+      <CantFindItButton
+        isCompact
+        onClick={onMakeNew}
+        isDisabled={busyId !== null}
+      >
+        {AUTO_PAY_WORDS.billPickNew}
+      </CantFindItButton>
     </div>
   );
 }

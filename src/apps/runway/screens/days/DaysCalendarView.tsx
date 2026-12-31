@@ -40,7 +40,7 @@ import { selectBalances } from '@apps/runway/store/selectors/billCoverSelectors'
 import { selectCardsWithBankDue } from '@apps/runway/store/selectors/cardStatementSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
-  selectBillPayments,
+  selectOwedBillPayments,
   selectBills,
   selectCards,
   selectEffectiveSplit,
@@ -93,7 +93,9 @@ function DaysCalendarView({ today, getShorts }: DaysCalendarViewProps) {
     selectListedDays(state, today),
   );
   const bills = useAppSelector((state) => selectBills(state, today));
-  const payments = useAppSelector((state) => selectBillPayments(state, today));
+  const payments = useAppSelector((state) =>
+    selectOwedBillPayments(state, today),
+  );
   const cards = useAppSelector(selectCards);
   const bankDueCards = useAppSelector(selectCardsWithBankDue);
   const isTracking = isTrackingLevel(useAppSelector(selectLevel));

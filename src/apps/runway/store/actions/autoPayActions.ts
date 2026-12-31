@@ -20,6 +20,10 @@ import {
 } from '@apps/runway/engine/autoPayWrite';
 import { getUndoMoveId } from '@apps/runway/engine/progress';
 import { openJson, sealJson } from '@apps/runway/security';
+import {
+  setBillDocs,
+  type NewBillDocs,
+} from '@apps/runway/store/actions/itemActions';
 import { toMatchBrand } from '@apps/runway/engine/openDocs';
 import { markLedgerWrite } from '@apps/runway/store/actions/closingActions';
 import {
@@ -30,6 +34,8 @@ import {
 } from '@apps/runway/store/actions/moveActions';
 import { getWaitingLines } from '@apps/runway/store/actions/purchaseActions';
 import type {
+  ChangeDoc,
+  ChangeSealed,
   ChargeMatchResult,
   Cents,
   DateOnly,
@@ -44,6 +50,7 @@ import type {
   RunwayEncryption,
   WrittenPaidMark,
 } from '@apps/runway/types';
+import { generateUuid } from '@/utils/idUtils';
 import { toSealedPayload } from '@apps/runway/engine/purchases';
 
 const planRef = (uid: string) => doc(db, 'apps', 'runway', 'plans', uid);
@@ -201,6 +208,8 @@ export interface MatchChargeInput {
   learn: boolean;
   /** False when the app matched it: no pass changes a charge the person picked. */
   isPicked: boolean;
+  /** A bill that does not exist yet, written by the same transaction. */
+  created?: NewBillDocs;
 }
 
 const NO_BRAND: MatchBrand = { logo: null, domain: null };
@@ -352,13 +361,17 @@ export async function matchChargeToBill(
         encryption,
       ),
     });
-    if (isLearned || isSourceLearned || isBrandLearned) {
-      transaction.update(itemRef(uid, bill.id), {
-        matchSealed: await sealJson(
-          toMatchSealed(learned, learnedSources, learnedBrand),
-          encryption,
-        ),
-      });
+    const matchSealed =
+      isLearned || isSourceLearned || isBrandLearned
+        ? await sealJson(
+            toMatchSealed(learned, learnedSources, learnedBrand),
+            encryption,
+          )
+        : null;
+    if (input.created) {
+      setBillDocs(transaction, uid, input.created, matchSealed);
+    } else if (matchSealed !== null) {
+      transaction.update(itemRef(uid, bill.id), { matchSealed });
     }
     return {
       purchase,
@@ -379,11 +392,18 @@ export async function matchChargeToBill(
   return result;
 }
 
-/** Undoes a match; refused when the charge changed since. */
+export interface MadeForMatch {
+  itemIds: string[];
+  archivedAt: DateOnly;
+  summary: string;
+}
+
+/** Undoes a match; refused when the charge changed since, or what was made for it did. */
 export async function undoChargeMatch(
   uid: string,
   encryption: RunwayEncryption,
   match: ChargeMatchResult,
+  made: MadeForMatch | null = null,
 ): Promise<void> {
   await runHeldTransaction(uid, async (transaction) => {
     const [plan, stored, header] = await Promise.all([
@@ -396,6 +416,16 @@ export async function undoChargeMatch(
       (stored.data() as PurchaseDoc).updatedAt !== match.updatedAt
     ) {
       throw new Error(AUTO_PAY_WORDS.changedElsewhere);
+    }
+    const madeHeader = header.data() as Partial<PlanItemDoc> | undefined;
+    if (
+      made !== null &&
+      (madeHeader === undefined ||
+        (madeHeader.archivedAt ?? null) !== null ||
+        (madeHeader.endedAt ?? null) !== null ||
+        (madeHeader.becameItemId ?? null) !== null)
+    ) {
+      throw new Error(AUTO_PAY_WORDS.newBillChanged);
     }
     const slot = match.written
       ? await readMarkSlot(
@@ -476,6 +506,23 @@ export async function undoChargeMatch(
             ? null
             : await sealJson(toMatchSealed(keys, sources, kept), encryption),
       });
+    }
+    if (made !== null) {
+      const entry: ChangeDoc = {
+        id: generateUuid(),
+        kind: 'planChange',
+        createdAt: Date.now(),
+        effectiveFrom: made.archivedAt,
+        itemIds: made.itemIds,
+        sealed: await sealJson<ChangeSealed>(
+          { summary: made.summary, note: null },
+          encryption,
+        ),
+      };
+      made.itemIds.forEach((id) =>
+        transaction.update(itemRef(uid, id), { archivedAt: made.archivedAt }),
+      );
+      transaction.set(changeRef(uid, entry.id), entry);
     }
   });
 }

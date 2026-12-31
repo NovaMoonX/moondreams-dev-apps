@@ -7,7 +7,13 @@ import {
 
 import { Drawer as LibraryDrawer } from '@moondreamsdev/dreamer-ui/components';
 import { join } from '@moondreamsdev/dreamer-ui/utils';
+import { useDrawnBeforePaint } from '@/hooks/useDrawnBeforePaint';
 import { useIsViewShown } from '@/hooks/useIsViewShown';
+import {
+  clearSheetSwap,
+  markSheetSwappedIn,
+  noteSheetTaken,
+} from '@/utils/sheetSwapUtils';
 
 type DrawerProps = Omit<
   ComponentProps<typeof LibraryDrawer>,
@@ -20,6 +26,13 @@ const FLICK_PX_PER_MS = 0.5;
 const FLICK_MIN_PX = 48;
 const SETTLE_MS = 220;
 const STILL_OPEN_CHECKS_MS = [100, 320];
+
+const noteTaken = (surface: HTMLElement) => {
+  const dialog = surface.closest<HTMLElement>('[role="dialog"]');
+  const isUp =
+    dialog?.dataset.drawerOpen === 'true' && !surface.style.transform;
+  if (isUp) noteSheetTaken(surface);
+};
 
 const HANDLE =
   "[&>div]:pt-5 before:pointer-events-none before:absolute before:top-2 before:left-1/2 before:z-10 before:h-1.5 before:w-12 before:-translate-x-1/2 before:rounded-full before:bg-popover-foreground/35 before:content-['']";
@@ -183,9 +196,23 @@ function Drawer({
     closeRef.current = onClose;
   });
 
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  // Closed and opened again before the library takes it down, it slides like any other.
+  useLayoutEffect(() => {
+    if (!props.isOpen && surfaceRef.current) clearSheetSwap(surfaceRef.current);
+  }, [props.isOpen]);
+
+  useDrawnBeforePaint(isViewShown);
+
   const attach = useCallback((surface: HTMLDivElement | null) => {
+    surfaceRef.current = surface;
     if (!surface) return;
-    return attachSwipe(surface, () => closeRef.current());
+    markSheetSwappedIn(surface);
+    const detachSwipe = attachSwipe(surface, () => closeRef.current());
+    return () => {
+      noteTaken(surface);
+      detachSwipe();
+    };
   }, []);
 
   // A closed sheet leaves the page from an effect, which a hidden view never runs.

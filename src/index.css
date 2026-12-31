@@ -478,6 +478,24 @@ html[data-installed-app] *::-webkit-scrollbar {
   max-height: 92dvh;
 }
 
+/* A sheet that took the place of one still up is drawn already up, so the two read as one changing; closing it still slides or fades. */
+[role='dialog'][data-drawer-open='true'][data-swapped-in] {
+  > .bg-black\/40 {
+    opacity: 1;
+    transition: none;
+  }
+  > .fixed.bottom-0 > * {
+    translate: 0 0;
+    transition: none;
+  }
+}
+
+[role='dialog'][data-swapped-in]:not([data-drawer-open]) > * > .relative {
+  opacity: 1;
+  scale: 1;
+  transition: none;
+}
+
 /* A sheet's title can be a name someone typed with no spaces, which would otherwise run off the screen. */
 [role='dialog'] :is(h1, h2, h3) {
   overflow-wrap: break-word;
