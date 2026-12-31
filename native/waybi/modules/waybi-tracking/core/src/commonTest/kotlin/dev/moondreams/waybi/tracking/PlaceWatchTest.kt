@@ -384,6 +384,34 @@ class PlaceWatchTest {
     }
 
     @Test
+    fun turningArrivalsOnHalfwayThroughAnArrivalTellsNobodyAboutIt() {
+        // Their car stops at home with arrivals off; they say yes 20 seconds later, before the stop has lasted a minute.
+        val off = PlaceEvent.SetPlaces(0, listOf(home.copy(reportTo = emptyList())), PlaceWatch.ANDROID_LIMIT)
+        val on = PlaceEvent.SetPlaces(620_000, listOf(home), PlaceWatch.ANDROID_LIMIT)
+        val (s, commands) = run(off, fixS(300, 5_000.0, 12.0), fixS(590, 400.0, 12.0), fixS(600, 20.0, 0.0), on, fixS(670, 20.0, 0.0))
+        assertEquals(emptyList(), visits(commands), "an arrival from before the yes")
+        assertEquals(Presence.INSIDE, s.status.getValue(home.id).presence)
+        // Leaving afterwards is after the yes, so Family hears.
+        val (_, after) = run(fixS(3_600, 400.0, 12.0), fixS(3_630, 900.0, 12.0), start = s)
+        assertEquals(listOf(VisitKind.LEAVE to listOf("fam")), visits(after).map { it.kind to it.reportTo })
+    }
+
+    @Test
+    fun turningArrivalsOnHalfwayThroughLeavingTellsNobodyAboutIt() {
+        val off = PlaceEvent.SetPlaces(0, listOf(home.copy(reportTo = emptyList())), PlaceWatch.ANDROID_LIMIT)
+        val on = PlaceEvent.SetPlaces(620_000, listOf(home), PlaceWatch.ANDROID_LIMIT)
+        val (_, commands) = run(off, fixS(0, 0.0, 0.0), fixS(600, 300.0, 1.0), on, fixS(660, 400.0, 1.0))
+        assertEquals(emptyList(), visits(commands))
+    }
+
+    @Test
+    fun aPlaceListHandedOverAgainHalfwayStillTellsTheCirclesThatHeardAllAlong() {
+        val again = PlaceEvent.SetPlaces(620_000, listOf(home.copy(reportTo = listOf("fam", "friends"))), PlaceWatch.ANDROID_LIMIT)
+        val (_, commands) = run(watching, fixS(300, 5_000.0, 12.0), fixS(590, 400.0, 12.0), fixS(600, 20.0, 0.0), again, fixS(670, 20.0, 0.0))
+        assertEquals(listOf(Visit(home.id, VisitKind.ARRIVE, 600_000, listOf("fam"))), visits(commands))
+    }
+
+    @Test
     fun aVisitSentAfterHiddenAndBackGoesOnlyToCirclesThatHeardBothThenAndNow() {
         // Kept while Family heard; then Hidden for a while; then sharing again, now with Friends too. When it finally
         // goes, it is judged by the narrower of the two: who heard when it happened and who hears now.

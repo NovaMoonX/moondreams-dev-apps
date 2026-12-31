@@ -59,6 +59,11 @@ data class Crossing(
     val onFoot: Boolean = false,
     val lastOutM: Double? = null,
     val away: Int = 0,
+    /**
+     * Set once the app's places change while this is under way: the circles that heard about the place until then. A
+     * circle that starts hearing halfway isn't told, since the visit is dated to before it could hear. Null: no change.
+     */
+    val heardBy: List<String>? = null,
 )
 
 @Serializable
@@ -227,7 +232,12 @@ object PlaceWatch {
         var s = when (event) {
             is PlaceEvent.SetPlaces -> {
                 val ids = event.places.map { it.id }.toSet()
-                state.copy(places = event.places, limit = event.limit.coerceAtLeast(1), status = state.status.filterKeys { it in ids })
+                val heard = state.places.associate { it.id to it.reportTo }
+                val status = state.status.filterKeys { it in ids }.mapValues { (id, st) ->
+                    val c = st.crossing
+                    if (c == null || c.heardBy != null) st else st.copy(crossing = c.copy(heardBy = heard[id].orEmpty()))
+                }
+                state.copy(places = event.places, limit = event.limit.coerceAtLeast(1), status = status)
             }
             is PlaceEvent.Fix -> fix(confirmedFirst, event.point)
             is PlaceEvent.Fence -> fence(confirmedFirst, event)
@@ -408,7 +418,9 @@ object PlaceWatch {
                 due != null && now >= due -> {
                     // Nothing is kept or sent while no circle hears about this place (Hidden, Nothing, a break, or
                     // "People can hear when I'm here" off): the presence still moves on, so no visit comes later.
-                    if (place.reportTo.isNotEmpty()) commands += PlaceCommand.RecordVisit(Visit(id, c.kind, c.sinceMs, place.reportTo))
+                    // Nor to a circle that started hearing while the crossing was under way (arrivals just turned on).
+                    val hear = c.heardBy?.let { then -> place.reportTo.filter { it in then } } ?: place.reportTo
+                    if (hear.isNotEmpty()) commands += PlaceCommand.RecordVisit(Visit(id, c.kind, c.sinceMs, hear))
                     st.copy(presence = if (c.kind == VisitKind.ARRIVE) Presence.INSIDE else Presence.OUTSIDE, crossing = null)
                 }
                 now >= c.sinceMs + CROSSING_GIVES_UP_MS -> st.copy(crossing = null)
