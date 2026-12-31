@@ -19,6 +19,7 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'create-issues') &&
       (github.event.action != 'labeled' || github.event.label.name == 'create-issues')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         # bash -eo pipefail, so a failed script is not hidden by tee.

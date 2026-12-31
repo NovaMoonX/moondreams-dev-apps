@@ -1,0 +1,18 @@
+name: Workflow time limits
+# Every job has a time limit, so a hung run can't hold a runner for GitHub's 6-hour default (#1880's browser checks, Dec 27).
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'scripts/checks/workflowTimeouts.py'
+permissions:
+  contents: read
+jobs:
+  timeouts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/checks/workflowTimeouts.py
