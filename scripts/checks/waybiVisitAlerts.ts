@@ -695,6 +695,7 @@ const twoCircles = (kaiIn: ('fam' | 'friends')[]): World => ({
       ...(kaiIn.includes('friends') ? { kai: { level: 'live' } } : {}),
     },
   },
+  arrivals: { kai: true },
   places: { friends: { [GYM]: { name: 'Gym' } } },
   alerts: Object.fromEntries(
     ['mom', 'sam', 'alex'].map((viewer) => [

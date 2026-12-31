@@ -420,6 +420,7 @@ check("a place counts only in the circle it was added to: Friends' Gym is watche
       byCircle: Object.fromEntries(cids.map((cid) => [cid, byCircle[cid as keyof typeof byCircle]])),
       sharing: cids.map((cid) => sharing(cid, 'live')),
       quiet: {},
+      arrivals: true,
       now: NOW,
     });
   assert.deepEqual(watched(['family']), []);
