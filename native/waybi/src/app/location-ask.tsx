@@ -11,10 +11,10 @@ import {
 import { AskScreen } from '@/permissions/AskScreen';
 import { markOpened } from '@/permissions/shownThisRun';
 import {
-  chooseWatchOnly,
   setWatchMode,
   useWatchMode,
 } from '@/permissions/watchOnly';
+import { useWatchOnlyChoice } from '@/permissions/useWatchOnlyChoice';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyCircleIds } from '@/data/circles';
 import { Button } from '@moondreams/native-ui';
@@ -72,10 +72,11 @@ export default function LocationAsk() {
   };
 
   // Only watching: nothing is asked, and each circle they're in sees them as Hidden. They still see everyone.
+  const chooseWatchOnlyAsking = useWatchOnlyChoice(uid, cids);
   const watchOnly = async () => {
     try {
       await skipAsk('location');
-      await chooseWatchOnly(uid, cids);
+      await chooseWatchOnlyAsking();
     } catch (error) {
       showError("Couldn't save that. Try again.", error);
       return;

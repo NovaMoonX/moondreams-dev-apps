@@ -59,6 +59,7 @@ jobs:
       - run: npm run react:check
       # Alerts about someone and about you: what each screen lists and what a choice writes (src/data/alertsModel.ts).
       - run: npm run alerts:check
+      - run: npm run stop-shares:check
       # Ask to check in as the app reads it: the record's ask times and the ask's reply (src/data/checkIns.ts).
       - run: npm run checkins:check
       # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).

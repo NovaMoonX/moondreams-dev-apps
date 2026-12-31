@@ -72,11 +72,16 @@ object ConnectionNudge {
                 override fun onCancelled(error: DatabaseError) = Unit
             })
         }
-        runCatching {
-            // Pending writes stay queued across this; only the waiting between reconnect tries is cut short.
-            db.goOffline()
-            db.goOnline()
-            Log.i(TAG, "database asked to connect now")
-        }.onFailure { Log.w(TAG, "couldn't nudge the database", it) }
+        // In a development build the app's own picks go through a second connection (FirebaseSetup.appsOwn), which
+        // waited for its own slower retry: up to 25 seconds in the phone checks (#2059). Both are nudged, so a test
+        // build reconnects as a release build does, where the two are one.
+        listOfNotNull(db, FirebaseSetup.appsOwn(context, appConfigured)).forEach { each ->
+            runCatching {
+                // Pending writes stay queued across this; only the waiting between reconnect tries is cut short.
+                each.goOffline()
+                each.goOnline()
+                Log.i(TAG, if (each === db) "database asked to connect now" else "the app's own database asked to connect now")
+            }.onFailure { Log.w(TAG, "couldn't nudge the database", it) }
+        }
     }
 }

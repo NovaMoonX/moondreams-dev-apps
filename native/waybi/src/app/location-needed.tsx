@@ -16,10 +16,10 @@ import {
 import { AskScreen } from '@/permissions/AskScreen';
 import { markOpened } from '@/permissions/shownThisRun';
 import {
-  chooseWatchOnly,
   setWatchMode,
   useWatchMode,
 } from '@/permissions/watchOnly';
+import { useWatchOnlyChoice } from '@/permissions/useWatchOnlyChoice';
 
 // The screen for when Waybi can't share: location is off (for Waybi or the whole phone), only while the app is open,
 // or only approximate. It says what people lose, how to fix it, and opens the system's question or settings. It reads
@@ -141,9 +141,10 @@ export default function LocationNeeded() {
     state?.canAskLocation ?? false,
     !settingUp,
   );
+  const chooseWatchOnlyAsking = useWatchOnlyChoice(uid, cids);
   const watchOnly = async () => {
     try {
-      await chooseWatchOnly(uid, cids);
+      await chooseWatchOnlyAsking();
     } catch (error) {
       showError("Couldn't save that. Try again.", error);
       return;
