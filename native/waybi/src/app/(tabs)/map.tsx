@@ -91,7 +91,7 @@ import {
   placeNameLayers,
   PLACES_MIN_ZOOM,
 } from '@/map/bearings';
-import { useDevLook } from '@/map/devLook';
+import { devFollowMode, useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
@@ -1194,10 +1194,16 @@ export default function MapHome() {
   const [followMoves, setFollowMoves] = useState({ flies: 0, glides: 0 });
   useEffect(() => {
     if (!following.current || openLat === null || openLon === null) return;
-    if (followedUid.current !== openUid) {
+    if (followedUid.current !== openUid || devFollowMode() === 'fly') {
+      // The probe counts from each page opening.
+      const opening = followedUid.current !== openUid;
       followedUid.current = openUid;
       flyTo({ lat: openLat, lon: openLon });
-      if (__DEV__) setTimeout(() => setFollowMoves((moves) => ({ ...moves, flies: moves.flies + 1 })), 0);
+      if (__DEV__)
+        setTimeout(
+          () => setFollowMoves((moves) => (opening ? { flies: 1, glides: 0 } : { ...moves, flies: moves.flies + 1 })),
+          0,
+        );
       return;
     }
     touched.current = frameFor;
