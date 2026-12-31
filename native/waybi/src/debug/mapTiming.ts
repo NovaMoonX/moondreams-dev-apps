@@ -62,6 +62,17 @@ export function useMapTiming(): MapTiming {
         focusMs: Date.now() - since,
       };
       setLine('map timing waiting');
+      // A map kept on screen needs no new frame to show: when none comes within half a second of the focus, the
+      // return was done at the focus (logged with `kept`).
+      const pending = waiting.current;
+      setTimeout(() => {
+        if (waiting.current !== pending || !pending) return;
+        waiting.current = null;
+        tappedAt = null;
+        const text = `map return ${pending.focusMs}ms renders=${pending.renders} focus=${pending.focusMs}ms kept`;
+        console.log(`[MapTiming] ${text.slice(4)}`);
+        setLine(text);
+      }, 500);
     });
     return () => {
       off();
