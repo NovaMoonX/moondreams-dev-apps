@@ -26,19 +26,20 @@ A single screen, a small setting or a one-step action needs none.
 
 ## What a guide looks like
 
-One file, read in about five minutes. A part that needs longer is two guides. Leave out a section that has nothing in it.
+One file, read in five to ten minutes. The model to copy is Waybi's problem reports guide, `docs/waybi/problem-reports.md` ([#2095](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2095)). Name the sections in the part's own words, and leave out one with nothing in it.
 
-1. **Title and opening.** `# How problem reports work`, then one or two sentences: what it does and who it's for.
-2. **`## At a glance`.** The whole path in 4 to 9 numbered steps. Each says who does it: the person, the phone, the server, the owner or a session.
-3. **One section for each side that takes part**, named for that side:
+1. **Title and opening.** `# How problem reports work`, then what it does and who it's for, with links to its decision records.
+2. **In short:** the whole path in a few sentences, start to end.
+3. **`## Who does what`:** a table with a row for each step and a column for each side, so it's clear what happens by itself and what waits for someone. A part with one side has numbered steps instead.
+4. **One section for each side that takes part:**
    - **The person using it:** what they see, tap and are told.
    - **The owner:** what he can see and do himself, with the exact steps, and what waits for his yes.
    - **The server:** what happens by itself, and when.
-   - **A session:** what Claude does, what it may never do, and what still works when no session is running.
-4. **`## What's saved`.** What, who can read it, what deletes it and when.
-5. **`## When something goes wrong`.** No signal, a failed job, a limit reached: what happens, and who finds out.
-6. **`## Good to know`.** The limits, costs and decisions someone could trip over, each with its reason in a line and a link to its record.
-7. **`## The code`.** Always last. One line for each file or folder: a link, then what it does. This is also the list the check reads (below).
+   - **The session:** what Claude does alone, what it brings to the owner, and what it may never do.
+5. **What's saved:** what, who can read it, what deletes it and when. This can sit in the person's section.
+6. **When something goes wrong:** no signal, a failed job, a lost sign-in, a limit reached, no Claude usage left. What keeps working, what waits, and who finds out.
+7. **What someone could trip over:** each limit, cost or decision, with its reason in a line and a link to its record.
+8. **`## The code`,** always last. One line for each file or folder: a link, then what it does. This is also the list the check reads (below).
 
 **How it's written:** the [copy guide](copy.md)'s plain words. Short sections, a table when things are compared, a real example with made-up names. No code names before **The code**, except in a page written for sessions. This repo is public, so no real people, places or reports.
 

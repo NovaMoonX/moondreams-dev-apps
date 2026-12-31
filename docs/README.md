@@ -13,7 +13,7 @@ One list of every guide in this repo. Each guide explains one part from end to e
 
 Coming, in this order. Each moves up into a list here once it's written.
 
-1. How problem reports work: what happens after someone reports a problem, and what can I do myself? Being written.
+1. How problem reports work: what happens after someone reports a problem, and what can I do myself? Written in [#2095](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2095).
 2. How sharing works: who sees me, at which level, and what do a break and Hidden change?
 3. How location tracking works: when does the phone look, and what does it keep and send? Drafted in [#1730](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1730).
 4. How Live works: how does someone go Live, how fast is it, and what stops it?
