@@ -12,7 +12,7 @@ import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   getLandedMoveIds,
   getOwnAccountMoves,
-} from '@apps/runway/utils/cardMoveRecords';
+} from '@apps/runway/engine/ownAccountMoves';
 import type { CardMoveRecord } from '@apps/runway/types';
 
 const NO_RECORDS: CardMoveRecord[] = [];

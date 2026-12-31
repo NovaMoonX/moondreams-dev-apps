@@ -26,6 +26,7 @@ import { planPath } from '../../email/emailShared.js';
 import { SEALED_SCHEMA_VERSION } from '../../link/linkShared.js';
 import { openWithKey, sealWithKey, type SealedPayload } from '../../planKey.js';
 import type {
+  CardMoveRecord,
   ChangeDoc,
   ChangeSealed,
   DateOnly,
@@ -94,6 +95,8 @@ export interface PassContext {
   input: FiguresInput;
   /** The plan's saved transfer choices, which a pass ticking a payday's move reads as the payday list does. */
   transferPlan: Omit<TransferPlan, 'records'>;
+  /** The transfers for a card the person recorded, which a bank transfer may already answer. */
+  cardMoveRecords: readonly CardMoveRecord[];
   figures: Figures;
   dirtyFrom: string | null;
   from: DateOnly;

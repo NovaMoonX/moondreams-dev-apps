@@ -10,6 +10,7 @@ import { getCardName } from '@apps/runway/engine/cardNames';
 import { ACCOUNT_WORDS } from '@apps/runway/constants';
 import { selectAccountShares } from '@apps/runway/store/selectors/accountShareSelectors';
 import { selectCardMoveRows } from '@apps/runway/store/selectors/cardMoveSelectors';
+import { selectCarriedMoves } from '@apps/runway/store/selectors/carriedMoveSelectors';
 import { selectHolderMoveTodos } from '@apps/runway/store/selectors/holderMoveSelectors';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import { selectHomeMoves } from '@apps/runway/store/selectors/moveSelectors';
@@ -23,7 +24,7 @@ const NO_WAITING: WaitingMoveInput[] = [];
 
 const selectToday = (_state: RootState, today: number) => today;
 
-/** The transfers between two accounts still to make at Link: a payday's hops not ticked inside their window and the moves of money between two accounts no bank transfer has reached. */
+/** The transfers between two accounts still to make at Link: a payday's hops not ticked inside their window and the moves of money between two accounts no bank transfer has reached, with the hops ticked that no balance shows yet. */
 const selectWaitingMoveInputs = createSelector(
   [
     selectLevel,
@@ -34,6 +35,7 @@ const selectWaitingMoveInputs = createSelector(
     selectItemNames,
     selectCardMoveRows,
     selectAllCards,
+    selectCarriedMoves,
   ],
   (
     level,
@@ -43,6 +45,7 @@ const selectWaitingMoveInputs = createSelector(
     itemNames,
     cardRows,
     cards,
+    { sentMoves },
   ): WaitingMoveInput[] => {
     if (level !== 'link') return NO_WAITING;
     const paydayMoves = (payday?.moves ?? []).flatMap(
@@ -106,7 +109,7 @@ const selectWaitingMoveInputs = createSelector(
         ],
       };
     });
-    return [...paydayMoves, ...todoMoves, ...cardMoves];
+    return [...sentMoves, ...paydayMoves, ...todoMoves, ...cardMoves];
   },
 );
 

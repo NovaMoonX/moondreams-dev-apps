@@ -18,7 +18,7 @@ import type {
 const LISTED_DAYS = 30;
 const REACHED_DAYS = 7;
 /** How far after the move's day a bank transfer of the same route and amount can still be it. */
-const MATCH_DAYS = 7;
+export const MATCH_DAYS = 7;
 
 type BankedAccount = Pick<OpenAccount, 'id' | 'institution'>;
 

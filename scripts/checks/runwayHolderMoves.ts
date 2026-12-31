@@ -27,7 +27,7 @@ import type {
 import {
   getLandedMoveIds,
   getLandedRecordIds,
-} from '../../src/apps/runway/utils/cardMoveRecords.ts';
+} from '../../src/apps/runway/engine/ownAccountMoves.ts';
 
 const DAY = 86_400_000;
 const day = (n: number) => Date.UTC(2026, 10, n);

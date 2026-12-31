@@ -11,13 +11,22 @@ import {
   mergePurchases,
   toTwinnedEmailIds,
 } from '../../engine/figures.js';
+import {
+  getHolderMoveTodos,
+  isAwaitedByTodo,
+} from '../../engine/holderMoves.js';
 import { findAccountPairs } from '../../engine/matching.js';
 import { AUTO_MATCH_DAYS } from '../../engine/mergeMatch.js';
 import {
   getTransferTick,
+  toMoveNotes,
   type DayMovesInput,
   type MoveTick,
 } from '../../engine/moveTick.js';
+import {
+  getLandedMoveIds,
+  getOwnAccountMoves,
+} from '../../engine/ownAccountMoves.js';
 import {
   describeAccountPair,
   getCardNamer,
@@ -31,8 +40,10 @@ import { toSealedPayload } from '../../engine/purchases.js';
 import type {
   CardPaymentSealed,
   CardStatementSealed,
+  IncomeDayDoc,
   LinkDoc,
   MoveDoc,
+  MoveNotesSealed,
   OpenCard,
   OpenCardStatement,
   OpenPurchase,
@@ -131,6 +142,45 @@ async function readMoveInput(ctx: PassContext): Promise<DayMovesInput> {
   };
 }
 
+/** Whether a transfer with no code could be the one a move between two accounts is waiting for, which no payday line may claim. */
+function isHolderMove(
+  ctx: PassContext,
+  out: OpenPurchase,
+  into: OpenPurchase,
+): boolean {
+  if (out.accountId === null || into.accountId === null) return false;
+  const { input } = ctx;
+  const purchases = mergePurchases(input.needsHome, input.purchases);
+  const bankMoves = getOwnAccountMoves(purchases);
+  const ticked = new Set(
+    purchases.flatMap((purchase) =>
+      (purchase.tickedDayKey ?? null) === null ? [] : [purchase.id],
+    ),
+  );
+  return isAwaitedByTodo(
+    getHolderMoveTodos({
+      moves: input.moves,
+      level: ctx.figures.level,
+      today: ctx.today,
+      accounts: input.accounts,
+      zone: input.zone,
+      bankMoves,
+      usedBankMoveIds: new Set([
+        ...getLandedMoveIds(ctx.cardMoveRecords, bankMoves, input.accounts),
+        ...bankMoves.flatMap((move) =>
+          move.purchaseIds.some((id) => ticked.has(id)) ? [move.id] : [],
+        ),
+      ]),
+    }),
+    {
+      fromAccountId: out.accountId,
+      toAccountId: into.accountId,
+      cents: Math.abs(out.amountCents),
+      on: into.date,
+    },
+  );
+}
+
 /** The tick a transfer into a pull account makes on its income day's checklist, or null when it makes none. */
 function readTick(
   ctx: PassContext,
@@ -142,6 +192,10 @@ function readTick(
     (entry) => entry.id === into.accountId,
   );
   if (!account?.isPullAccount) return null;
+  const codes = [out, into].flatMap((side) =>
+    findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
+  );
+  if (codes.length === 0 && isHolderMove(ctx, out, into)) return null;
   const tick = getTransferTick(
     moves,
     {
@@ -154,9 +208,7 @@ function readTick(
     },
     ctx.input.days,
     {
-      codes: [out, into].flatMap((side) =>
-        findCodesIn(`${side.merchant ?? ''} ${side.bankName ?? ''}`),
-      ),
+      codes,
       toAccountId: account.id,
       fromAccountId: out.accountId,
       on: into.date,
@@ -294,8 +346,29 @@ async function pairOne(
       oldTick.write();
     }
     if (tick !== null && tickDayKey !== null) {
+      const sealedNotes = (daySnap?.get('moveNotes') ??
+        null) as IncomeDayDoc['moveNotes'];
+      const [[lineId, note]] = Object.entries(
+        toMoveNotes([tick.transfer], ctx.input.accounts),
+      );
+      const { [lineId]: oldNote, ...otherNotes } =
+        sealedNotes === null
+          ? {}
+          : openFor<MoveNotesSealed>(ctx, sealedNotes).notes;
+      const isAsAsked = note.cents === Math.abs(out.amountCents);
       transaction.update(planDoc(ctx, `days/${tickDayKey}`), {
         doneLineIds: FieldValue.arrayUnion(tick.lineId),
+        // A move ticked before keeps the note of what it was then; one for another amount isn't what the phone's list asked for, so an earlier tick's note goes too.
+        ...(freshDone.includes(tick.lineId) ||
+        (!isAsAsked && oldNote === undefined)
+          ? {}
+          : {
+              moveNotes: sealFor(ctx, {
+                notes: isAsAsked
+                  ? { ...otherNotes, [lineId]: { ...note, tickedAt: now } }
+                  : otherNotes,
+              } satisfies MoveNotesSealed),
+            }),
       });
     }
     transaction.update(outRef, {

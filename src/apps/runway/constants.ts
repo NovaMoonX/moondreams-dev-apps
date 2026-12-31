@@ -5142,23 +5142,32 @@ export const ACCOUNT_WORDS = {
     'Nothing chose another account for these, so they are counted in your main account.',
   freeToSpendLine: 'Free to Spend',
   waitingTo: (name: string) => `Waiting to move to ${name}`,
-  comingFrom: (name: string) => `Coming from ${name}`,
+  comingFrom: (name: string) => `To move from ${name}`,
+  sentTo: (name: string) => `On its way to ${name}`,
+  sentFrom: (name: string) => `On its way from ${name}`,
   passingThrough: 'Passing through',
   passingOnTo: (to: string) => `On to ${to}`,
   whyPassing:
     'Money for something kept in another account that is on its way through here. It is not in the balance yet, so it takes nothing from what is free.',
   chipToMove: (name: string) => `To ${name}`,
   chipComing: (name: string) => `From ${name}`,
+  chipSentTo: (name: string) => `On its way to ${name}`,
+  chipSentFrom: (name: string) => `On its way from ${name}`,
   chipPassing: (to: string) => `On to ${to}`,
   chipCardFrom: (card: string, from: string) => `${card}, from ${from}`,
   frontPassing: (amount: string) => `${amount} passing through`,
   frontToMove: (amount: string) => `${amount} to move`,
   frontComing: (amount: string) => `${amount} coming`,
+  frontSent: (amount: string) => `${amount} on its way`,
   waitingMovesTo: (name: string) => `Moves to ${name}`,
   whyWaiting:
     'Money here that is for something kept in another account, until you make the transfer.',
   whyComing:
     'Money for something kept here that has not arrived yet. It is not in the balance, so it takes nothing from what is free.',
+  whySentOut:
+    'You ticked this transfer off. This balance doesn’t show it leaving yet.',
+  whySentIn:
+    'You ticked this transfer off. This balance doesn’t show it arriving yet, so it takes nothing from what is free.',
   notExplained: 'Not explained by your plan',
   unplaced: (amount: string, names: string) =>
     `${amount} for ${names} isn't kept in any account until you choose a main account.`,
@@ -5220,6 +5229,7 @@ export const ACCOUNT_WORDS = {
   smaller: (count: number) => `${count} smaller`,
   belowZero: (count: number) => `${count} below zero`,
   whyHeld: 'Kept here because you chose this account for it.',
+  whyCarried: 'Moved here on payday, to be paid from this account.',
   whyCounted: 'No account holds it, so it counts in your main account.',
   whyFree: "What's left with no job yet.",
   whyRest: 'What is left once every other row is counted.',
@@ -5396,6 +5406,8 @@ export const ACCOUNT_WORDS = {
   partUnexplainedSub: 'See this card’s history',
   stillComing: (amount: string) => `${amount} more still coming`,
   notInBalanceYet: 'Not in this balance yet',
+  stillInBalance: 'Still in this balance',
+  sentParts: 'What it is for',
   sumBalance: 'Balance',
   sumTakeOut: 'What the plan counts here',
   sumOther: 'Everything else',
@@ -6211,6 +6223,7 @@ export const PAIR_WORDS = {
     `You moved this from ${from} to ${to}.`,
   sheetCardPayment: (from: string, card: string) =>
     `You paid ${card} from ${from}.`,
+  memoCode: 'Memo code',
   waitingTitle: 'Waiting to pair',
   pairedTitle: 'Paired',
   waitingCardPayment: 'Your bank calls this a card payment',

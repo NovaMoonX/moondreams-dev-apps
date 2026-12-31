@@ -82,6 +82,7 @@ export interface PayTransfersPlan {
 
 /** The part id of Free to Spend when it is sent on to a main account the pay did not land in. */
 export const FREE_TO_SPEND_PART_ID = 'free-to-spend';
+export const FREE_TO_SPEND_PART_NAME = 'Free to Spend';
 
 export const NO_TRANSFERS: PayTransfersPlan = { transfers: [], stays: null };
 
@@ -278,7 +279,7 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
           parts: [
             {
               itemId: FREE_TO_SPEND_PART_ID,
-              name: 'Free to Spend',
+              name: FREE_TO_SPEND_PART_NAME,
               cents: input.freeToSpendCents,
               dueOn: null,
             },
@@ -394,6 +395,18 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
         : [...list, held],
     transfers,
   );
+  const leavingByItem = moveDestinations
+    .flatMap((destination) => destination.parts)
+    .reduce<Map<string, Cents>>(
+      (byItem, part) =>
+        part.itemId === null
+          ? byItem
+          : byItem.set(
+              part.itemId,
+              (byItem.get(part.itemId) ?? 0) + part.cents,
+            ),
+      new Map(),
+    );
   const stayItems: PayStayItem[] = [
     ...placed
       .filter(
@@ -406,8 +419,9 @@ export function getPayTransfers(input: PayTransfersInput): PayTransfersPlan {
       .map(({ line }) => ({
         itemId: line.itemId,
         name: line.name,
-        cents: line.cents,
-      })),
+        cents: line.cents - (leavingByItem.get(line.itemId) ?? 0),
+      }))
+      .filter((item) => item.cents > 0),
     ...(input.freeToSpendCents > 0 && !freeGoesToMain
       ? [
           {

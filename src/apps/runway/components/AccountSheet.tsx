@@ -645,7 +645,7 @@ function AccountSheet({
     const keyOf = (move: WaitingMove) =>
       move.door.kind === 'card'
         ? `${move.otherAccountId}-card-${move.door.cardId}`
-        : move.otherAccountId;
+        : `${move.otherAccountId}${move.isSent ? '-sent' : ''}`;
     const keys = [...new Set(list.map(keyOf))];
     const cardChipOf = (cardId: string, otherName: string) =>
       keys.filter((key) => key.endsWith(`-card-${cardId}`)).length > 1
@@ -663,7 +663,7 @@ function AccountSheet({
       ];
       const otherName = accountNameOf(otherId);
       const cents = moves.reduce((sum, move) => sum + move.cents, 0);
-      const { door } = moves[0];
+      const { door, isSent } = moves[0];
       const cardMoney =
         door.kind === 'card'
           ? shares.accounts
@@ -674,14 +674,28 @@ function AccountSheet({
         id: `${kind}-${key}`,
         name:
           kind === 'waiting'
-            ? ACCOUNT_WORDS.waitingTo(otherName)
-            : ACCOUNT_WORDS.comingFrom(otherName),
+            ? (isSent ? ACCOUNT_WORDS.sentTo : ACCOUNT_WORDS.waitingTo)(
+                otherName,
+              )
+            : (isSent ? ACCOUNT_WORDS.sentFrom : ACCOUNT_WORDS.comingFrom)(
+                otherName,
+              ),
+        isSent,
+        why: !isSent
+          ? undefined
+          : kind === 'waiting'
+            ? ACCOUNT_WORDS.whySentOut
+            : ACCOUNT_WORDS.whySentIn,
         chip:
           door.kind === 'card'
             ? cardChipOf(door.cardId, otherName)
             : kind === 'waiting'
-              ? ACCOUNT_WORDS.chipToMove(otherName)
-              : ACCOUNT_WORDS.chipComing(otherName),
+              ? (isSent ? ACCOUNT_WORDS.chipSentTo : ACCOUNT_WORDS.chipToMove)(
+                  otherName,
+                )
+              : (isSent
+                  ? ACCOUNT_WORDS.chipSentFrom
+                  : ACCOUNT_WORDS.chipComing)(otherName),
         emoji: null,
         cents,
         kind,
@@ -709,9 +723,16 @@ function AccountSheet({
       own.accountId,
     );
     const keptCents = new Map(
-      [...own.held, ...own.counted].map((line) => [line.id, line.cents]),
+      [
+        ...own.held,
+        ...own.counted,
+        ...own.cardMoney.map(({ cardId, cents }) => ({
+          id: `card:${cardId}`,
+          cents,
+        })),
+      ].map((line) => [line.id, line.cents]),
     );
-    const arrivingByItem = split.arriving
+    const arrivingByItem = split.staying
       .flatMap((move) => move.items)
       .reduce(
         (byId, item) =>
@@ -726,37 +747,40 @@ function AccountSheet({
     );
     const passingCents = Math.max(
       0,
-      split.arriving.reduce((sum, move) => sum + move.cents, 0) - absorbedCents,
+      split.staying.reduce((sum, move) => sum + move.cents, 0) -
+        absorbedCents +
+        split.throughCents,
     );
-    const withArriving = (row: ContentsRow): ContentsRow => {
+    const withArriving = (row: ContentsRow, itemId = row.id): ContentsRow => {
       const barCents = getArrivedCents(
         row.cents,
-        arrivingByItem.get(row.id) ?? 0,
+        arrivingByItem.get(itemId) ?? 0,
       );
-      const sources = split.arriving.flatMap((move) =>
+      const sources = split.staying.flatMap((move) =>
         move.items
-          .filter((item) => item.id === row.id)
+          .filter((item) => item.id === itemId)
           .map((item) => ({
-            fromAccountId: move.otherAccountId,
+            rowId: `arriving-${move.otherAccountId}${move.isSent ? '-sent' : ''}`,
             cents: item.cents,
           })),
       );
-      const comingIn = sources.reduce<
-        { fromAccountId: string; cents: number }[]
-      >((list, source) => {
-        const room =
-          row.cents - barCents - list.reduce((sum, c) => sum + c.cents, 0);
-        const cents = Math.min(source.cents, room);
-        if (cents <= 0) return list;
-        const same = list.find(
-          (entry) => entry.fromAccountId === source.fromAccountId,
-        );
-        return same === undefined
-          ? [...list, { fromAccountId: source.fromAccountId, cents }]
-          : list.map((entry) =>
-              entry === same ? { ...entry, cents: entry.cents + cents } : entry,
-            );
-      }, []);
+      const comingIn = sources.reduce<{ rowId: string; cents: number }[]>(
+        (list, source) => {
+          const room =
+            row.cents - barCents - list.reduce((sum, c) => sum + c.cents, 0);
+          const cents = Math.min(source.cents, room);
+          if (cents <= 0) return list;
+          const same = list.find((entry) => entry.rowId === source.rowId);
+          return same === undefined
+            ? [...list, { rowId: source.rowId, cents }]
+            : list.map((entry) =>
+                entry === same
+                  ? { ...entry, cents: entry.cents + cents }
+                  : entry,
+              );
+        },
+        [],
+      );
       return { ...row, barCents, comingIn };
     };
     const waitingRows = toWaitingRows(split.leaving, own, 'waiting');
@@ -787,39 +811,53 @@ function AccountSheet({
       items: entry.items,
       doors: entry.doors,
     }));
+    const hasSomeHere = (row: ContentsRow) =>
+      row.cents === 0 || row.barCents !== 0;
+    const isCarriedIn = (row: ContentsRow) =>
+      own.carried.some((part) => part.itemId === row.id);
     const cardCodeOf = (cardId: string) =>
       cardMoveRows.find(
         (row) => row.cardId === cardId && row.fromAccountId === own.accountId,
       )?.code ?? null;
     const rows: ContentsRow[] = [
-      ...own.held.flatMap((line) => toNamedRow(line, 'held').map(withArriving)),
-      ...own.counted.flatMap((line) =>
-        toNamedRow(line, 'counted').map(withArriving),
+      ...own.held.flatMap((line) =>
+        toNamedRow(line, 'held')
+          .map((row) => withArriving(row))
+          .filter((row) => hasSomeHere(row) || !isCarriedIn(row))
+          .map((row) =>
+            isCarriedIn(row) ? { ...row, why: ACCOUNT_WORDS.whyCarried } : row,
+          ),
       ),
-      ...own.cardMoney.map((entry): ContentsRow => {
-        const names = entry.itemIds.map(nameOf).filter((name) => name !== '');
-        const movesTo = shares.cardNeeds
-          .find((need) => need.cardId === entry.cardId)
-          ?.transfers.find(
-            (transfer) => transfer.fromAccountId === own.accountId,
-          )?.toAccountId;
-        const what =
-          names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther;
-        return {
-          id: `card-${entry.cardId}`,
-          name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
-          emoji: null,
-          cents: entry.cents,
-          kind: 'card',
-          card: cardOf(entry.cardId),
-          parts: entry.parts,
-          code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
-          detail:
-            movesTo === undefined
-              ? what
-              : `${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))} · ${what}`,
-        };
-      }),
+      ...own.counted.flatMap((line) =>
+        toNamedRow(line, 'counted').map((row) => withArriving(row)),
+      ),
+      ...own.cardMoney
+        .map((entry): ContentsRow => {
+          const names = entry.itemIds.map(nameOf).filter((name) => name !== '');
+          const movesTo = shares.cardNeeds
+            .find((need) => need.cardId === entry.cardId)
+            ?.transfers.find(
+              (transfer) => transfer.fromAccountId === own.accountId,
+            )?.toAccountId;
+          const what =
+            names.length > 0 ? joinNames(names) : ACCOUNT_WORDS.cardMoneyOther;
+          const row: ContentsRow = {
+            id: `card-${entry.cardId}`,
+            name: ACCOUNT_WORDS.cardMoney(cardNameOf(entry.cardId)),
+            emoji: null,
+            cents: entry.cents,
+            kind: 'card',
+            card: cardOf(entry.cardId),
+            parts: entry.parts,
+            code: movesTo === undefined ? null : cardCodeOf(entry.cardId),
+            detail:
+              movesTo === undefined
+                ? what
+                : `${ACCOUNT_WORDS.waitingMovesTo(accountNameOf(movesTo))} · ${what}`,
+          };
+          return withArriving(row, `card:${entry.cardId}`);
+        })
+        .filter(hasSomeHere),
       ...waitingWithBar,
       ...(own.pendingCents > 0
         ? [
@@ -928,14 +966,29 @@ function AccountSheet({
     allContentsRows
       .filter((row) => row.kind === kind)
       .reduce((total, row) => total + row.cents, 0);
-  const frontLine =
-    sumOf('passing') > 0
-      ? ACCOUNT_WORDS.frontPassing(formatCents(sumOf('passing')))
-      : sumOf('waiting') > 0
-        ? ACCOUNT_WORDS.frontToMove(formatCents(sumOf('waiting')))
-        : sumOf('arriving') > 0
-          ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
-          : null;
+  const sumSent = (kind: ContentsRow['kind']) =>
+    allContentsRows
+      .filter((row) => row.kind === kind && row.isSent)
+      .reduce((total, row) => total + row.cents, 0);
+  const toMove = allContentsRows.filter(
+    (row) => row.kind === 'waiting' && !row.isSent,
+  );
+  const toMoveCents = toMove.reduce((total, row) => total + row.cents, 0);
+  const sentCents = sumSent('arriving') || sumSent('waiting');
+  const getFrontLine = () => {
+    if (sumOf('passing') > 0)
+      return ACCOUNT_WORDS.frontPassing(formatCents(sumOf('passing')));
+    // Money that has yet to arrive can't be moved on, so what brings it is said first.
+    if (toMove.some((row) => !isOffBar(row)))
+      return ACCOUNT_WORDS.frontToMove(formatCents(toMoveCents));
+    if (sentCents > 0) return ACCOUNT_WORDS.frontSent(formatCents(sentCents));
+    if (toMoveCents > 0)
+      return ACCOUNT_WORDS.frontToMove(formatCents(toMoveCents));
+    return sumOf('arriving') > 0
+      ? ACCOUNT_WORDS.frontComing(formatCents(sumOf('arriving')))
+      : null;
+  };
+  const frontLine = getFrontLine();
   const gapCents = gaps[account.id] ?? 0;
   const isGapAccepted = useIsBalanceAccepted(
     user?.uid ?? null,

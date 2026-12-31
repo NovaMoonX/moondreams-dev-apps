@@ -373,6 +373,7 @@ export async function reworkPlan(
     now,
     today,
     input,
+    cardMoveRecords: plan.cardMoves?.records ?? [],
     transferPlan: {
       routes: plan.moneyRoutes ?? [],
       mainAccountId: getPlanMainAccountId(

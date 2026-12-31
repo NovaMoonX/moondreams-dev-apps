@@ -5125,7 +5125,7 @@ async function writeSeedPurchases(
     {
       id: 'seed-link-next-move-out',
       daysAgo: 2,
-      merchant: 'Transfer to Checking B',
+      merchant: 'Transfer to Checking B RW-KD47',
       amountCents: 6_000,
       status: 'posted',
       accountId: 'seed-account-checking-a',

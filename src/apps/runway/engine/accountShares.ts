@@ -70,8 +70,51 @@ export interface AccountSharesInput {
     cents: Cents;
     on: DateOnly;
   }[];
+  /** What ticked payday moves carried for bills not paid yet, which sits where each move ends rather than where the bill is kept. */
+  carried?: readonly CarriedPart[];
+  /** The card money in a payday's transfer, by its money-out purchase; a transfer not listed may all be for a card. */
+  cardCentsByMove?: Readonly<Record<string, MoveCardCents>>;
+  /** Card money in payday moves ticked that no bank transfer shows yet: it counts at the paying account from the tick. */
+  tickedCardParts?: readonly TickedCardPart[];
   /** Started payments' money still in an account though the card no longer asks for it, the same list the cash position takes off. */
   startedOut?: readonly StartedOut[];
+}
+
+/** Part of a bill's money a ticked payday move carried to `accountId`. */
+export interface CarriedPart {
+  dayKey: string;
+  itemId: string;
+  accountId: string;
+  cents: Cents;
+}
+
+export interface TickedCardPart {
+  cardId: string;
+  fromAccountId: string;
+  toAccountId: string;
+  cents: Cents;
+  /** The day it was ticked, which is when what each card needed was worked out. */
+  on: DateOnly;
+  /** It has only reached an account on the way, so the rest of its route is still asked for. */
+  isStop?: boolean;
+}
+
+/** Card money a transfer carried on for another account, or only part of the way to the account the card is paid from. */
+export interface RoutedCardPart {
+  cardId: string;
+  /** The account it set out from. */
+  fromAccountId: string;
+  cents: Cents;
+  /** It has only reached an account on the way, so the rest of its route is still asked for. */
+  isStop: boolean;
+}
+
+export interface MoveCardCents {
+  byCard: Readonly<Record<string, Cents>>;
+  /** Money the payday's list does not explain, which any card may take. */
+  otherCents: Cents;
+  /** Beside what `byCard` counts from the account the transfer left. */
+  routed?: readonly RoutedCardPart[];
 }
 
 export type WaitingDoor =
@@ -84,17 +127,22 @@ export interface WaitingMoveInput {
   fromAccountId: string;
   toAccountId: string;
   code: string | null;
+  /** The person ticked it off and no balance shows it yet: nothing is left to do, and the money is still where it was. */
+  isSent?: boolean;
   /** What the money is for; a part with no item (Free to Spend) is shown nowhere, since a balance already holds it. Card money is still held where it waits, so it changes no share. */
   parts: {
     itemId: string | null;
     name: string;
     cents: Cents;
     finalAccountId: string;
+    /** Set on a sent transfer's card money, which already counts at the account it ends in. */
+    cardId?: string;
   }[];
 }
 
 export interface WaitingMove {
   otherAccountId: string;
+  isSent: boolean;
   cents: Cents;
   items: { id: string; name: string; cents: Cents }[];
   code: string | null;
@@ -116,8 +164,8 @@ export type CardMoneyPart =
     }
   | {
       kind: 'moved';
-      /** The bank transfer's side that left the other account. */
-      purchaseId: string;
+      /** The bank transfer's side that left the other account; null while only a tick says it moved. */
+      purchaseId: string | null;
       otherAccountId: string;
       on: DateOnly;
       cents: Cents;
@@ -140,6 +188,8 @@ export interface AccountShare {
   held: ShareItem[];
   /** Items counted here because this is the main account and nothing else holds them. */
   counted: ShareItem[];
+  /** What of `held` a payday move brought for a bill kept elsewhere. */
+  carried: CarriedPart[];
   /** Money owed on a card that waits here. */
   cardMoney: CardMoneyHere[];
   /** A pending charge on this account. */
@@ -186,6 +236,7 @@ interface Row {
 }
 
 const NO_ITEM = '';
+const ANY_CARD = '';
 
 const sum = (values: readonly number[]) =>
   values.reduce((total, value) => total + value, 0);
@@ -271,7 +322,7 @@ const mergeParts = (parts: readonly CardMoneyPart[]) =>
       part.kind === 'charge'
         ? `charge|${part.purchaseId}|${part.itemId ?? ''}`
         : part.kind === 'moved'
-          ? `moved|${part.purchaseId}|${part.cents < 0}`
+          ? `moved|${part.purchaseId ?? part.on}|${part.otherAccountId}|${part.cents < 0}`
           : part.kind,
     ).values(),
   ]
@@ -280,10 +331,20 @@ const mergeParts = (parts: readonly CardMoneyPart[]) =>
 
 interface PairedMove {
   id: string;
+  /** The bank transfer's money-out purchase; null while only a tick says it moved. */
+  purchaseId: string | null;
   fromAccountId: string;
   toAccountId: string;
+  /** What of it can be a card's money. */
   cents: Cents;
+  /** What of it a payday's list says is for something else. */
+  otherCents: Cents;
+  cards: MoveCardCents | null;
   on: DateOnly;
+  /** Ticked, with no bank transfer yet, so no balance holds it. */
+  isTicked: boolean;
+  /** It ends in an account on the way to the one its card is paid from. */
+  isStop: boolean;
 }
 
 /** How far back a card payment looks for the transfers made for it before it turns to older ones: a statement cycle and a few days. */
@@ -309,7 +370,9 @@ const spendMoves = (
         moves
           .filter(
             (move) =>
-              move.toAccountId === payment.accountId && move.on <= payment.on,
+              move.toAccountId === payment.accountId &&
+              // A tick's list already left out what was paid by that day.
+              (move.isTicked ? move.on < payment.on : move.on <= payment.on),
           )
           .map((move) => ({
             ...move,
@@ -373,6 +436,19 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     );
   };
 
+  const carriedOf = (itemId: string, heldCents: Cents, homeId: string | null) =>
+    (input.carried ?? [])
+      .filter(
+        (part) =>
+          part.itemId === itemId &&
+          part.accountId !== homeId &&
+          countedIds.has(part.accountId),
+      )
+      .reduce<CarriedPart[]>((taken, part) => {
+        const left = heldCents - sum(taken.map((entry) => entry.cents));
+        const cents = Math.min(part.cents, left);
+        return cents > 0 ? [...taken, { ...part, cents }] : taken;
+      }, []);
   const itemRows = input.items
     .filter((item) => !item.isReleased)
     .flatMap((item) => {
@@ -390,13 +466,29 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
         return [];
       }
       const isHeld = holder !== undefined && countedIds.has(holder);
+      const homeId = isHeld ? holder : mainCounted;
+      const carried =
+        item.kind === 'bill' ? carriedOf(item.id, cents, homeId) : [];
+      const homeCents = cents - sum(carried.map((part) => part.cents));
       return [
-        {
+        ...(homeCents === 0
+          ? []
+          : [
+              {
+                id: item.id,
+                cents: homeCents,
+                isHeld,
+                accountId: homeId,
+                carried: null,
+              },
+            ]),
+        ...carried.map((part) => ({
           id: item.id,
-          cents,
-          isHeld,
-          accountId: isHeld ? holder : mainCounted,
-        },
+          cents: part.cents,
+          isHeld: true,
+          accountId: part.accountId,
+          carried: part,
+        })),
       ];
     });
 
@@ -421,10 +513,21 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       new Map<string, ShareItem[]>(),
     );
 
-  const pairedMoves = input.purchases.flatMap((into): PairedMove[] => {
+  const landedMoves = input.purchases.flatMap((into): PairedMove[] => {
     const out = input.purchases.find(
       (purchase) => purchase.id === into.pairedWithId,
     );
+    const cards = out ? (input.cardCentsByMove?.[out.id] ?? null) : null;
+    const cardCents =
+      out === undefined
+        ? 0
+        : cards === null
+          ? out.amountCents
+          : Math.min(
+              out.amountCents,
+              sum(Object.values(cards.byCard)) + cards.otherCents,
+            );
+    const routed = cards?.routed ?? [];
     return into.pairKind === 'transfer' &&
       into.amountCents < 0 &&
       out !== undefined &&
@@ -437,14 +540,52 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       ? [
           {
             id: out.id,
+            purchaseId: out.id,
             fromAccountId: out.accountId,
             toAccountId: into.accountId,
-            cents: out.amountCents,
+            cents: cardCents,
+            otherCents: Math.max(
+              0,
+              out.amountCents -
+                cardCents -
+                sum(routed.map((part) => part.cents)),
+            ),
+            cards,
             on: out.date,
+            isTicked: false,
+            isStop: false,
           },
+          ...routed.map((part, index) => ({
+            id: `${out.id}:${index}`,
+            purchaseId: out.id,
+            fromAccountId: part.fromAccountId,
+            toAccountId: into.accountId ?? '',
+            cents: part.cents,
+            otherCents: 0,
+            cards: { byCard: { [part.cardId]: part.cents }, otherCents: 0 },
+            on: out.date,
+            isTicked: false,
+            isStop: part.isStop,
+          })),
         ]
       : [];
   });
+  // After the bank's own, so a transfer that did land is used first.
+  const pairedMoves = [
+    ...landedMoves,
+    ...(input.tickedCardParts ?? []).map((part, index): PairedMove => ({
+      id: `ticked:${index}`,
+      purchaseId: null,
+      fromAccountId: part.fromAccountId,
+      toAccountId: part.toAccountId,
+      cents: part.cents,
+      otherCents: 0,
+      cards: { byCard: { [part.cardId]: part.cents }, otherCents: 0 },
+      on: part.on,
+      isTicked: true,
+      isStop: part.isStop === true,
+    })),
+  ];
   const payFromOf = (cardId: string) =>
     resolvePayFromAccountId(
       input.cards.find((entry) => entry.id === cardId)?.payFromAccountId ??
@@ -520,6 +661,21 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     }));
   const spent = spendMoves(pairedMoves, [...paidOut, ...started]);
   const leftByMove = new Map(spent.left);
+  const listedLeft = new Map(
+    pairedMoves.flatMap((move) =>
+      move.cards === null
+        ? []
+        : [
+            [
+              move.id,
+              new Map([
+                ...Object.entries(move.cards.byCard),
+                [ANY_CARD, move.cards.otherCents],
+              ]),
+            ] as const,
+          ],
+    ),
+  );
   // Moved money can't be more than the account still holds, whatever took the rest.
   const roomByAccount = new Map(
     input.cashAccounts.flatMap((cash) =>
@@ -577,7 +733,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
   });
   // Bills take moved money too: when an account would read short, what else has left it since the transfers is not card money there.
   roomByAccount.forEach((room, accountId) => {
-    const into = pairedMoves.filter(
+    const into = landedMoves.filter(
       (move) =>
         move.toAccountId === accountId && (leftByMove.get(move.id) ?? 0) > 0,
     );
@@ -599,7 +755,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     const stillCents = [
       ...into.map((move) => ({
         on: move.on,
-        cents: leftByMove.get(move.id) ?? 0,
+        cents: (leftByMove.get(move.id) ?? 0) + move.otherCents,
       })),
       ...outOfAccounts
         .filter(
@@ -663,18 +819,31 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
               .filter(
                 (move) =>
                   move.fromAccountId === fromId &&
-                  move.toAccountId === payFromId,
+                  (move.isStop
+                    ? move.toAccountId !== payFromId &&
+                      countedIds.has(move.toAccountId)
+                    : move.toAccountId === payFromId),
               )
               .reduce<{ move: PairedMove; cents: Cents }[]>((list, move) => {
                 const wanted =
                   total.cents - sum(list.map((entry) => entry.cents));
                 const own = ownLeft.get(move.id) ?? 0;
+                const listed = listedLeft.get(move.id);
+                const listedOwn = listed?.get(cardId) ?? 0;
                 const shared =
                   move.on >= (walked.oldestOn ?? 0)
-                    ? (leftByMove.get(move.id) ?? 0)
+                    ? Math.min(
+                        leftByMove.get(move.id) ?? 0,
+                        listed === undefined
+                          ? Infinity
+                          : listedOwn + (listed.get(ANY_CARD) ?? 0),
+                      )
                     : 0;
-                const ownRoom = roomByCard.get(cardId) ?? 0;
-                const room = roomByAccount.get(payFromId);
+                const hasOwnRoom = !move.isTicked && !move.isStop;
+                const ownRoom = hasOwnRoom ? (roomByCard.get(cardId) ?? 0) : 0;
+                const room = move.isTicked
+                  ? undefined
+                  : roomByAccount.get(move.toAccountId);
                 const cents = Math.max(
                   0,
                   Math.min(
@@ -687,13 +856,27 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
                 const fromOwn = Math.min(cents, own);
                 const fromOwnRoom = Math.min(cents, ownRoom);
                 ownLeft.set(move.id, own - fromOwn);
+                if (listed !== undefined) {
+                  const fromListed = Math.min(cents - fromOwn, listedOwn);
+                  listed.set(cardId, listedOwn - fromListed);
+                  listed.set(
+                    ANY_CARD,
+                    (listed.get(ANY_CARD) ?? 0) -
+                      (cents - fromOwn - fromListed),
+                  );
+                }
                 leftByMove.set(
                   move.id,
                   (leftByMove.get(move.id) ?? 0) - (cents - fromOwn),
                 );
-                roomByCard.set(cardId, ownRoom - fromOwnRoom);
+                if (hasOwnRoom) {
+                  roomByCard.set(cardId, ownRoom - fromOwnRoom);
+                }
                 if (room !== undefined) {
-                  roomByAccount.set(payFromId, room - (cents - fromOwnRoom));
+                  roomByAccount.set(
+                    move.toAccountId,
+                    room - (cents - fromOwnRoom),
+                  );
                 }
                 return [...list, { move, cents }];
               }, []);
@@ -701,7 +884,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
               ...takes.flatMap(({ move, cents }) => {
                 const shape = {
                   kind: 'moved' as const,
-                  purchaseId: move.id,
+                  purchaseId: move.purchaseId,
                   on: move.on,
                 };
                 return [
@@ -709,44 +892,53 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
                     accountId: fromId,
                     part: {
                       ...shape,
-                      otherAccountId: payFromId,
+                      otherAccountId: move.toAccountId,
                       cents: -cents,
                     },
                   },
                   {
-                    accountId: payFromId,
+                    accountId: move.toAccountId,
                     part: { ...shape, otherAccountId: fromId, cents },
                   },
                 ];
               }),
             );
-            const movedCents = sum(takes.map((entry) => entry.cents));
-            return total.byItem
-              .filter((entry) => entry.cents > 0)
-              .reduce<{ left: Cents; rows: Row[] }>(
-                (state, entry) => {
-                  const part = Math.min(entry.cents, state.left);
-                  return part === 0
-                    ? state
-                    : {
-                        left: state.left - part,
-                        rows: [
-                          ...state.rows,
-                          {
-                            accountId: total.accountId,
-                            itemId: entry.itemId,
-                            cents: -part,
-                          },
-                          {
-                            accountId: payFromId,
-                            itemId: entry.itemId,
-                            cents: part,
-                          },
-                        ],
-                      };
-                },
-                { left: movedCents, rows: [] },
-              ).rows;
+            return takes.reduce<{ left: typeof total.byItem; rows: Row[] }>(
+              (state, { move, cents }) =>
+                state.left.reduce<typeof state & { wanted: Cents }>(
+                  (inner, entry) => {
+                    const part = Math.max(
+                      0,
+                      Math.min(entry.cents, inner.wanted),
+                    );
+                    return {
+                      wanted: inner.wanted - part,
+                      left: [
+                        ...inner.left,
+                        { ...entry, cents: entry.cents - part },
+                      ],
+                      rows:
+                        part === 0
+                          ? inner.rows
+                          : [
+                              ...inner.rows,
+                              {
+                                accountId: fromId,
+                                itemId: entry.itemId,
+                                cents: -part,
+                              },
+                              {
+                                accountId: move.toAccountId,
+                                itemId: entry.itemId,
+                                cents: part,
+                              },
+                            ],
+                    };
+                  },
+                  { wanted: cents, left: [], rows: state.rows },
+                ),
+              { left: total.byItem, rows: [] },
+            ).rows;
           });
     const finalTotals = toTotals([...rows, ...movedRows]);
     const parts = [
@@ -831,9 +1023,12 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
     const startedOut = (input.startedOut ?? [])
       .filter((entry) => entry.accountId === cash.id)
       .map(({ cardId, cents }) => ({ cardId, cents }));
-    const heldItems = mine
-      .filter((item) => item.isHeld)
-      .map(({ id, cents }) => ({ id, cents }));
+    const heldItems = [
+      ...groupBy(
+        mine.filter((item) => item.isHeld),
+        (item) => item.id,
+      ),
+    ].map(([id, list]) => ({ id, cents: sum(list.map((one) => one.cents)) }));
     const countedItems = mine
       .filter((item) => !item.isHeld)
       .map(({ id, cents }) => ({ id, cents }));
@@ -847,6 +1042,9 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
       balanceCents: cash.cents,
       held: heldItems,
       counted: countedItems,
+      carried: mine.flatMap((item) =>
+        item.carried === null ? [] : [item.carried],
+      ),
       cardMoney,
       pendingCents,
       pending,
@@ -892,7 +1090,7 @@ export function getAccountShares(input: AccountSharesInput): AccountShares {
   return applyWaitingMoves(shares, input.waitingMoves ?? []);
 }
 
-/** Lays the transfers not yet made over the shares. Only money for an item kept in the account it ends in counts, so a hop through a middle account nets to nothing there. */
+/** Lays the transfers not yet made over the shares. Only money for an item kept in the account it ends in counts, or a bill's money the same payday already moved toward it, so a hop through a middle account nets to nothing there. */
 export function applyWaitingMoves(
   shares: AccountShares,
   moves: readonly WaitingMoveInput[],
@@ -901,18 +1099,28 @@ export function applyWaitingMoves(
   const byId = new Map(
     shares.accounts.map((entry) => [entry.accountId, entry]),
   );
-  const ownedOf = (itemId: string, accountId: string) => {
+  // Money one payday carried is not waiting on another payday's transfer for the same bill.
+  const ownedOf = (itemId: string, accountId: string, door: WaitingDoor) => {
     const owner = byId.get(accountId);
-    return owner === undefined
-      ? 0
-      : sum(
-          [...owner.held, ...owner.counted]
-            .filter((entry) => entry.id === itemId)
-            .map((entry) => entry.cents),
-        );
+    if (owner === undefined) return 0;
+    const placed = [...owner.held, ...owner.counted].filter(
+      (entry) => entry.id === itemId,
+    );
+    const fromOthers = owner.carried.filter(
+      (part) =>
+        part.itemId === itemId &&
+        !(door.kind === 'payday' && door.dayKey === part.dayKey),
+    );
+    return (
+      sum(placed.map((entry) => entry.cents)) -
+      sum(fromOthers.map((part) => part.cents))
+    );
   };
+  const cardMoneyOf = (cardId: string, accountId: string) =>
+    byId.get(accountId)?.cardMoney.find((entry) => entry.cardId === cardId)
+      ?.cents ?? 0;
   // An item's money leaves its source once: two moves naming it never claim more than its account keeps, per hop leg.
-  const resolved = moves.reduce<{
+  const resolvedAll = moves.reduce<{
     used: Map<string, Cents>;
     list: {
       move: WaitingMoveInput;
@@ -952,11 +1160,13 @@ export function applyWaitingMoves(
       }
       const items = move.parts.reduce<WaitingMove['items']>((merged, part) => {
         if (part.itemId === null) return merged;
-        const key = `${part.itemId}|${move.fromAccountId}`;
+        const key = `${part.itemId}|${move.fromAccountId}|${part.finalAccountId}`;
         const taken = state.used.get(key) ?? 0;
         const cents = Math.min(
           part.cents,
-          ownedOf(part.itemId, part.finalAccountId) - taken,
+          (part.cardId === undefined
+            ? ownedOf(part.itemId, part.finalAccountId, move.door)
+            : cardMoneyOf(part.cardId, part.finalAccountId)) - taken,
         );
         if (cents <= 0) return merged;
         state.used.set(key, taken + cents);
@@ -975,11 +1185,72 @@ export function applyWaitingMoves(
     },
     { used: new Map(), list: [] },
   ).list;
+  // A transfer is sized to what the receiver needs, so a receiver that is not short without it (or is, by far less, while the sender can't cover it) already shows it, whenever its balance was read. The last hop is weighed first, since what it takes is what the hop before it brought.
+  type Resolved = (typeof resolvedAll)[number];
+  const sent = resolvedAll.filter(({ move }) => move.isSent === true);
+  const hopsAfter = (entry: Resolved, seen: readonly Resolved[]): number =>
+    Math.max(
+      0,
+      ...sent
+        .filter(
+          (other) =>
+            other.move.fromAccountId === entry.move.toAccountId &&
+            other !== entry &&
+            !seen.includes(other) &&
+            other.items.some((item) =>
+              entry.items.some((mine) => mine.id === item.id),
+            ),
+        )
+        .map((other) => 1 + hopsAfter(other, [...seen, entry])),
+    );
+  const withMove = (free: Map<string, Cents | null>, entry: Resolved) => {
+    const shift = (id: string, cents: Cents) => {
+      const now = free.get(id) ?? null;
+      return now === null ? null : now + cents;
+    };
+    const { fromAccountId, toAccountId } = entry.move;
+    return new Map(free)
+      .set(fromAccountId, shift(fromAccountId, -entry.cents))
+      .set(toAccountId, shift(toAccountId, entry.cents));
+  };
+  const alreadyShown = [...sent]
+    .sort((a, b) => hopsAfter(a, []) - hopsAfter(b, []))
+    .reduce<{ free: Map<string, Cents | null>; gone: Resolved[] }>(
+      (state, entry) => {
+        const from = state.free.get(entry.move.fromAccountId) ?? null;
+        const to = state.free.get(entry.move.toAccountId) ?? null;
+        const short = to === null ? entry.cents : Math.max(0, -to);
+        const isShown =
+          short === 0 ||
+          (from !== null && from < entry.cents && short * 2 < entry.cents);
+        return isShown
+          ? { ...state, gone: [...state.gone, entry] }
+          : { ...state, free: withMove(state.free, entry) };
+      },
+      {
+        free: resolvedAll
+          .filter(
+            ({ move }) => move.isSent !== true && move.door.kind !== 'card',
+          )
+          .reduce(
+            withMove,
+            new Map<string, Cents | null>(
+              shares.accounts.map((entry) => [
+                entry.accountId,
+                entry.freeCents,
+              ]),
+            ),
+          ),
+        gone: [],
+      },
+    ).gone;
+  const resolved = resolvedAll.filter((entry) => !alreadyShown.includes(entry));
   const accounts = shares.accounts.map((entry): AccountShare => {
     const toWaiting =
       (otherOf: (move: WaitingMoveInput) => string) =>
       ({ move, items, cents }: (typeof resolved)[number]): WaitingMove => ({
         otherAccountId: otherOf(move),
+        isSent: move.isSent === true,
         cents,
         items,
         code: move.code,

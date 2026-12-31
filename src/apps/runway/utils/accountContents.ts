@@ -30,12 +30,16 @@ export interface ContentsRow {
   kind: ContentsKind;
   /** A line under the name, for rows that say what their money is for. */
   detail?: string | null;
+  /** Why the row is here, when its kind's own line would be untrue. */
+  why?: string;
   /** The card a row's money is for. */
   card?: { id: string; issuer: string; linkId: string | null };
   /** What a card's money is made of, here or on its way here, adding up to `cents`. */
   parts?: readonly CardMoneyPart[];
   /** What a transfer not made yet is for; money with no item is the rest of `cents`. */
   items?: readonly WaitingMove['items'][number][];
+  /** The transfer was ticked off and no balance shows it yet. */
+  isSent?: boolean;
   chip?: string;
   code?: string | null;
   route?: {
@@ -46,7 +50,7 @@ export interface ContentsRow {
   /** What of `cents` is money in the balance, when less: money that has not arrived is a row of the list but no part of the bar. */
   barCents?: number;
   /** Money on its way into this account for this row, already taken off its bar: shown as its own line in a worked sum. */
-  comingIn?: { fromAccountId: string; cents: number }[];
+  comingIn?: { rowId: string; cents: number }[];
   /** Where the transfer is made, one door per payday, card or list it is part of. */
   doors?: readonly WaitingMove['door'][];
 }
@@ -110,7 +114,7 @@ export interface PassingThrough {
   doors: WaitingMove['door'][];
 }
 
-/** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. */
+/** Money that arrives and leaves again for the same thing, taken out of both lists as one passing row, so the two never add to more than the account holds. What a transfer already made brings or takes on stays whole on both sides, as the account it left says it, and `throughCents` is what of it goes on. */
 export const splitPassing = (
   arriving: readonly WaitingMove[],
   leaving: readonly WaitingMove[],
@@ -118,16 +122,19 @@ export const splitPassing = (
 ): {
   passing: PassingThrough[];
   arriving: WaitingMove[];
+  /** What arrives less everything that goes on. */
+  staying: WaitingMove[];
   leaving: WaitingMove[];
+  throughCents: number;
 } => {
   const state = {
     arriving: arriving.map((move) => ({
       move,
-      items: move.items.map((item) => ({ ...item })),
+      items: move.items.map((item) => ({ ...item, throughCents: 0 })),
     })),
     leaving: leaving.map((move) => ({
       move,
-      items: move.items.map((item) => ({ ...item })),
+      items: move.items.map((item) => ({ ...item, throughCents: 0 })),
     })),
   };
   const passing = state.leaving.flatMap((out) =>
@@ -138,6 +145,11 @@ export const splitPassing = (
         if (other === undefined || cents <= 0) return [];
         item.cents -= cents;
         other.cents -= cents;
+        if (into.move.isSent || out.move.isSent) {
+          item.throughCents += cents;
+          other.throughCents += cents;
+          return [];
+        }
         return [{ id: item.id, name: item.name, cents }];
       });
       return shared.length === 0
@@ -157,12 +169,23 @@ export const splitPassing = (
           ];
     }),
   );
-  const rest = (list: typeof state.arriving) =>
+  const rest = (
+    list: readonly { move: WaitingMove; items: WaitingMove['items'] }[],
+  ) =>
     list.flatMap(({ move, items }) => {
-      const kept = items.filter((item) => item.cents > 0);
+      const kept = items
+        .filter((item) => item.cents > 0)
+        .map(({ id, name, cents }) => ({ id, name, cents }));
       const cents = kept.reduce((sum, item) => sum + item.cents, 0);
       return cents === 0 ? [] : [{ ...move, items: kept, cents }];
     });
+  const withThrough = ({ move, items }: (typeof state.arriving)[number]) => ({
+    move,
+    items: items.map((item) => ({
+      ...item,
+      cents: item.cents + item.throughCents,
+    })),
+  });
   const groups = passing.reduce((map, entry) => {
     const key = `${entry.fromAccountId}>${entry.toAccountId}`;
     const found = map.get(key);
@@ -181,8 +204,12 @@ export const splitPassing = (
   }, new Map<string, PassingThrough>());
   return {
     passing: [...groups.values()],
-    arriving: rest(state.arriving),
-    leaving: rest(state.leaving),
+    arriving: rest(state.arriving.map(withThrough)),
+    staying: rest(state.arriving),
+    leaving: rest(state.leaving.map(withThrough)),
+    throughCents: state.leaving
+      .flatMap((entry) => entry.items)
+      .reduce((sum, item) => sum + item.throughCents, 0),
   };
 };
 

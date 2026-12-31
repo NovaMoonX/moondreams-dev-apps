@@ -15,7 +15,7 @@ import { selectAllPurchases } from '@apps/runway/store/selectors/emailSelectors'
 import {
   getLandedRecordIds,
   getOwnAccountMoves,
-} from '@apps/runway/utils/cardMoveRecords';
+} from '@apps/runway/engine/ownAccountMoves';
 import { selectLevel } from '@apps/runway/store/selectors/levelSelectors';
 import {
   selectAccounts,

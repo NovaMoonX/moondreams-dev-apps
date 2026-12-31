@@ -8,8 +8,8 @@ import {
 } from '../../src/apps/runway/engine/moves.ts';
 import { getPayTransfers } from '../../src/apps/runway/engine/payTransfers.ts';
 import { getCardMoveCode } from '../../src/apps/runway/engine/cardMoveCodes.ts';
+import { getLandedRecordIds } from '../../src/apps/runway/engine/ownAccountMoves.ts';
 import {
-  getLandedRecordIds,
   getOpenMoveCents,
   pruneCardMoves,
 } from '../../src/apps/runway/utils/cardMoveRecords.ts';

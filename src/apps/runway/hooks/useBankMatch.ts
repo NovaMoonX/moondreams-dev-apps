@@ -50,7 +50,7 @@ import {
 } from '@apps/runway/store/selectors/moveSelectors';
 import { findCodesIn } from '@apps/runway/engine/transferCodes';
 import { readTickRef } from '@apps/runway/engine/payTransfers';
-import { toMoveNotes } from '@apps/runway/utils/moveText';
+import { toMoveNotes } from '@apps/runway/engine/moveTick';
 import {
   selectAllCards,
   selectItemLooks,
