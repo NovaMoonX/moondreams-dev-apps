@@ -8,16 +8,18 @@ appId: dev.moondreams.waybi
       id: tab-map
     timeout: 60000
 - openLink: waybi://dev/look?places=${PLACES}
+# The link's screen goes back by itself; tap the tab only once it has, or its going back reads as a return.
 - extendedWaitUntil:
-    visible:
-      id: tab-map
+    notVisible: Moving the map…
     timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
 - tapOn:
     id: tab-map
 - extendedWaitUntil:
     visible:
       id: map-timing
-      text: map open .*
+      text: map .*ms renders.*
     timeout: 30000
 - copyTextFrom:
     id: map-timing
