@@ -28,6 +28,7 @@ import {
   phoneFailure,
   sendPhoneCode,
 } from './accountLinks';
+import { forgetCheckInExplained } from '@/checkIn/introStore';
 import { forgetThisDevice } from '@/lib/notifications/deviceToken';
 import { forgetRules } from '@/rules/rulesOk';
 import { forgetSuggestionMemory } from '@/places/suggestionsStore';
@@ -160,6 +161,7 @@ export async function signOut(): Promise<void> {
   // Place suggestion answers and long stops kept on this phone belong to this person too (and go with a deleted account).
   await forgetSuggestionMemory();
   await forgetGapMemory();
+  await forgetCheckInExplained();
   // While still signed in, so the rules let it remove this phone's push row; never waits long when offline.
   await forgetThisDevice();
   await firebaseSignOut(getAuth(getApp()));

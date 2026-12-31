@@ -10,10 +10,14 @@ import { formatClock } from '@/data/clock';
 import { useShowError } from '@/debug/DebugDetails';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 
+import { CheckInIntro } from './CheckInIntro';
+import { checkInTap } from './introModel';
+import { isCheckInExplained, markCheckInExplained } from './introStore';
 import { useCheckIn } from './useCheckIn';
 
 /**
- * **Check in** on someone's page (#1679): asks how they are, and only their own tap on the answer shares anything. It
+ * **Check in** on someone's page (#1679): asks how they are, and only their own tap on the answer shares anything. The
+ * first tap on this phone explains that and sends nothing until they choose Ask (CheckInIntro, #2087). It
  * shares its row with `beside` (Directions), and alone it's a shorter button in the middle. Under the row, one short
  * line on the last ask, read from the record both of them can see. The name stays off the button, since the page is
  * theirs (owner, Dec 28); screen readers keep it.
@@ -26,6 +30,7 @@ export function CheckInAsk({ uid, name, beside }: { uid: string; name: string; b
   const { addToast } = useToast();
   const onSecondary = String(useCSSVariable('--color-secondary-foreground') ?? '');
   const [busy, setBusy] = useState(false);
+  const [explaining, setExplaining] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const state = askState(record ?? null, nowMs, (ms) => formatClock(ms, nowMs));
 
@@ -74,7 +79,7 @@ export function CheckInAsk({ uid, name, beside }: { uid: string; name: string; b
           icon={<MessageCircleHeart size={20} color={onSecondary} strokeWidth={2.2} />}
           loading={busy}
           disabled={busy || record === undefined || !state.canAsk}
-          onPress={ask}
+          onPress={() => (checkInTap(isCheckInExplained()) === 'ask' ? void ask() : setExplaining(true))}
         >
           {asked ? 'Asked' : 'Check in'}
         </Button>
@@ -84,6 +89,16 @@ export function CheckInAsk({ uid, name, beside }: { uid: string; name: string; b
           {state.line}
         </Text>
       ) : null}
+      <CheckInIntro
+        name={name}
+        isOpen={explaining}
+        onClose={() => setExplaining(false)}
+        onAsk={() => {
+          markCheckInExplained();
+          setExplaining(false);
+          void ask();
+        }}
+      />
     </View>
   );
 }
