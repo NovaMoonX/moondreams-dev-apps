@@ -1186,9 +1186,24 @@ export default function MapHome() {
   const following = useRef(false);
   const openLat = openPerson?.spot?.lat ?? null;
   const openLon = openPerson?.spot?.lon ?? null;
+  // Going to them first is a fly to their zoom; after that each new spot is a plain glide that keeps the zoom. A fly
+  // on every spot (every second or two while they drive) restarted MapLibre's name placement each time, so street names
+  // all over the map faded out and back in (Nova, Dec 31, on 0.1.8).
+  const followedUid = useRef<string | null>(null);
+  // Development builds: how the map followed, read by map-follow.yaml (one fly, then glides).
+  const [followMoves, setFollowMoves] = useState({ flies: 0, glides: 0 });
   useEffect(() => {
-    if (following.current && openLat !== null && openLon !== null) flyTo({ lat: openLat, lon: openLon });
-  }, [openUid, openLat, openLon, flyTo]);
+    if (!following.current || openLat === null || openLon === null) return;
+    if (followedUid.current !== openUid) {
+      followedUid.current = openUid;
+      flyTo({ lat: openLat, lon: openLon });
+      if (__DEV__) setTimeout(() => setFollowMoves((moves) => ({ ...moves, flies: moves.flies + 1 })), 0);
+      return;
+    }
+    touched.current = frameFor;
+    camera.current?.easeTo({ center: [openLon, openLat], padding: paddingAt(1), duration: 800 });
+    if (__DEV__) setTimeout(() => setFollowMoves((moves) => ({ ...moves, glides: moves.glides + 1 })), 0);
+  }, [openUid, openLat, openLon, flyTo, frameFor, paddingAt]);
 
   // Where the list rested when someone's page took its place, so closing the page puts it back there.
   const listIndex = useRef(1);
@@ -1204,6 +1219,7 @@ export default function MapHome() {
   };
   const closePage = useCallback(() => {
     following.current = false;
+    followedUid.current = null;
     setOpenUid(null);
     sheet.current?.snapToIndex(listIndex.current);
     AccessibilityInfo.announceForAccessibility(circleName);
@@ -1666,6 +1682,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-follow' style={styles.probe}>
+            {`follow flies ${followMoves.flies} glides ${followMoves.glides}`}
           </Text>
         ) : null}
         {__DEV__ ? (

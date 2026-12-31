@@ -1,0 +1,75 @@
+# Following someone on Live (Nova, Dec 31, on 0.1.8: with a person's page open while they drove, street names all over
+# the map faded out and back in every second or two). The map used to fly to them, zoom and all, on every new spot,
+# which restarts MapLibre's name placement; now it flies once and then glides at the same zoom. The map-follow probe
+# (dev builds only) counts both, and the pairs of pictures, taken back to back as Kai moves, show the names. Made-up
+# people only.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: person-row-seed-kai
+    timeout: 30000
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '1'
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- takeScreenshot: 01-following
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '2'
+- takeScreenshot: 02a-moving
+- takeScreenshot: 02b-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '3'
+- takeScreenshot: 03a-moving
+- takeScreenshot: 03b-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '4'
+- takeScreenshot: 04a-moving
+- takeScreenshot: 04b-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '5'
+- takeScreenshot: 05a-moving
+- takeScreenshot: 05b-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+- runScript:
+    file: lib/30-live.js
+    env:
+      STEP: '6'
+- takeScreenshot: 06a-moving
+- takeScreenshot: 06b-moving
+- waitForAnimationToEnd:
+    timeout: 1500
+# One fly to Kai, then a glide for each new spot: never a fly again while the page stays open.
+- assertVisible:
+    id: map-follow
+    text: follow flies 1 glides [1-9][0-9]*
