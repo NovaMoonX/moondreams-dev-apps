@@ -148,6 +148,9 @@ export const DESIGN_HEADING = '## Design review';
 export const DESIGN_SIZES = ['Regular phone', 'Fold 8 folded', 'Fold 8 unfolded'] as const;
 export const SETTING_LINE = /\*\*Setting:?\*\*:?\s*\S/;
 export const LAYOUTS_LINE = /\*\*Layouts considered:?\*\*:?\s*\S/;
+// How long the changed screens take to show, first open and going back, in ms, from the phone checks' comment (Nova,
+// Dec 31: "Tab loads or screen loads should never be slow"; mobile-design.md "Screens show fast").
+export const LOAD_LINE = /\*\*Load time:?\*\*:?[^\n]*\d+\s*ms[^\n]*\d+\s*ms/i;
 
 /**
  * Files this PR itself changed after the reviewed commit: its own commits since then that aren't on main (base), plus
@@ -204,6 +207,10 @@ export function designReviewProblems(
   });
   if (!/\*\*Verdict:?\*\*:?\s*\S/.test(text))
     found.push('The design review needs a "**Verdict:**" line: what the whole-screen step found, and the better layout if there is one.');
+  if (!LOAD_LINE.test(text))
+    found.push(
+      'The design review needs a "**Load time:**" line: how long each changed screen takes to show on first open and going back, in ms, from the phone checks\' comment.',
+    );
   if (sha) {
     const since = sinceReview(sha);
     if (since === null)
@@ -404,11 +411,14 @@ if (process.argv.includes('--self-test')) {
   assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 3);
   assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 3);
   // A phone screen's look needs a design review of pictures (Dec 24, after Add a place).
-  const review = `${good}${DESIGN_HEADING}\nReviewed at: \`abc1234\`\n- Regular phone: https://example.com/a.png\n- Fold 8 folded: https://example.com/b.png\n- Fold 8 unfolded: https://example.com/c.png\n**Verdict:** the search sits first; nothing better.\n`;
+  const review = `${good}${DESIGN_HEADING}\nReviewed at: \`abc1234\`\n- Regular phone: https://example.com/a.png\n- Fold 8 folded: https://example.com/b.png\n- Fold 8 unfolded: https://example.com/c.png\n**Verdict:** the search sits first; nothing better.\n**Load time:** first open 620 ms, going back 210 ms.\n`;
   assert.deepEqual(problems(review, [], scr), []);
   assert.equal(problems(good, [], scr).length, 1);
   assert.equal(problems(review.replace('- Fold 8 unfolded: https://example.com/c.png\n', ''), [], scr).length, 1);
   assert.equal(problems(review.replace(/\*\*Verdict:\*\*.*\n/, ''), [], scr).length, 1);
+  // A screen change shows how long the screen takes to show, first open and going back (Nova, Dec 31).
+  assert.equal(problems(review.replace(/\*\*Load time:\*\*.*\n/, ''), [], scr).length, 1);
+  assert.equal(problems(review.replace('going back 210 ms', 'going back fast'), [], scr).length, 1);
   assert.equal(problems(review, [], scr, [], () => ['native/waybi/src/app/places/add.tsx']).length, 1);
   assert.equal(problems(review, [], scr, [], () => null).length, 1);
   // A push that changes no screen keeps the review; a development screen or a test needs none.
@@ -488,7 +498,7 @@ if (process.argv.includes('--self-test')) {
     assert.deepEqual(problems(item(', why: his call'), [], []), []);
     assert.deepEqual(problems('- [x] Is this fine? (who: Nova) Nova: "Yes"\n', [], []), []);
   }
-  console.log('Waybi PR sections: 41 cases pass.');
+  console.log('Waybi PR sections: 43 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')

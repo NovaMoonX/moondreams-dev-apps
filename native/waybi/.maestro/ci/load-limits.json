@@ -1,0 +1,7 @@
+{
+  "about": "Limits for scripts/ciLoadTimes.py check, in ms on the CI emulator's development build, from the tabs check's measured times with room for a slow test phone. release holds the middles of the last release's run (its load-times.json), copied in by each release.",
+  "limitMs": { "first": 2500, "return": 1200 },
+  "slowerThanRelease": { "factor": 1.5, "addedMs": 300 },
+  "expect": ["map return", "places first", "places return", "sharing first", "sharing return"],
+  "release": { "version": "", "loads": {} }
+}
