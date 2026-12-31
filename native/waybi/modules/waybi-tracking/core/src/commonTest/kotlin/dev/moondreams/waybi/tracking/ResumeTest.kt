@@ -29,7 +29,7 @@ class ResumeTest {
     fun openingAfterAGapAsksForAFreshSpotAndLetsTheOldOneGo() {
         val s = stillAway()
         val now = 17 * hour
-        val r = engine.restore(s, now)
+        val r = engine.restore(s, now, opened = true)
         assertNull(r.state.anchor, "the old spot is let go")
         assertEquals(Command.ApplyDemandWindow(now + 60_000), r.commands.filterIsInstance<Command.ApplyDemandWindow>().first())
         assertTrue(Command.SetTrackingProfile(Profile.HIGH_ACCURACY, 5_000) in r.commands, "${r.commands}")
@@ -86,9 +86,11 @@ class ResumeTest {
             t += 15 * minute
         }
         val gaps = windows.zipWithNext { a, b -> (b - a) / minute }
-        assertTrue(windows.size <= 8, "windows at ${windows.map { (it - 17 * hour) / minute }}")
+        // 20, then at most 40 min, read on the 15-minute check (Dec 31: up to 4 hours apart left a still night untried).
+        // Each rough fix here is a new spot too, so the next window also waits for that spot to be 20 min old: an hour.
+        assertTrue(windows.size <= 24 + 2, "windows at ${windows.map { (it - 17 * hour) / minute }}")
         assertTrue(gaps.zipWithNext().all { (a, b) -> b >= a }, "waits grow: $gaps")
-        assertTrue(gaps.last() <= 4 * 60 + 15, "never more than about 4 hours apart: $gaps")
+        assertTrue(gaps.all { it <= 60 }, "never more than an hour apart: $gaps")
 
         // Opening the app asks again at once.
         assertTrue(engine.restore(s, t, opened = true).commands.any { it is Command.ApplyDemandWindow && it.expiresAtMs != null })
@@ -153,5 +155,72 @@ class ResumeTest {
         val lateAt = opened + 2 * 60_000L
         val late = engine.process(real.state, Event.Sample(lateAt, Point(lateAt, awayLat, -74.0, 3.0)))
         assertEquals(listOf(DiscardReason.IMPLAUSIBLE_JUMP), late.commands.filterIsInstance<Command.DiscardSample>().map { it.reason })
+    }
+
+    @Test
+    fun aWindowWithWaybiClosedTriesTheCheapWayBeforeGps() {
+        val s = stillAway()
+        val t = 2 * hour
+        val r = engine.restore(s, t)
+        assertEquals(Command.ApplyDemandWindow(t + 120_000), r.commands.filterIsInstance<Command.ApplyDemandWindow>().first())
+        assertEquals(Profile.BALANCED, r.state.profile, "Wi-Fi and cell first: ${r.commands}")
+        assertTrue(r.commands.any { it == Command.ScheduleWake(t + 60_000) }, "wakes to switch to GPS: ${r.commands}")
+
+        // Nothing came in the first minute: GPS for the last one.
+        val gps = engine.process(r.state, Event.Tick(t + 60_000))
+        assertEquals(Profile.HIGH_ACCURACY, gps.state.profile)
+
+        // Nothing at all: the window ends, back to low power.
+        val done = engine.process(gps.state, Event.Tick(t + 120_000))
+        assertEquals(Profile.LOW_POWER, done.state.profile)
+        assertNull(done.state.demandUntilMs)
+        assertNull(done.state.gapWindowUntilMs)
+    }
+
+    @Test
+    fun aGoodFixInTheCheapPartEndsTheWindowWithNoGps() {
+        val s = stillAway()
+        val t = 2 * hour
+        val r = engine.restore(s, t)
+        val fix = engine.process(r.state, Event.Sample(t + 10_000, Point(t + 10_000, awayLat, -74.0, 25.0)))
+        assertTrue(Command.ApplyDemandWindow(null) in fix.commands, "${fix.commands}")
+        assertEquals(Profile.LOW_POWER, fix.state.profile)
+        assertEquals(0, fix.state.gapWindows)
+        assertNull(fix.state.gapWindowUntilMs)
+    }
+
+    @Test
+    fun aViewersLongerWindowIsNeverCutToTheCheapWay() {
+        val s = stillAway()
+        val t = 2 * hour
+        val r = engine.restore(s, t)
+        val asked = engine.process(r.state, Event.Demand(t + 5_000, t + 10 * 60_000))
+        assertEquals(Profile.HIGH_ACCURACY, asked.state.profile, "a viewer's look gets high accuracy at once")
+    }
+
+    @Test
+    fun aWholeNightWithNoLocationCostsAboutTenMinutesOfGps() {
+        // Before: windows at 20, 40, 80, 160, then 240 min apart, 60 s of GPS each: 5 in 8 hours. Now at most 40 min
+        // apart, each a minute of Wi-Fi and cell and a minute of GPS: about 12 in 8 hours.
+        var s = stillAway()
+        val minute = 60_000L
+        var t = 1_000L + 21 * minute
+        var gpsMs = 0L
+        var cheapMs = 0L
+        val end = t + 8 * hour
+        while (t < end) {
+            val r = engine.restore(s, t)
+            s = r.state
+            var step = t
+            while (s.demandUntilMs != null) {
+                val next = step + 30_000
+                if (s.profile == Profile.HIGH_ACCURACY) gpsMs += 30_000 else if (s.profile == Profile.BALANCED) cheapMs += 30_000
+                s = engine.process(s, Event.Tick(next)).state
+                step = next
+            }
+            t += 15 * minute
+        }
+        assertTrue(gpsMs <= 13 * minute, "GPS ${gpsMs / minute} min")
+        assertTrue(cheapMs <= 13 * minute, "Wi-Fi and cell ${cheapMs / minute} min")
     }
 }
