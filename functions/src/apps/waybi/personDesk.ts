@@ -1,6 +1,7 @@
 import { PERSON_REASONS } from './personReports.js';
 import { isPersonNumber, type ProblemReport } from './problemReports.js';
 import { type Book, HEADINGS, shownAt, toConversation } from './reportDesk.js';
+import { KEEP_IT_WORKING } from './reportSheet.js';
 
 // Reports about a person, in a folder and a sheet of their own in the owner's Drive (reportDesk.ts does the work). Only
 // she reads them and decides anything: whoever sorts the problems with Waybi has another sheet. This one holds no name
@@ -54,4 +55,71 @@ export const PEOPLE: Book = {
     ].join('\n\n'),
   toDetails: (report) => [reasonOf(report)],
   toStatus: ({ status }) => STATUS_WORDS[status],
+  howTo: {
+    title: 'How this sheet works',
+    intro:
+      'These reports are about a person, and only you read them. Waybi fills in Reports by itself. You only ever write in Answers.',
+    sections: [
+      {
+        heading: 'Answer the person who sent it',
+        rows: [
+          ['1. Open Answers', 'Use the next empty row.'],
+          ['2. Report', 'Pick the report’s number, like WP-3.'],
+          [
+            '3. Your answer',
+            'Write what the person who sent it will read. Leave out names and places, since Google keeps old versions of this sheet.',
+          ],
+          [
+            '4. Then',
+            'Pick what the report becomes: A question for them, or Answered.',
+          ],
+          [
+            '5. Send it',
+            'Tick the box. It goes out within about 10 minutes, and they’re notified.',
+          ],
+          [
+            '6. What happened',
+            'Shows Sent and the time, or what to fix. The box unticks itself. Once it’s sent, your words leave this sheet and are in the report’s file.',
+          ],
+        ],
+      },
+      {
+        heading: 'What each status means',
+        rows: [
+          ['New', 'You haven’t answered it yet, or they wrote back.'],
+          [
+            'A question for them',
+            'You asked the person who sent it something. What they write back is added to the report’s file. Set by your answer.',
+          ],
+          ['Answered', 'You told them what you found. Set by your answer.'],
+        ],
+      },
+      {
+        heading: 'Keep it private',
+        rows: [
+          ['Who reads these', 'Only you. Claude never opens this folder or sheet.'],
+          ['The person it’s about', 'They’re never told.'],
+          ['Sharing', 'Keep this folder to yourself.'],
+        ],
+      },
+      KEEP_IT_WORKING,
+      {
+        heading: 'Good to know',
+        rows: [
+          [
+            'What gets deleted',
+            'Pictures after 30 days and the rest after a year, or sooner if either person deletes their account.',
+          ],
+          [
+            'The report’s words',
+            'They’re in the linked file, not here, so they can really be deleted.',
+          ],
+          [
+            'Take something down',
+            'https://github.com/NovaMoonX/moondreams-dev-apps/blob/main/docs/decisions/2026-12-28-waybi-person-reports.md#taking-something-down-or-closing-an-account',
+          ],
+        ],
+      },
+    ],
+  },
 };

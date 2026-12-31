@@ -26,3 +26,8 @@ It fills only what is missing and never changes what is there. It says what it d
 - The put-away buttons after cooking, and the date a new fridge or freezer box starts with. A dish that doesn't freeze well can still be frozen, but its date starts at a month instead of three.
 - The page you share, if the recipe has any of it.
 - **Not** whether you're asked about leftovers, and not "Freezer-friendly" on its own: both go by how much the recipe makes (five or more servings), since nearly every recipe now has a freezer time.
+
+## The code
+
+- [`functions/src/apps/pinch/care/`](../../../../functions/src/apps/pinch/care/): asks Claude for the missing parts, and saves only those.
+- [`fillRecipeCare.ts`](../lib/fillRecipeCare.ts): the **Fill in with Claude** button.
