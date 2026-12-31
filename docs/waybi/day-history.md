@@ -32,6 +32,8 @@ Waybi turns each person's path into their day: where they stopped and the trips 
 | Hidden, or a block | "Hidden" |
 | Not in a circle together, or before the yes | Nothing |
 
+A block works as on the map: it cuts only what the blocker shows. The person blocked gets no copy of the blocker's days, even from before the block, and the time of the block reads "Hidden" after an unblock. The blocker still gets the other person's days, if that person said yes, as they still see them on the map (`syncBlock` in sharingSync.ts leaves that side as it is).
+
 ## The server
 
 - **The days:** `updateWaybiHistoryOnUpload` ([syncHistory.ts](../../functions/src/apps/waybi/syncHistory.ts)) works out the day ([dayHistory.ts](../../functions/src/apps/waybi/dayHistory.ts)), keeps its place in the path so the next upload reads only new points ([historyDays.ts](../../functions/src/apps/waybi/historyDays.ts)), and then shares the changed days.
