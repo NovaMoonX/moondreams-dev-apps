@@ -192,17 +192,21 @@ const cases = [
   }],
   ['a card that only tells has no button (design-ux.md, Nova, Dec 31)', () => {
     const src = new URL('../src/', import.meta.url);
-    // Each of these asks for something, so its button is why it's there, or it waits for its own redraw.
+    // Each of these asks for something, so its button is why it's there. One that only tells is a TellCard.
     const asks = ['news/NewsCard.tsx', 'permissions/PermissionNudges.tsx', 'places/PlaceSuggestionCards.tsx'];
-    const toRedraw = ['sharingGap/PowerSaving.tsx', 'sharingGap/SharingGapCard.tsx'];
     const found = readdirSync(src, { recursive: true })
       .filter((path) => path.endsWith('.tsx') && !path.startsWith('app/'))
       .filter((path) => {
         const text = readFileSync(new URL(path, src), 'utf8');
-        return /<X size|<CloseCard/.test(text) && /<Button\b/.test(text);
+        return /<X size/.test(text) && /<Button\b/.test(text);
       })
       .sort();
-    assert.deepEqual(found, [...asks, ...toRedraw].sort());
+    assert.deepEqual(found, asks);
+    const card = readFileSync(new URL('components/TellCard.tsx', src), 'utf8');
+    assert.doesNotMatch(card, /<Button\b/);
+    for (const path of ['sharingGap/PowerSaving.tsx', 'sharingGap/SharingGapCard.tsx']) {
+      assert.match(readFileSync(new URL(path, src), 'utf8'), /<TellCard/, path);
+    }
   }],
 ];
 

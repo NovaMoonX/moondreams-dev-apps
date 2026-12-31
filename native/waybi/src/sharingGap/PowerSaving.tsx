@@ -1,14 +1,15 @@
 import { Button, Sheet } from '@moondreams/native-ui';
 import { Text, View } from 'react-native';
 
-import { CloseCard } from './SharingGapCard';
+import { TellCard } from '@/components/TellCard';
 
 /**
  * Said once while power saving is on (Nova, Dec 29: "I'd like for us to not force a user to do so. We can just
- * generally inform users"): calm and gray, not the purple of something to fix. Closed, it doesn't come back.
+ * generally inform users"): calm and gray, not the purple of something to fix. A tap opens what it means
+ * (PowerSavingSheet). Closed, it doesn't come back.
  */
 export function PowerSavingCard({
-  className = '',
+  className,
   onClose,
   onLearnMore,
 }: {
@@ -17,32 +18,20 @@ export function PowerSavingCard({
   onLearnMore: () => void;
 }) {
   return (
-    <View
+    <TellCard
       testID='power-saving-card'
-      className={`bg-muted flex-row items-start rounded-[18px] py-3 pl-4 pr-1 ${className}`}
-    >
-      <View className='min-w-0 flex-1 gap-1'>
-        <Text className='font-sans-extrabold text-foreground text-base'>Power saving can pause sharing</Text>
-        <Text className='text-muted-foreground font-sans text-sm leading-5'>
-          {"It's on now, so your circles may see an old spot."}
-        </Text>
-        <Button
-          testID='power-saving-learn'
-          size='sm'
-          variant='outline'
-          className='mt-1 self-start'
-          onPress={onLearnMore}
-        >
-          Learn more
-        </Button>
-      </View>
-      <CloseCard label='Close Power saving can pause sharing' onPress={onClose} />
-    </View>
+      surface='list'
+      className={className}
+      title='Power saving can pause sharing'
+      body="It's on now, so your circles may see an old spot."
+      onOpen={onLearnMore}
+      onClose={onClose}
+    />
   );
 }
 
 /**
- * Where Learn more goes. It lives in the app, so it needs no web page and no signal. The help center's answers say the
+ * Where a tap on the card goes. It lives in the app, so it needs no web page and no signal. The help center's answers say the
  * same (docs/waybi/help): change them together.
  */
 const PARTS = [
