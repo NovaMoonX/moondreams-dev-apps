@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { ART_PALETTE, ART_ROLES, ART_TOKENS, PIP } from '../../packages/shared/src/waybi/art/index.ts';
+import { ART_PALETTE, ART_ROLES, ART_TOKENS, CIRCLE_PICTURES, type ArtNode, PIP, PIP_ART, WAYBI_ART } from '../../packages/shared/src/waybi/art/index.ts';
 import { WAYBI_ART_FILES } from '../waybi/artFiles.ts';
 import { illustrationBoxes } from './drawings/boxes.ts';
 
@@ -12,7 +12,9 @@ import { illustrationBoxes } from './drawings/boxes.ts';
 // - a colour role's value differs from the app's theme token it stands for (light and dark),
 // - an image file drawn from the art (the site logo, pip.svg) differs from the drawing,
 // - the app icon script (drawIcons.py, which draws Pip for the PNG icons) uses colours other than Pip's,
-// - the old per-scene files come back.
+// - a ready-made circle picture isn't a full square, or uses a colour that changes between light and dark,
+// - the old per-scene files come back,
+// - a drawing has a dashed or dotted line (owner: no dashed lines; the intro's had one until Dec 30).
 // It proves itself first on samples, so a pattern that matches nothing can't pass by reading nothing.
 
 const ROOT = process.cwd();
@@ -133,7 +135,32 @@ const iconProblems = [
     .map((colour) => `drawIcons.py never uses Pip's ${colour}; the icons and the drawings have drifted`),
 ];
 
+// A circle's ready-made picture looks the same in light and dark, as a photo does, and fills the disc that cuts it.
+const paintsOf = (node: ArtNode): string[] => [
+  ...[node.fill, node.stroke].filter((paint): paint is NonNullable<typeof paint> => paint !== undefined),
+  ...(node.kind === 'group' ? node.children.flatMap(paintsOf) : []),
+];
+const pictureProblems = Object.entries(CIRCLE_PICTURES).flatMap(([id, art]) => {
+  const nodes: readonly ArtNode[] = art.nodes;
+  const [ground] = nodes;
+  const fills =
+    art.width === 100 && art.height === 100 && ground?.kind === 'rect' && ground.x === 0 && ground.y === 0 && ground.width === 100 && ground.height === 100;
+  const roles = nodes.flatMap(paintsOf).filter((paint) => paint !== 'none' && !/^#[0-9A-F]{6}$/i.test(paint));
+  return [
+    ...(fills ? [] : [`the circle picture ${id} doesn't fill its 100 × 100 square`]),
+    ...(roles.length === 0 ? [] : [`the circle picture ${id} uses ${roles.join(', ')}, which changes between light and dark`]),
+    ...(/^[a-z]{1,16}$/.test(id) ? [] : [`the circle picture ${id} has a name the database rules refuse`]),
+  ];
+});
+
+// No dashed or dotted strokes, in any drawing (owner: no dashed lines or rings).
+const dashed = (node: ArtNode): boolean => !!node.strokeDasharray || (node.kind === 'group' && node.children.some(dashed));
+const dashProblems = [...Object.entries(WAYBI_ART), ['pip', PIP_ART] as const, ...Object.entries(CIRCLE_PICTURES)]
+  .filter(([, art]) => (art.nodes as readonly ArtNode[]).some(dashed))
+  .map(([id]) => `the drawing ${id} has a dashed or dotted line; draw it solid`);
+
 const problems = [
+  ...dashProblems,
   ...selfTest.map((problem) => `Self-test: the check ${problem}`),
   ...(sideFiles.length === 0 ? ['Read no files on either side; the paths in SIDES moved'] : []),
   ...drawingProblems,
@@ -141,6 +168,7 @@ const problems = [
     ? ['native/waybi/src/onboarding/scenes is back; a scene is a drawing in packages/shared/src/waybi/art']
     : []),
   ...paletteProblems,
+  ...pictureProblems,
   ...fileProblems,
   ...iconProblems,
 ];

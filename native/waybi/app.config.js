@@ -38,7 +38,7 @@ module.exports = {
     slug: 'waybi',
     owner: 'novamoon',
     // Moves with APP_VERSION in src/constants/version.ts; a new version here is a store release (mobile-release.md).
-    version: '0.1.6',
+    version: '0.1.8',
     orientation: 'portrait',
     scheme: 'waybi',
     userInterfaceStyle: 'automatic',
@@ -74,12 +74,19 @@ module.exports = {
     },
     android: {
       package: APP_ID,
+      // Android's own backup would copy what Waybi keeps only on the phone (place idea stops, Hidden and break times,
+      // a report waiting to send) to the person's Google account. Waybi says those never leave the phone, so it's off.
+      allowBackup: false,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         monochromeImage: './assets/adaptive-monochrome.png',
         backgroundColor: '#B4A8CC',
       },
       googleServicesFile,
+      // Expo's starting template adds "display over other apps", which Waybi never uses, so every build leaves it out
+      // and Android's app info and Play's reviewers don't list it (docs/waybi/permissions.md). One list for every build,
+      // development ones included, keeps the fingerprint the same everywhere (fingerprint.config.js).
+      blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
       // An invite link (the site's /waybi/join/K7Q4MD, packages/shared/src/waybi/invite.ts) opens the
       // app straight away once Android verifies the site's /.well-known/assetlinks.json; until then it opens the page.
       intentFilters: [
@@ -115,12 +122,12 @@ module.exports = {
       '@react-native-firebase/app',
       // The map (docs/decisions/2026-12-21-waybi-map.md): MapLibre's native SDKs, pulled in by its own plugin.
       '@maplibre/maplibre-react-native',
-      // Your photo (Your account and the step after your first circle): picked from the photo library only, never the
+      // Your photo and a circle's picture: picked from the photo library only, never the
       // camera, so Android uses its own photo picker and asks for no permission.
       [
         'expo-image-picker',
         {
-          photosPermission: 'Waybi uses the photo you pick so the people in your circles know your pin is you.',
+          photosPermission: "Waybi uses the photo you pick for your pin or a circle's picture. Only the people in your circles see it.",
           cameraPermission: false,
           microphonePermission: false,
         },

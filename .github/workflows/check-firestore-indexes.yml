@@ -22,9 +22,14 @@ on:
       - 'native/waybi/global.css'
       - 'native/waybi/assets/pip.svg'
       - 'public/**/*.svg'
+      - 'docs/waybi/report-sorting.md'
       - 'docs/waybi/store-listing.md'
       - 'docs/waybi/store-pictures.md'
       - 'native/waybi/app.config.js'
+      - 'native/*/app.config.js'
+      - 'native/*/package.json'
+      - 'native/*/modules/**/AndroidManifest.xml'
+      - 'docs/*/permissions.md'
       - 'packages/native-ui/**'
       - 'index.html'
       - 'scripts/ownerInbox/**'
@@ -61,10 +66,25 @@ jobs:
       - run: npm run check:expo-build-budget
       - run: npm run check:z-layers
       - run: npm run check:back-layers
+      - run: npm run check:selection-hold
       - run: npm run check:undo-window
       - run: npm run check:device-writes
       # The deploy opens callables by reading this list; a line it can't read stops the deploy after the functions are out.
       - run: npm run fb:invoker -- --all --dry
+  # Needs only the database emulator, so it installs none of the site's packages.
+  check_waybi_cut_off:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-waybi-cut-off "python3 scripts/checks/waybiCutOff.py"
   check_pinch:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -96,20 +116,47 @@ jobs:
       - run: npm run check:a-list-email
       - run: npm run check:waybi-sharing
       - run: npm run check:waybi-art
+      # No two texts side by side without a gap (Dec 30: the place size heading touched its value at large text).
+      - run: npm run check:waybi-row-gaps
       - run: npm run check:drawings
       - run: npm run check:waybi-store-pictures
+      # A person looks the same everywhere, in every app: one shared component draws them (scripts/checks/personPictures.ts).
+      - run: npm run check:person-pictures
       - run: npm run check:waybi-copy
+      # Every permission and iPhone purpose text has a row in the app's permissions table (docs/conventions/mobile-release.md).
+      - run: npm run check:store-permissions
       - run: npm run check:waybi-deletion
       - run: npm run check:waybi-place-search
       - run: npm run check:waybi-places
+      - run: npm run check:waybi-map-bearings
+      - run: npm run check:waybi-size-labels
+      - run: npm run check:waybi-place-watch
+      - run: npm run check:waybi-place-overlap
+      - run: npm run check:waybi-map-zoom-views
+      - run: npm run check:waybi-place-suggestions
       - run: npm run check:waybi-retention
+      # The daily jobs that delete old points and visits, run for real on the database emulator (its own ordering,
+      # index and multi-path removal), so a change that deletes the wrong things fails here.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-waybi-retention "npx tsx scripts/checks/waybiRetentionEmulator.ts"
       - run: npm run check:waybi-invites
       - run: npm run check:waybi-push
       - run: npm run check:waybi-check-in
       - run: npm run check:waybi-visit-alerts
+      - run: npm run check:waybi-place-from-spot
+      - run: npm run check:waybi-blocks
+      - run: npm run check:waybi-words
+      - run: npm run check:waybi-block-gate
+      - run: npm run check:waybi-reports
+      - run: npm run check:waybi-report-desk
+      - run: npm run check:waybi-report-sorting
       - run: npm run check:waybi-history
       - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
+      - run: npm run check:waybi-job-runs
   check_shared:
     runs-on: ubuntu-latest
     timeout-minutes: 15

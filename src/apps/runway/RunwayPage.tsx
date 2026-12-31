@@ -14,7 +14,6 @@ import { useToast } from '@moondreamsdev/dreamer-ui/hooks';
 import EmptyCard from '@/components/EmptyCard';
 import KeptViews, { KeptView } from '@/components/KeptViews';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
-import { useDoneForYouToast } from '@/hooks/useDoneForYouToast';
 import { useNow } from '@/hooks/useNow';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -32,11 +31,9 @@ import ValuesHiddenProvider from '@/components/ValuesHiddenProvider';
 import Loading from '@/ui/Loading';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { useDoneForYou } from '@apps/runway/hooks/useDoneForYou';
+import { usePastPicks } from '@apps/runway/hooks/usePastPicks';
 import { useKeepRefillMarks } from '@apps/runway/hooks/useKeepRefillMarks';
-import {
-  pruneDoneForYou,
-  setDoneForYouSeen,
-} from '@apps/runway/store/actions/doneForYouActions';
+import { pruneDoneForYou } from '@apps/runway/store/actions/doneForYouActions';
 import PriorityDial from '@apps/runway/components/PriorityDial';
 import RunwayBottomNav from '@apps/runway/components/RunwayBottomNav';
 import IncomeDayScreen from '@apps/runway/screens/days/IncomeDayScreen';
@@ -140,7 +137,6 @@ const getScreen = (tab: RunwayTab) => {
 interface RunwayTabsProps {
   activeTab: RunwayTab;
   onChange: (tab: RunwayTab) => void;
-  hasUnseenDoneForYou: boolean;
   onOpenDoneForYou: () => void;
 }
 
@@ -148,7 +144,6 @@ interface RunwayTabsProps {
 function RunwayTabs({
   activeTab,
   onChange,
-  hasUnseenDoneForYou,
   onOpenDoneForYou,
 }: RunwayTabsProps) {
   const hasItems = useAppSelector((state) => state.runway.items.length > 0);
@@ -225,7 +220,6 @@ function RunwayTabs({
             )}
             {activeTab === 'home' && (
               <DoneForYouButton
-                hasUnseen={hasUnseenDoneForYou}
                 onClick={onOpenDoneForYou}
                 label={DONE_FOR_YOU_WORDS.title}
               />
@@ -449,38 +443,20 @@ function RunwayContent() {
   };
   const openDoneForYou = () => {
     setIsDoneForYouOpen(true);
-    if (!user) return;
-    setDoneForYouSeen(user.uid).catch((error: unknown) =>
-      console.error('Done for you was not marked seen', error),
-    );
-    void pruneDoneForYou(user.uid);
+    if (user) void pruneDoneForYou(user.uid);
   };
   const closeDoneForYou = () => {
     setIsDoneForYouOpen(false);
     setReturnId(null);
-    if (!user) return;
-    setDoneForYouSeen(user.uid).catch((error: unknown) =>
-      console.error('Done for you was not marked seen', error),
-    );
   };
-  useDoneForYouToast({
-    items: doneForYou.items,
-    isReady:
-      user !== null &&
-      keyStatus === 'ready' &&
-      isPlanLoaded &&
-      doneForYou.isReady,
-    storageKey: `runway.doneForYouToasted.${user?.uid ?? ''}`,
-    buildTitle: DONE_FOR_YOU_WORDS.summary,
-    viewLabel: DONE_FOR_YOU_WORDS.view,
-    onView: openDoneForYou,
-  });
   const isDeletingPlan = moreEntry === 'settings' && settingsView === 'delete';
   const { retry: retryHistory } = useClosings(
     isDeletingPlan ? null : (user?.uid ?? null),
   );
   const historyStatus = useAppSelector((state) => selectHistory(state).status);
   const isHistoryShown = useAppSelector(selectIsWindowLoaded);
+  // Read ahead, so the first list of envelopes opens already in its order.
+  usePastPicks();
 
   const tryAgain = () => {
     dispatch(setKeyStatus('loading'));
@@ -777,7 +753,6 @@ function RunwayContent() {
             <RunwayTabs
               activeTab={activeTab}
               onChange={showTab}
-              hasUnseenDoneForYou={doneForYou.hasUnseen}
               onOpenDoneForYou={openDoneForYou}
             />
           </KeptView>

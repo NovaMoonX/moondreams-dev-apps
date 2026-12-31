@@ -4,12 +4,14 @@ import { logger } from 'firebase-functions';
 import { onValueWritten } from 'firebase-functions/v2/database';
 
 import {
+  syncBlock,
   syncDirectShare,
   syncMember,
   type SharingLog,
   type SharingStore,
 } from './sharingSync.js';
 import { syncLiveWanted } from './liveWanted.js';
+import { placeQuietEndedAt, quietEndedAt } from './visitAlerts.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -48,6 +50,17 @@ export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // Hidden turned off or a break ended early: kept first, so a visit from the quiet time that uploads right after
+    // finds it (sendVisitAlerts). Server-only, with no rule, so no phone reads or writes it.
+    const quietEnded = quietEndedAt(
+      event.data.before.val(),
+      event.data.after.val(),
+      Date.now(),
+    );
+    if (quietEnded !== null)
+      await event.data.after.ref.root
+        .child(`waybi/visitQuiet/${uid}/${cid}`)
+        .set(quietEnded);
     const written = await syncMember(
       rtdbStore(event.data.after.ref.root),
       cid,
@@ -64,7 +77,35 @@ export const syncWaybiCircleMember = onValueWritten(
   },
 );
 
+/** Ends or brings back what someone shows a person, in every circle, when they block or unblock them. */
+export const syncWaybiBlock = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
+  async (event) => {
+    const { owner, person } = event.params;
+    await syncBlock(
+      rtdbStore(event.data.after.ref.root),
+      owner,
+      person,
+      sharingLog,
+    );
+  },
+);
+
 /** Keeps the viewer's list of direct shares to them in step with the owner's share, and clears ended entries. */
+/**
+ * "People can hear when I'm here" turned back on for a place: kept, so a visit from while it was off that uploads late
+ * stays quiet (sendVisitAlerts). Server-only, like `waybi/visitQuiet`.
+ */
+export const markWaybiPlaceHeard = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/placeQuiet/{uid}/{cid}/{pid}' },
+  async (event) => {
+    const { uid, cid, pid } = event.params;
+    const at = placeQuietEndedAt(event.data.before.val(), event.data.after.val(), Date.now());
+    if (at !== null)
+      await event.data.after.ref.root.child(`waybi/placeQuietEnded/${uid}/${cid}/${pid}`).set(at);
+  },
+);
+
 export const syncWaybiDirectShare = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/direct/{owner}/{viewer}' },
   async (event) => {

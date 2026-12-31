@@ -5,7 +5,7 @@
 appId: dev.moondreams.waybi
 # Signal back on however the flow ends (its break step turns it off), so later flows keep a network.
 onFlowComplete:
-  - setAirplaneMode: disabled
+  - runFlow: ../net/restore.yaml
 ---
 - runFlow: lib/start.yaml
 - openLink: waybi://circles/seed-circle-family
@@ -27,9 +27,21 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible: They hear when you come and go
     timeout: 5000
+# To the last member row, your own: on the folded Fold the heading was already on screen, so a scroll to it moved
+# nothing and the picture showed the last row behind Invite people (#2022's run of Dec 30).
 - scrollUntilVisible:
-    element: IN THIS CIRCLE
+    element: .*\(you\)
     direction: DOWN
+    timeout: 15000
+# Maestro counts a row behind the bottom buttons as visible, so that scroll can stop with your row still covered
+# (#2060's run, Dec 30). Swipe on to the end of the list; a swipe past the end does nothing.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 25%
+          duration: 400
 - takeScreenshot: circle-page-bottom
 - tapOn:
     id: circle-sees-link
@@ -62,7 +74,7 @@ onFlowComplete:
 - takeScreenshot: level-break
 
 # A level changed with no signal while the break runs: the circle still sees **Taking a break**, so the line says so.
-- setAirplaneMode: enabled
+- runFlow: ../net/cut.yaml
 - runFlow:
     when:
       notVisible: They hear when you come and go
@@ -78,10 +90,16 @@ onFlowComplete:
     visible: "Not sent yet. Until you're back online, Family still sees that you're taking a break."
     timeout: 10000
 - takeScreenshot: level-break-not-sent
-- setAirplaneMode: disabled
+- runFlow: ../net/restore.yaml
+# Waybi has the database connect as soon as the network works again (#1990, ConnectionNudge), so the change goes
+# within 20 s; slower fails here, and the app's log (WaybiNet) shows the network's, the database's and the send's times.
 - extendedWaitUntil:
     notVisible: "Not sent yet. .*"
-    timeout: 30000
+    timeout: 20000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: level-Not-sent-yet
 
 # End the break so later flows see the normal seed.
 - runScript:
@@ -95,7 +113,7 @@ onFlowComplete:
 
 # A break taken with no signal: Family has no break yet, so the line says what it still sees, not the break (seen
 # Dec 24 on the iPhone check, where it read "still sees that you're taking a break" while Family saw the dot).
-- setAirplaneMode: enabled
+- runFlow: ../net/cut.yaml
 - scrollUntilVisible:
     element:
       id: take-break-hour
@@ -109,11 +127,15 @@ onFlowComplete:
     timeout: 10000
 - assertVisible: "Until you're back online, Family still hears when you come and go."
 - takeScreenshot: level-break-offline
-- setAirplaneMode: disabled
+- runFlow: ../net/restore.yaml
 - extendedWaitUntil:
     notVisible:
       id: break-not-sent
-    timeout: 30000
+    timeout: 90000
+- runScript:
+    file: ../net/cleared.js
+    env:
+      WHAT: level-break-Not-sent-yet
 
 # End the break again, then go back to the map.
 - runScript:

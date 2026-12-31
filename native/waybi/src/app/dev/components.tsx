@@ -1,12 +1,18 @@
 import { Bug } from 'lucide-react-native';
 import { Button, Disclosure, Form, FormFactories, Input, Label, Screen, Textarea, useActionModal, useToast } from '@moondreams/native-ui';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { DebugIcon } from '@/debug/DebugIcon';
+import type { PermissionState } from '@/lib/permissions';
+import { PermissionNudges } from '@/permissions/PermissionNudges';
+import { RequiredBanner } from '@/permissions/RequiredBanner';
 
 import { PersonAvatar, PersonRow } from '@/components/PersonRow';
+import { SAMPLE_PHOTO } from '@/dev/samplePhoto';
+import { MyPin } from '@/map/MyPin';
 import { type MapsPerson, OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { news } from '@/news/news';
 
 // A development screen (waybi://dev/components) showing every shared piece in Waybi's look, for the PR's light and
 // dark screenshots and for trying them with a screen reader. Release builds send it home.
@@ -33,6 +39,7 @@ function PeopleSample() {
           key={person.uid}
           uid={person.uid}
           name={person.name}
+          photo={null}
           level='live'
           freshness={person.freshness}
           spotMs={person.spotMs}
@@ -52,6 +59,29 @@ function PeopleSample() {
         onClose={() => setShown(null)}
         nowMs={nowMs}
       />
+    </View>
+  );
+}
+
+// Every permission line Waybi shows, for the pictures: the CI phone starts with everything granted (screens flow
+// permission-lines.yaml).
+const GRANTED: PermissionState = {
+  location: 'always',
+  phoneLocationOn: true,
+  canAskLocation: true,
+  precise: true,
+  notifications: 'on',
+  motion: 'on',
+  backgroundRestricted: false,
+};
+
+function PermissionLines() {
+  return (
+    <View testID='permission-lines' className='gap-3'>
+      <Label>Permission lines</Label>
+      <RequiredBanner preview={{ ...GRANTED, backgroundRestricted: true }} />
+      <RequiredBanner preview={{ ...GRANTED, location: 'while-using' }} />
+      <PermissionNudges preview={{ ...GRANTED, motion: 'off', notifications: 'off' }} />
     </View>
   );
 }
@@ -89,6 +119,7 @@ export default function Components() {
   return (
     <Screen className='gap-6 pt-6'>
       <Text className='font-title text-foreground text-3xl'>Components</Text>
+      <PermissionLines />
 
       <View className='gap-3'>
         <Label>Buttons</Label>
@@ -107,6 +138,17 @@ export default function Components() {
             {lastAnswer}
           </Text>
         ) : null}
+        <Button
+          size='full'
+          variant='outline'
+          onPress={() => {
+            // As on a phone that just updated: the What's new card is back on the map.
+            news.replay();
+            router.back();
+          }}
+        >
+          Bring back the news card
+        </Button>
         <Button size='full' loading>
           Saving
         </Button>
@@ -121,13 +163,31 @@ export default function Components() {
       </View>
 
       <View className='gap-1'>
+        <Label description='Your own spot on the map, as the map draws it.'>Your pin</Label>
+        <View className='bg-muted items-center rounded-2xl py-6'>
+          <View testID='my-pin-samples' className='flex-row items-center gap-6'>
+            <MyPin uid='sample-you' name='Nova' photo={null} />
+            {/* With a photo, beside someone else's with one: all pins one size, the photo shown once loaded. */}
+            <MyPin uid='sample-you' name='Nova' photo={SAMPLE_PHOTO} />
+            <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={SAMPLE_PHOTO} onMap />
+          </View>
+        </View>
+      </View>
+
+      <View className='gap-1'>
         <Label description="Pins as the map draws them (CI's emulator draws no map pins): recent, quiet past its mark (45 min for a still phone), last seen hours ago.">
           Pins
         </Label>
-        <View testID='pin-samples' className='flex-row items-center gap-6 py-2'>
-          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' onMap />
-          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' onMap />
-          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' onMap />
+        <View testID='pin-samples' collapsable={false} className='flex-row items-center gap-6 py-2'>
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' photo={null} onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='gettingOld' photo={null} onMap />
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' photo={null} onMap />
+        </View>
+        {/* Power saving on: an old spot, a fresh one, and Live slowed for a low battery beside them, to tell apart. */}
+        <View testID='pin-saving-samples' collapsable={false} className='flex-row items-center gap-6 py-2'>
+          <PersonAvatar uid='sample-robin' name='Robin' freshness='lastKnown' saving photo={null} onMap />
+          <PersonAvatar uid='sample-kai' name='Kai' freshness='recent' saving photo={SAMPLE_PHOTO} onMap />
+          <PersonAvatar uid='sample-sam' name='Sam' freshness='recent' slowed photo={null} onMap />
         </View>
       </View>
 

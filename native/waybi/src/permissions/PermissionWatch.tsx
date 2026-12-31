@@ -4,9 +4,12 @@ import { useCallback, useEffect } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useShowError } from '@/debug/DebugDetails';
 import { usePermissionWatch } from '@/lib/permissions';
+import { news } from '@/news/news';
+import { useHasAgreed } from '@/rules/rulesOk';
 
 // The permission screens, and **Your account**, which the blocking screen opens so signing out never waits on it.
-const OWN_SCREENS = ['/location-ask', '/location-needed', '/notify-ask', '/account'];
+const ASK_SCREENS = ['/location-ask', '/location-needed', '/notify-ask'];
+const OWN_SCREENS = [...ASK_SCREENS, '/account'];
 
 /**
  * While someone is signed in: keeps tracking in step with what is granted, and brings back the location screen when
@@ -14,7 +17,9 @@ const OWN_SCREENS = ['/location-ask', '/location-needed', '/notify-ask', '/accou
  */
 export function PermissionWatch() {
   const { user } = useAuth();
-  return user ? <Watch /> : null;
+  // Not before Waybi's rules are agreed to: with location allowed already, this is what starts sharing it.
+  const hasAgreed = useHasAgreed(user?.uid ?? null);
+  return user && hasAgreed ? <Watch /> : null;
 }
 
 function Watch() {
@@ -36,5 +41,9 @@ function Watch() {
   useEffect(() => {
     if (ready && lost && !OWN_SCREENS.includes(pathname)) router.push('/location-needed');
   }, [ready, lost, pathname]);
+  // A missing permission goes first: What's new waits for the next time they open Waybi.
+  useEffect(() => {
+    if (ASK_SCREENS.includes(pathname)) news.hold();
+  }, [pathname]);
   return null;
 }

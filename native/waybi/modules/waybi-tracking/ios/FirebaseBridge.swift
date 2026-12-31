@@ -8,6 +8,7 @@ import Foundation
 enum FirebaseBridge {
   private typealias AuthListener = @convention(block) (AnyObject?, AnyObject?) -> Void
   private typealias UpdateDone = @convention(block) (NSError?, AnyObject?) -> Void
+  private typealias ReadDone = @convention(block) (NSError?, AnyObject?) -> Void
 
   /// The class object, which answers class methods such as `+[FIRAuth auth]`.
   private static func classNamed(_ name: String) -> AnyObject? {
@@ -45,6 +46,17 @@ enum FirebaseBridge {
     return true
   }
 
+  /// Has the database try to connect now rather than after its own growing wait between tries (#1990): offline, then
+  /// online again. Writes that wait stay queued. False when the database isn't reachable through the bridge.
+  @discardableResult
+  static func reconnectNow() -> Bool {
+    guard let database, database.responds(to: NSSelectorFromString("goOffline")),
+      database.responds(to: NSSelectorFromString("goOnline")) else { return false }
+    _ = database.perform(NSSelectorFromString("goOffline"))
+    _ = database.perform(NSSelectorFromString("goOnline"))
+    return true
+  }
+
   /// The database's "now" placeholder, so the server stamps the time.
   static var serverTimestamp: Any {
     if let placeholder = call(classNamed("FIRServerValue"), "timestamp") { return placeholder }
@@ -59,6 +71,23 @@ enum FirebaseBridge {
     guard let root = call(database, "reference"), root.responds(to: selector) else { return false }
     let completion: UpdateDone = { error, _ in done(error) }
     _ = root.perform(selector, with: values as NSDictionary, with: completion as AnyObject)
+    return true
+  }
+
+  /// One read of [path] from the server (`getDataWithCompletionBlock:`). [done] gets whether something is there, or
+  /// the error when the server couldn't be reached. False when the database isn't reachable through the bridge.
+  @discardableResult
+  static func read(_ path: String, done: @escaping (Bool?, NSError?) -> Void) -> Bool {
+    let childSelector = NSSelectorFromString("child:")
+    let getSelector = NSSelectorFromString("getDataWithCompletionBlock:")
+    guard let root = call(database, "reference"), root.responds(to: childSelector),
+          let ref = root.perform(childSelector, with: path)?.takeUnretainedValue() as? NSObject,
+          ref.responds(to: getSelector) else { return false }
+    let completion: ReadDone = { error, snapshot in
+      if let error { done(nil, error); return }
+      done(((snapshot as? NSObject)?.value(forKey: "exists") as? Bool) ?? false, nil)
+    }
+    _ = ref.perform(getSelector, with: completion as AnyObject)
     return true
   }
 }

@@ -2,8 +2,11 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
-- tapOn:
-    id: tab-places
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-places
+      SCREEN: add-place
 - tapOn:
     id: add-place
 - extendedWaitUntil:
@@ -37,7 +40,12 @@ appId: dev.moondreams.waybi
 - waitForAnimationToEnd:
     timeout: 2000
 - tapOn: School
-- tapOn: Neighborhood
+# The smallest size, Block: 500 ft (owner, Dec 29; 200 ft from Dec 27 to 29).
+- tapOn:
+    id: place-size-0
+- takeScreenshot: 03b-smallest-size
+- tapOn:
+    id: place-size-1
 - takeScreenshot: 03-name-and-size
 - tapOn:
     id: place-next

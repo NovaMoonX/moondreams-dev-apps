@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Share, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
-import { useMyPhoto } from '@/data/photos';
+import { useMyPhoto, usePhotosIn } from '@/data/photos';
+import { CirclePicture } from '@/circles/CirclePicture';
+import { ChangePicture } from '@/circles/CirclePictureSheet';
 import {
   AvatarStack,
   CodeBoxes,
@@ -25,6 +27,7 @@ import {
 } from '@/data/circles';
 import type { SharingLevel } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
+import { afterLevelPicked } from '@/permissions/watchOnly';
 import { WaybiArt } from '@/art/WaybiArt';
 import { useWaitingLevel } from '@/data/pendingChoices';
 
@@ -87,17 +90,19 @@ export default function Ready() {
       onDone={goOn}
     />
   ) : (
-    <Started cid={cid} name={name} onDone={goOn} />
+    <Started cid={cid} name={name} uid={user?.uid ?? ''} onDone={goOn} />
   );
 }
 
 function Started({
   cid,
   name,
+  uid,
   onDone,
 }: {
   cid: string;
   name: string;
+  uid: string;
   onDone: () => void;
 }) {
   const showError = useShowError();
@@ -128,14 +133,14 @@ function Started({
     run().catch((error: unknown) =>
       showError("Couldn't open sharing. Try again.", error),
     );
-  // On a narrow phone or with large text, Pip and the top space pushed the code card off the first view (320 dp at
-  // 1.3 font size, Mac emulator check on #1656): the code comes first there.
+  // On a narrow phone or with large text, the picture and the top space pushed the code card off the first view (320 dp
+  // at 1.3 font size, Mac emulator check on #1656): the code comes first there, and the circle's page has the picture.
   const { width, height, fontScale } = useWindowDimensions();
   const compact = width < 360 || height / fontScale < 640;
 
   return (
     <Screen
-      className={compact ? 'gap-5 px-6 pt-10' : 'gap-5 px-6 pt-[92px]'}
+      className={compact ? 'gap-5 px-6 pt-10' : 'gap-5 px-6 pt-[72px]'}
       footer={
         <View className='gap-2'>
           <Button
@@ -154,7 +159,13 @@ function Started({
         </View>
       }
     >
-      {compact ? null : <WaybiArt id='readyPip' className='h-[180px] w-[220px] self-center' />}
+      {/* Already the circle's own, from its name, so nobody has to pick one here. */}
+      {compact ? null : (
+        <View className='items-center gap-3'>
+          <CirclePicture cid={cid} name={name || null} size={120} />
+          <ChangePicture cid={cid} name={name} uid={uid} />
+        </View>
+      )}
       <View className='gap-2.5'>
         <Text
           accessibilityRole='header'
@@ -220,12 +231,15 @@ function Joined({
 }) {
   const showError = useShowError();
   const mine = circle.members?.find((member) => member.uid === uid);
+  const photoOf = usePhotosIn(cid, uid || null);
   const level = useWaitingLevel(uid, cid) ?? mine?.level ?? 'places';
 
   const pick = (next: SharingLevel) =>
-    setMyLevel(uid, cid, next, mine?.level ?? 'places').catch((error: unknown) =>
-      showError(`Couldn't change what ${name} sees. Try again.`, error),
-    );
+    setMyLevel(uid, cid, next, mine?.level ?? 'places')
+      .then(() => afterLevelPicked(next, '/map'))
+      .catch((error: unknown) =>
+        showError(`Couldn't change what ${name} sees. Try again.`, error),
+      );
 
   return (
     <Screen
@@ -244,7 +258,7 @@ function Joined({
         >
           {name ? `You're in ${name}` : "You're in"}
         </Text>
-        {circle.members ? <AvatarStack members={circle.members} /> : null}
+        {circle.members ? <AvatarStack members={circle.members} photoOf={photoOf} /> : null}
       </View>
       <View className='gap-2'>
         <View className='items-center'>

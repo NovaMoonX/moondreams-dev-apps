@@ -1,11 +1,12 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Check, Link } from 'lucide-react-native';
+import { Check, Link, Users } from 'lucide-react-native';
 import { Text, TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { BackButton, CodeBoxes, goBack, useAndroidBack } from '@/circles/parts';
+import { useAuth } from '@/auth/AuthProvider';
+import { PageHeader, CodeBoxes, goBack, useAndroidBack } from '@/circles/parts';
 import {
   cleanCode,
   codeFromText,
@@ -15,9 +16,11 @@ import {
   isInviteRefusal,
   joinWithInvite,
   lookUpInvite,
+  setMyLevel,
 } from '@/data/circles';
 import { useShowError } from '@/debug/DebugDetails';
 import { forgetInviteCode } from '@/onboarding/afterSignIn';
+import { readWatchOnly } from '@/permissions/watchOnly';
 
 type Found =
   | { kind: 'none' }
@@ -33,6 +36,7 @@ const people = (count: number) =>
 export default function JoinWithCode() {
   const params = useLocalSearchParams<{ code?: string }>();
   const showError = useShowError();
+  const { user } = useAuth();
   const [code, setCode] = useState(() => cleanCode(params.code ?? ''));
   const [found, setFound] = useState<Found>(() =>
     code.length === 6 ? { kind: 'looking', code } : { kind: 'none' },
@@ -41,6 +45,7 @@ export default function JoinWithCode() {
   const [attempt, setAttempt] = useState(0);
   const live = String(useCSSVariable('--color-live') ?? '');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
+  const foreground = String(useCSSVariable('--color-foreground') ?? '');
   useAndroidBack(goBack);
 
   useEffect(() => forgetInviteCode(), []);
@@ -90,6 +95,9 @@ export default function JoinWithCode() {
     setJoining(true);
     try {
       const joined = await joinWithInvite(code);
+      // Someone who only watches joins as Hidden; the next screen still lets them pick.
+      // Joining starts at Arrive & leave, so that is what Hidden replaces.
+      if (user && (await readWatchOnly())) await setMyLevel(user.uid, joined.cid, 'nothing', 'places');
       router.replace({
         pathname: '/onboarding/ready',
         params: { cid: joined.cid, joined: '1' },
@@ -105,7 +113,7 @@ export default function JoinWithCode() {
 
   return (
     <Screen
-      className='gap-[18px] pt-14'
+      className='gap-[18px] pt-3'
       footer={
         found.kind === 'failed' && found.canRetry && found.code === code ? (
           <Button size='full' variant='secondary' onPress={tryAgain}>
@@ -127,14 +135,8 @@ export default function JoinWithCode() {
         )
       }
     >
-      <BackButton />
       <View className='gap-1.5'>
-        <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-[30px] leading-[35px]'
-        >
-          Join with an invite
-        </Text>
+        <PageHeader title='Join with an invite' />
         <Text className='text-muted-foreground font-sans text-base leading-6'>
           Type the code someone read out or sent you.
         </Text>
@@ -176,9 +178,8 @@ export default function JoinWithCode() {
           className='bg-secondary flex-row items-center gap-[14px] rounded-[20px] px-4 py-[14px]'
         >
           <View className='bg-background size-11 items-center justify-center rounded-full'>
-            <Text className='font-sans-extrabold text-foreground'>
-              {(look.inviterName ?? look.name).charAt(0).toUpperCase()}
-            </Text>
+            {/* The circle, not whoever invited you: their picture is only for people already in it. */}
+            <Users size={22} color={foreground} strokeWidth={2.2} />
           </View>
           <View className='min-w-0 flex-1'>
             <Text className='font-sans-extrabold text-foreground text-[17px]'>

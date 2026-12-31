@@ -11,7 +11,7 @@ const ROOT = join(__dirname, '..');
 const LAYOUT = 'src/app/_layout.tsx';
 // Route screens that block the app until the person acts (a refusal screen, a required step). The root layout's early
 // returns are found by themselves; list a blocking route here when it is added.
-const BLOCKING_ROUTES = [];
+const BLOCKING_ROUTES = ['src/app/rules.tsx'];
 
 const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 

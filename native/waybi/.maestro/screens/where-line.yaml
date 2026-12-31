@@ -1,6 +1,8 @@
-# The line under each name says where they are (#1791, #1794): a street or spot from the phone's own map, the town only
-# when it isn't yours, "Near you" when close, and miles only past 1 mile. Kai is on Live (lib/30-live.js), so Kai's
-# line can show speed while moving. The old "Tap to see where they are" line is gone.
+# The line under each name says where they are (#1791, #1794, #1874): a street or spot from the map data around
+# them at one zoom (the same on every phone), the town only when it isn't yours, "Near you" when close, and miles only
+# past 1 mile. Kai is on Live (lib/30-live.js), so Kai's line can show speed while moving. While names load the line
+# gives the distance or "Their spot is on the map", never "Finding where they are". Pictured on the regular phone and
+# the Fold, folded and unfolded, for #1874's design review.
 # Each line may take two lines, so a long one is never cut short (owner, Dec 24).
 appId: dev.moondreams.waybi
 ---

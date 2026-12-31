@@ -26,6 +26,7 @@ import {
   selectVisitsByHousehold,
 } from '../store/selectors';
 import type { Expense, Visit } from '../types';
+import { getCatOptions } from '../utils/catOptions';
 import ExpenseFormModal from './ExpenseFormModal';
 import VisitFormModal, { type VisitExpenseDraft } from './VisitFormModal';
 import VisitTimeline from './VisitTimeline';
@@ -53,7 +54,7 @@ function VisitsSection({ householdId }: VisitsSectionProps) {
   const [viewingExpense, setViewingExpense] = useState<Expense | null>(null);
   const [isSubmittingExpense, setIsSubmittingExpense] = useState(false);
 
-  const catOptions = useMemo(() => cats.map((cat) => ({ label: cat.name, value: cat.id })), [cats]);
+  const catOptions = useMemo(() => getCatOptions(cats), [cats]);
   const [handledFocusRequestedAt, setHandledFocusRequestedAt] = useState<number | undefined>(undefined);
 
   const openComplete = (visit: Visit) => {

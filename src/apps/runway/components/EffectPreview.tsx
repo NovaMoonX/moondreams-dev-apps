@@ -12,6 +12,7 @@ import { useValuesHidden } from '@/hooks/useValuesHidden';
 import { useAppSelector, type RootState } from '@/store';
 import { formatDateOrdinalUTC } from '@/utils/formatUtils';
 import { ActionSection } from '@apps/runway/components/ActionSection';
+import ItemMark from '@apps/runway/components/ItemMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import { formatCents } from '@/utils/moneyUtils';
 import {
@@ -96,7 +97,12 @@ interface EffectEntry {
   key: string;
   title: string;
   note: string | null;
-  lines: { name: string; text: string; isWords?: boolean }[];
+  lines: {
+    itemId: string | null;
+    name: string;
+    text: string;
+    isWords?: boolean;
+  }[];
   free: string | null;
   detail: string | null;
 }
@@ -144,6 +150,7 @@ const toDayEntry = (
       ? []
       : [
           {
+            itemId: null,
             name: EFFECT_FOCUS_WORDS.others(others.length + easedCount),
             text: getOthersText(),
             isWords: true,
@@ -153,6 +160,7 @@ const toDayEntry = (
       ? []
       : [
           {
+            itemId: null,
             name: listNames(
               shortOthers.map(
                 (entry) => day.names[entry.key]?.name ?? 'Something removed',
@@ -165,12 +173,14 @@ const toDayEntry = (
   ];
   const shown = [
     ...lines.map((line) => ({
+      itemId: line.itemId,
       name: day.names[line.key]?.name ?? 'Something removed',
       text: `${formatCents(line.beforeCents)} → ${formatCents(line.afterCents)}`,
     })),
     ...allShortened
       .filter((entry) => isFocused(entry.itemId))
       .map((entry) => ({
+        itemId: entry.itemId,
         name: day.names[entry.key]?.name ?? 'Something removed',
         text:
           entry.putInCents === 0 && entry.afterShortCents === 0
@@ -543,13 +553,11 @@ function EffectPreview({
                       : 'flex items-baseline justify-between gap-x-3'
                   }
                 >
-                  <span
-                    className={join(
-                      'min-w-0 break-words',
-                      line.isWords && 'block',
+                  <span className='flex min-w-0 items-center gap-1.5'>
+                    {line.itemId !== null && (
+                      <ItemMark itemId={line.itemId} name={line.name} />
                     )}
-                  >
-                    {line.name}
+                    <span className='min-w-0 break-words'>{line.name}</span>
                   </span>
                   <span
                     className={join(

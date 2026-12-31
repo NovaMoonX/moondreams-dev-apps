@@ -2,10 +2,20 @@ import { cn } from '@moondreams/native-ui';
 import {
   Briefcase,
   ChevronRight,
+  Church,
+  Coffee,
+  BedDouble,
   Dumbbell,
+  Fuel,
+  Library,
+  Plane,
   GraduationCap,
   House,
   MapPin,
+  Stethoscope,
+  Store,
+  Trees,
+  Utensils,
 } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
@@ -26,6 +36,16 @@ const ICONS = {
   work: Briefcase,
   school: GraduationCap,
   gym: Dumbbell,
+  store: Store,
+  food: Utensils,
+  cafe: Coffee,
+  park: Trees,
+  health: Stethoscope,
+  worship: Church,
+  library: Library,
+  airport: Plane,
+  hotel: BedDouble,
+  fuel: Fuel,
   pin: MapPin,
 } as const;
 
@@ -41,10 +61,23 @@ export function PlaceIcon({
   const Icon = ICONS[kind];
   return (
     <View
-      className='bg-secondary items-center justify-center rounded-[11px]'
-      style={{ width: size, height: size }}
+      className='bg-secondary items-center justify-center'
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.3),
+      }}
     >
       <Icon size={size * 0.52} color={onTint} strokeWidth={2} />
+    </View>
+  );
+}
+
+/** The small place icon tucked under a person's pin on the map while they're there (owner's pick D, Dec 25). */
+export function PlaceTab({ kind }: { kind: PlaceKind }) {
+  return (
+    <View className='border-popover -mt-2 rounded-[8px] border-2'>
+      <PlaceIcon kind={kind} size={20} />
     </View>
   );
 }
@@ -55,14 +88,12 @@ export function PlaceRow({
   name,
   line,
   onPress,
-  isLast = false,
   testID,
 }: {
   kind: PlaceKind;
   name: string;
   line: string;
   onPress: () => void;
-  isLast?: boolean;
   testID?: string;
 }) {
   const muted = useColor('muted-foreground');
@@ -72,10 +103,8 @@ export function PlaceRow({
       accessibilityRole='button'
       accessibilityLabel={`${name}. ${line.replace(/\*\*/g, '')}`}
       onPress={onPress}
-      className={cn(
-        'border-border min-h-[58px] flex-row items-center gap-3 py-2.5',
-        !isLast && 'border-b',
-      )}
+      // Rows are set apart by their spacing, not lines (owner, Dec 25: agents over-suggest dividers).
+      className='min-h-[58px] flex-row items-center gap-3 py-2.5'
     >
       <PlaceIcon kind={kind} />
       <View className='min-w-0 flex-1'>
@@ -119,7 +148,6 @@ export function SwitchRow({
   value,
   onChange,
   disabled = false,
-  isLast = false,
   testID,
 }: {
   title: string;
@@ -128,7 +156,6 @@ export function SwitchRow({
   /** May return the write; the switch shows the new value and holds still until it settles. */
   onChange: (value: boolean) => Promise<unknown> | void;
   disabled?: boolean;
-  isLast?: boolean;
   testID?: string;
 }) {
   const [pending, setPending] = useState<boolean | null>(null);
@@ -145,12 +172,8 @@ export function SwitchRow({
   ];
   return (
     <View
-      className={cn(
-        'flex-row items-center gap-3 py-3',
-        !isLast && 'border-b',
-      )}
-      // The colour is set here, not as a class: the class gave a black line on Android (place page, Dec 25).
-      style={isLast ? undefined : { borderBottomColor: off }}
+      // Rows are set apart by their spacing, not lines (owner, Dec 25: agents over-suggest dividers).
+      className='flex-row items-center gap-3 py-3'
     >
       <View className='min-w-0 flex-1'>
         <Text className='font-sans-extrabold text-foreground text-base'>
@@ -210,7 +233,9 @@ export function SearchRow({
           }}
           className='min-h-11 justify-center'
         >
-          <Text className='font-sans-semibold text-primary text-base'>Cancel</Text>
+          <Text className='font-sans-semibold text-primary text-base'>
+            Cancel
+          </Text>
         </Pressable>
       ) : null}
     </View>

@@ -28,6 +28,7 @@ export const WAYBI_PRIVACY_PROMISE = 'Only the people you add to a circle can se
 export const WAYBI_PATHS = {
   home: '/waybi',
   privacy: '/waybi/privacy',
+  rules: '/waybi/rules',
   deleteAccount: '/waybi/delete-account',
 } as const;
 
@@ -35,6 +36,7 @@ export const WAYBI_PATHS = {
 export const WAYBI_URLS = {
   home: `https://apps.moondreams.dev${WAYBI_PATHS.home}`,
   privacy: `https://apps.moondreams.dev${WAYBI_PATHS.privacy}`,
+  rules: `https://apps.moondreams.dev${WAYBI_PATHS.rules}`,
   deleteAccount: `https://apps.moondreams.dev${WAYBI_PATHS.deleteAccount}`,
 } as const;
 

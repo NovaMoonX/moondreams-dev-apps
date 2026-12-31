@@ -15,6 +15,11 @@ export type WaybiPush = {
   path?: string;
   /** Messages with the same key replace each other on the phone, such as one per person and place. ASCII, ≤ 64. */
   collapseKey?: string;
+  /**
+   * Android only: notifications with the same tag replace each other in the shade, even one the phone posted itself
+   * (the quiet-phone ones and the phone's own power-saving one, Dec 29). Same rules as collapseKey.
+   */
+  tag?: string;
   /** How long FCM keeps trying a phone that's off before dropping the message. Default an hour, at most 4 weeks. */
   ttlSeconds?: number;
 };
@@ -27,6 +32,8 @@ export type WaybiDevice = {
   installId: string;
   token: string;
   platform: 'android' | 'ios';
+  /** The phone's Waybi version, as it saved it (lib/notifications/deviceToken.ts); null before 0.1.7. */
+  appVersion: string | null;
 };
 
 export type PushStore = {
@@ -62,10 +69,11 @@ export function readDevices(
 ): WaybiDevice[] {
   if (rows === null || typeof rows !== 'object') return [];
   return Object.entries(rows).flatMap(([installId, row]): WaybiDevice[] => {
-    const r = row as { token?: unknown; platform?: unknown } | null;
+    const r = row as { token?: unknown; platform?: unknown; appVersion?: unknown } | null;
     if (typeof r?.token !== 'string' || r.token.length === 0) return [];
     if (r.platform !== 'android' && r.platform !== 'ios') return [];
-    return [{ uid, installId, token: r.token, platform: r.platform }];
+    const appVersion = typeof r.appVersion === 'string' ? r.appVersion : null;
+    return [{ uid, installId, token: r.token, platform: r.platform, appVersion }];
   });
 }
 
@@ -85,6 +93,7 @@ export function cleanPush(push: WaybiPush): CleanPush {
     body: clip(push.body.trim(), MAX_BODY),
     ...(path ? { path } : {}),
     ...(key ? { collapseKey: key } : {}),
+    ...(cleanKey(push.tag) ? { tag: push.tag } : {}),
     ttlSeconds: Number.isFinite(ttl)
       ? Math.min(Math.max(0, Math.floor(ttl)), MAX_TTL_SECONDS)
       : DEFAULT_TTL_SECONDS,

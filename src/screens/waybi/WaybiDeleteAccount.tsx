@@ -25,8 +25,8 @@ export default function WaybiDeleteAccount() {
       <DocSection title='In the app'>
         <ol className='flex list-decimal flex-col gap-1.5 pl-6'>
           <li>
-            Open Waybi and go to <strong>{WAYBI_APP_LABELS.yourAccount}</strong>
-            .
+            Open Waybi and go to <strong>{WAYBI_APP_LABELS.yourAccount}</strong>: tap your picture at the
+            top right.
           </li>
           <li>
             Tap <strong>{WAYBI_APP_LABELS.deleteAccount}</strong>.
@@ -59,6 +59,9 @@ export default function WaybiDeleteAccount() {
           <li>
             Your places, unless you chose to keep them in your circles. Places
             you keep show as added by someone who left, without your name.
+          </li>
+          <li>
+            Reports you made, and any made about you, with their pictures
           </li>
         </DocList>
       </DocSection>

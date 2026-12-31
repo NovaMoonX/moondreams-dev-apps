@@ -1,6 +1,8 @@
-import { formatAge, formatClock } from '../../../native/waybi/src/data/freshness.ts';
+import { pictureFromName } from '../../../native/waybi/src/circles/pictureModel.ts';
+import { formatClock } from '../../../native/waybi/src/data/clock.ts';
+import { formatAge } from '../../../native/waybi/src/data/freshness.ts';
 import { whereLine, type WhereInput } from '../../../native/waybi/src/map/whereLine.ts';
-import { WAYBI_ART } from '../../../packages/shared/src/waybi/art/index.ts';
+import { CIRCLE_PICTURES } from '../../../packages/shared/src/waybi/art/index.ts';
 import { WAYBI_LEVELS } from '../../../packages/shared/src/waybi/copy/index.ts';
 import type { Piece, Type } from './kit.ts';
 import {
@@ -37,10 +39,16 @@ export const ANDROID: Phone = { width: 390, height: 844, top: 50, bottom: 24, ki
 export const IPHONE: Phone = { width: 390, height: 844, top: 50, bottom: 34, kind: 'iphone' };
 
 const TITLE: Type = { face: 'title', size: 30, line: 35 };
+// A page's title beside Back, as PageHeader draws it (src/circles/parts.tsx).
+const PAGE_TITLE: Type = { face: 'title', size: 26, line: 31 };
 const BODY: Type = { face: 'regular', size: 16, line: 24 };
 const SMALL: Type = { face: 'regular', size: 14, line: 20 };
 const NAME: Type = { face: 'extrabold', size: 16, line: 24 };
 const HEADING: Type = { face: 'extrabold', size: 13 };
+
+/** The picture a circle starts with, worked out from its name as the app does (src/circles/CirclePicture.tsx). */
+const circlePicture = (name: string, size: number, mode: Mode): Piece =>
+  drawing(CIRCLE_PICTURES[pictureFromName(name)], size, mode, size / 2);
 
 function systemBars({ width, height, kind }: Phone, colours: Colours): string {
   const ink = colours('foreground');
@@ -108,6 +116,12 @@ const backButton = (colours: Colours): Piece => ({
   svg: circle(22, 22, 22, colours('muted')) + icon('back', 22, 22, 22, colours('foreground'), 2.5),
   height: 44,
 });
+
+/** Back and the page's title on one row, as PageHeader draws it (src/circles/parts.tsx). */
+const pageHeader = (title: string, colours: Colours): Piece => {
+  const words = line(title, PAGE_TITLE, colours('foreground'));
+  return { svg: backButton(colours).svg + at(56, (44 - words.height) / 2, words.svg), height: 44 };
+};
 
 /** A tappable row on the soft ground: a bold line, a quieter one under it, and what sits at its end. */
 function summaryRow({
@@ -201,7 +215,7 @@ const PEOPLE: Person[] = [
     name: 'Jo',
     tone: 4,
     // Node's clock words put a narrow space before PM, which the app's font has no letter for.
-    where: `Taking a break until ${formatClock(new Date(2026, 0, 6, 18).getTime(), NOW).replace(/\u202f/g, ' ')}`,
+    where: `Taking a break until ${formatClock(new Date(2026, 0, 6, 18).getTime(), NOW).replace(/\u00a0/g, ' ')}`,
     badge: 'Break',
     freshness: 'break',
   },
@@ -320,7 +334,11 @@ function tabBar(phone: Phone, colours: Colours, selected: (typeof TABS)[number][
 }
 
 /** Everyone on the map, with the list under it (src/app/(tabs)/map.tsx). */
-export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): Screen {
+export function mapScreen(
+  phone: Phone,
+  mode: Mode,
+  { people = PEOPLE, sees = WAYBI_LEVELS.onMap.chip }: { people?: Person[]; sees?: string } = {},
+): Screen {
   const colours = coloursFor(mode);
   const { width, top } = phone;
   const bar = tabBar(phone, colours, 'Map');
@@ -329,14 +347,18 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
   // In the drawings' map colours, a step brighter than the app's own map, so its streets read at a store picture's size.
   const map = drawing(PHONE_MAP, width, mode);
   const circleName = 'Family';
-  const nameWidth = textWidth(circleName, NAME);
+  // The circle button: its picture, its name and a badge with what that circle sees of you (src/map/CircleSwitcher.tsx).
+  const badge: Type = { face: 'extrabold', size: 12 };
+  const badgeHeight = lineHeight(badge) + 4;
+  const wordsWidth = Math.max(textWidth(circleName, NAME), textWidth(sees, badge) + 16);
+  const buttonHeight = 1 + 6 + 20 + 2 + badgeHeight + 6 + 1;
   const inner = width - 40;
   const credit = fromApp('app/(tabs)/map.tsx', '© OpenStreetMap · OpenMapTiles · OpenFreeMap');
   const creditType: Type = { face: 'regular', size: 11 };
   const rowsY = sheetY + 24 + 50;
   const rows = people.map((person, index) => ({ y: rowsY + index * 65, piece: personRow(person, inner, colours) }));
   const title: Type = { face: 'title', size: 24, line: 32 };
-  fromApp('app/(tabs)/map.tsx', "others.length === 1 ? 'person' : 'people'");
+  fromApp('data/peopleLine.ts', '${members.length} people');
   return {
     phone,
     mode,
@@ -355,15 +377,24 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
       box({
         x: 16,
         y: top + 12,
-        width: 8 + 30 + 8 + nameWidth + 8 + 16 + 16,
-        height: 44,
-        radius: 22,
+        width: 11 + 34 + 8 + wordsWidth + 8 + 16 + 17,
+        height: buttonHeight,
+        radius: 26,
         fill: colours('popover'),
         border: colours('border'),
       }),
-      pipDisc(39, top + 34, 15, 24),
-      at(62, top + 22, line(circleName, NAME, colours('foreground')).svg),
-      icon('down', 62 + nameWidth + 16, top + 34, 16, colours('muted-foreground'), 2.5),
+      at(27, top + 12 + (buttonHeight - 34) / 2, circlePicture(circleName, 34, mode).svg),
+      at(69, top + 19, line(circleName, { ...NAME, line: 20 }, colours('foreground')).svg),
+      box({
+        x: 69,
+        y: top + 41,
+        width: textWidth(sees, badge) + 16,
+        height: badgeHeight,
+        radius: badgeHeight,
+        fill: colours('secondary'),
+      }),
+      at(77, top + 43, line(sees, badge, colours('secondary-foreground')).svg),
+      icon('down', 69 + wordsWidth + 16, top + 12 + buttonHeight / 2, 16, colours('muted-foreground'), 2.5),
       circle(width - 38, top + 34, 21.5, colours('popover'), ` stroke="${colours('border')}"`),
       icon('addPerson', width - 38, top + 34, 22, colours('foreground')),
       box({
@@ -392,10 +423,9 @@ export function mapScreen(phone: Phone, mode: Mode, people: Person[] = PEOPLE): 
 // ---- A circle -----------------------------------------------------------------------------------------------------
 
 const circleTop = (name: string, count: number, width: number, colours: Colours, under: Type): Piece[] => [
-  backButton(colours),
   stack(
     [
-      line(name, TITLE, colours('foreground')),
+      pageHeader(name, colours),
       paragraph(
         `${count} people${fromApp('app/circles/[cid].tsx', ' · each person chooses what this circle sees of them')}`,
         under,
@@ -494,7 +524,20 @@ export function levelsScreen(phone: Phone, mode: Mode): Screen {
     CHOICES.map((choice) => levelRow(choice, choice.chip === WAYBI_LEVELS.onMap.chip, width, colours)),
     8,
   );
-  const top = stack(circleTop('Family', 5, width, colours, SMALL), 16);
+  // Someone else made this circle, so there's no **Change picture** here.
+  const about = paragraph(
+    `5 people${fromApp('app/circles/[cid].tsx', ' · each person chooses what this circle sees of them')}`,
+    SMALL,
+    { fill: colours('muted-foreground'), width: width - 96 },
+  );
+  const face = circlePicture('Family', 80, mode);
+  const top = stack(
+    [
+      pageHeader('Family', colours),
+      { svg: face.svg + at(96, (face.height - about.height) / 2, about.svg), height: face.height },
+    ],
+    16,
+  );
   const choices = stack(
     [
       heading('What Family can see', colours),
@@ -504,7 +547,7 @@ export function levelsScreen(phone: Phone, mode: Mode): Screen {
   );
   fromApp('app/circles/[cid].tsx', '`What ${name} can see`');
   // Scrolled until all four show above the footer, as someone choosing would have it.
-  const scrolled = 56 - 112;
+  const scrolled = 12 - 164;
   const choicesY = phone.top + scrolled + top.height + 16;
   return page({
     phone,
@@ -540,7 +583,7 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   fromApp(file, "`You're on a break ${breakUntilLine(breakUntil, nowMs)}`");
   fromApp(file, '`People only in **${name}** see **Taking a break** instead of where you are.`');
   fromApp('circles/breakCopy.ts', "live: ['still sees you move live'");
-  fromApp('circles/breakCopy.ts', ".replace(':00', '')");
+  fromApp('circles/breakCopy.ts', "shortHour(clockTime(ms, 'en-US'))");
   fromApp(file, '`${places.heard.length} of your ${places.total} ${');
   fromApp(file, '`Places ${name} hears about`');
   const done = button(labelFrom(file, "I'm back"), { width: width - 32, colours });
@@ -566,11 +609,11 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
     14,
   );
   const pause = stack([heading('On a break from Family', colours), card, info], 14);
-  const breakY = phone.top + 56 + above.height + 14;
+  const breakY = phone.top + 12 + above.height + 14;
   return page({
     phone,
     mode,
-    padTop: 56,
+    padTop: 12,
     content: stack(
       [
         above,
@@ -590,74 +633,116 @@ export function breakScreen(phone: Phone, mode: Mode): Screen {
   });
 }
 
-/** Your circles, each with what it sees of you (src/app/circles/index.tsx). */
+/** The top of a tab (src/reports/TabTop.tsx): its title and your picture. */
+function tabTop(title: string, width: number, colours: Colours): Piece {
+  const words = line(title, TITLE, colours('foreground'));
+  const tag: Type = { face: 'extrabold', size: 11, line: 14 };
+  const you = fromApp('components/YouTag.tsx', 'You');
+  const tagWidth = textWidth(you, tag) + 12;
+  const row: Piece = {
+    svg: [
+      at(0, (56 - words.height) / 2, words.svg),
+      circle(width - 22, 26, 21.5, colours('popover'), ` stroke="${colours('border')}"`),
+      circle(width - 22, 26, 19, colours('avatar-1')),
+      at(
+        0,
+        16,
+        line('S', { face: 'extrabold', size: 14, line: 20 }, colours('avatar-foreground'), width - 22, 'center').svg,
+      ),
+      box({
+        x: width - 22 - tagWidth / 2 - 2,
+        y: 36,
+        width: tagWidth + 4,
+        height: 20,
+        radius: 10,
+        fill: colours('background'),
+      }),
+      box({ x: width - 22 - tagWidth / 2, y: 38, width: tagWidth, height: 16, radius: 8, fill: colours('primary') }),
+      at(0, 39, line(you, tag, colours('primary-foreground'), width - 22, 'center').svg),
+    ].join(''),
+    height: 56,
+  };
+  return row;
+}
+
+/** The Sharing tab, circle by circle: each with what it sees of you (src/app/(tabs)/sharing.tsx). */
 export function circlesScreen(phone: Phone, mode: Mode): Screen {
   const colours = coloursFor(mode);
   const width = phone.width - 40;
-  const file = 'app/circles/index.tsx';
-  const chipType: Type = { face: 'extrabold', size: 13 };
-  const rows = [
+  const file = 'app/(tabs)/sharing.tsx';
+  const strong: Type = { face: 'extrabold', size: 14, line: 20 };
+  type Mark = Parameters<typeof icon>[0];
+  type RowOf = { title: string; mark: (x: number, y: number) => string; under?: string; end?: string };
+  const iconMark = (mark: Mark) => (x: number, y: number) =>
+    circle(x, y, 20, colours('secondary')) + icon(mark, x, y, 20, colours('secondary-foreground'));
+  const row = ({ title, mark, under = '', end = '' }: RowOf): Piece => ({
+    svg: [
+      mark(36, 30),
+      at(70, under ? 9 : 18, line(title, NAME, colours('foreground')).svg),
+      under ? at(70, 32, under) : '',
+      end,
+    ].join(''),
+    height: 60,
+  });
+  const arrow = icon('next', width - 22, 30, 16, colours('muted-foreground'), 2.5);
+  const quiet = (words: string) => line(words, SMALL, colours('muted-foreground')).svg;
+  const group = (title: string, rows: Piece[]): Piece => {
+    const inner = stack(rows, 0);
+    const heading = line(title, strong, colours('muted-foreground'));
+    return stack(
+      [
+        padded(heading, 4),
+        {
+          svg: box({ width, height: inner.height + 12, radius: 20, fill: colours('muted') }) + at(0, 6, inner.svg),
+          height: inner.height + 12,
+        },
+      ],
+      8,
+    );
+  };
+  const circles = [
     ['Us two', 'You and Ash', WAYBI_LEVELS.live.chip],
     ['Family', '5 people', WAYBI_LEVELS.onMap.chip],
     ['Friends', '7 people', WAYBI_LEVELS.arriveLeave.chip],
     ['Book club', '6 people', WAYBI_LEVELS.nothing.chip],
-  ].map(([name, who, chip], index) => {
-    const chipWidth = textWidth(chip, chipType) + 24;
-    const chipHeight = lineHeight(chipType) + 12;
-    return at(
-      0,
-      index * 69,
-      [
-        index > 0 ? box({ x: 16, y: -1, width: width - 32, height: 1, fill: colours('border') }) : '',
-        at(16, 12, line(name, NAME, colours('foreground')).svg),
-        at(16, 36, line(who, SMALL, colours('muted-foreground')).svg),
-        box({
-          x: width - 16 - chipWidth,
-          y: 34 - chipHeight / 2,
-          width: chipWidth,
-          height: chipHeight,
-          radius: 20,
-          fill: colours('secondary'),
-        }),
-        at(0, 34 - chipHeight / 2 + 6, line(chip, chipType, colours('secondary-foreground'), width - 28, 'right').svg),
-      ].join(''),
-    );
+  ].map(([name, who, chip]) => {
+    const isLive = chip === WAYBI_LEVELS.live.chip;
+    const colour = isLive ? 'live' : chip === WAYBI_LEVELS.nothing.chip ? 'muted-foreground' : 'primary';
+    const start = isLive ? 14 : 0;
+    return row({
+      title: name,
+      mark: (x, y) => at(x - 22, y - 22, circlePicture(name, 44, mode).svg),
+      under:
+        (isLive ? circle(4, 10, 4, colours('live')) : '') +
+        at(start, 0, line(chip, strong, colours(colour)).svg) +
+        at(start + textWidth(chip, strong), 0, quiet(` · ${who}`)),
+      end: arrow,
+    });
   });
-  const list: Piece = {
-    svg: box({ width, height: 69 * 4 - 1, radius: 20, fill: colours('muted') }) + rows.join(''),
-    height: 69 * 4 - 1,
-  };
-  const choice = (mark: 'plus' | 'ticket', title: string, under: string): Piece => ({
-    svg: [
-      box({ width, height: 76, radius: 20, fill: colours('muted') }),
-      box({ x: 16, y: 15, width: 46, height: 46, radius: 14, fill: colours('secondary') }),
-      icon(mark, 39, 38, 24, colours('secondary-foreground'), mark === 'plus' ? 2.5 : 2),
-      at(76, 16, line(title, { face: 'extrabold', size: 17 }, colours('foreground')).svg),
-      at(76, 39, line(under, SMALL, colours('muted-foreground')).svg),
-      icon('next', width - 24, 38, 16, colours('muted-foreground'), 2.5),
-    ].join(''),
-    height: 76,
-  });
-  return page({
+  const bar = tabBar(phone, colours, 'Sharing');
+  const screen = page({
     phone,
     mode,
-    padTop: 56,
+    padTop: 20,
     content: stack(
       [
-        backButton(colours),
-        line(labelFrom(file, 'Your circles'), TITLE, colours('foreground')),
-        list,
-        stack(
-          [
-            choice('plus', fromApp(file, 'Start a circle'), fromApp(file, 'Name it, then invite people')),
-            choice('ticket', fromApp(file, 'Join with an invite'), fromApp(file, 'Use a link or a code')),
-          ],
-          10,
-        ),
+        tabTop('Sharing', width, colours),
+        group(fromApp(file, 'What each circle sees'), [
+          ...circles,
+          row({ title: fromApp(file, 'Start or join a circle'), mark: iconMark('plus') }),
+        ]),
+        group(fromApp(file, 'Just one person'), [
+          row({ title: fromApp(file, 'Share with someone for a while'), mark: iconMark('plus') }),
+        ]),
+        // Goes on under the tab bar, as it does on a phone this size.
+        group(fromApp(file, 'Alerts about you'), [
+          row({ title: fromApp(file, 'Who can be notified, and where'), mark: iconMark('bell') }),
+        ]),
       ],
-      16,
+      20,
     ),
   });
+  return { ...screen, svg: screen.svg + bar.svg + systemBars(phone, colours) };
 }
 
 /** A new circle with its invite code (src/app/onboarding/ready.tsx). */
@@ -665,7 +750,18 @@ export function inviteScreen(phone: Phone, mode: Mode): Screen {
   const colours = coloursFor(mode);
   const file = 'app/onboarding/ready.tsx';
   const width = phone.width - 48;
-  const pip = drawing(WAYBI_ART.readyPip, 220, mode);
+  const change = labelFrom('circles/CirclePictureSheet.tsx', 'Change picture');
+  const changeWidth = textWidth(change, { face: 'extrabold', size: 14 }) + 40;
+  const picture = stack(
+    [
+      padded(circlePicture('Family', 120, mode), (width - 120) / 2),
+      padded(
+        button(change, { variant: 'secondary', width: changeWidth, height: 44, size: 14, colours }),
+        (width - changeWidth) / 2,
+      ),
+    ],
+    12,
+  );
   const code = Array.from('K7Q4MD');
   const [boxWidth, boxHeight] = [42, (42 * 58) / 46];
   const codeWidth = boxWidth * 6 + 7 * 6 + 12;
@@ -729,7 +825,7 @@ export function inviteScreen(phone: Phone, mode: Mode): Screen {
     padTop: 92,
     content: stack(
       [
-        padded(pip, (width - 220) / 2),
+        picture,
         stack(
           [
             line('Family is ready', TITLE, colours('foreground'), width / 2, 'center'),

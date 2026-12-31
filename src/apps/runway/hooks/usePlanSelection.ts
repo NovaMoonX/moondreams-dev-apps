@@ -22,7 +22,7 @@ export function usePlanSelection(view: SelectView, liveIds: readonly string[]) {
   const live = new Set(liveIds);
   const ticked = [...selection.ids].filter((id) => live.has(id));
   const count = ticked.length;
-  const { isActive, exit, start, toggle } = selection;
+  const { isActive, exit, toggle } = selection;
 
   useBackStep(isActive, exit);
 
@@ -34,21 +34,12 @@ export function usePlanSelection(view: SelectView, liveIds: readonly string[]) {
     };
   }, [lockRef, isActive, view, count, exit]);
 
-  const begin = (ids: readonly string[]) => {
-    if (isActive) {
-      toggle(ids);
-      return;
-    }
-    start();
-    toggle(ids);
-  };
-
   return {
     isActive,
     ids: selection.ids,
     ticked,
     count,
-    begin,
+    begin: selection.begin,
     toggle,
     exit,
   };

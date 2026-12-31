@@ -1,7 +1,8 @@
 import { Button, Screen } from '@moondreams/native-ui';
 import { useState } from 'react';
-import { Image, Text } from 'react-native';
+import { Image, Text, View } from 'react-native';
 
+import { BreakFromAll } from '@/circles/BreakFromAll';
 import { useShowError } from '@/debug/DebugDetails';
 
 import { openStore, type Store } from './versionGate';
@@ -21,9 +22,13 @@ export function UpdateRequired({ installed, minimum, store }: { installed: strin
       scroll={false}
       className='items-center justify-center gap-4'
       footer={
-        <Button testID='update-action' size='full' loading={opening} onPress={update}>
-          Update Waybi
-        </Button>
+        <View className='gap-2'>
+          <Button testID='update-action' size='full' loading={opening} onPress={update}>
+            Update Waybi
+          </Button>
+          {/* Until Waybi is updated, the phone may keep sharing where it is: a way to stop that (#1912). */}
+          <BreakFromAll after='After you update' testID='update-break' />
+        </View>
       }
     >
       {/* Pip on the dusk purple, as on the splash. */}

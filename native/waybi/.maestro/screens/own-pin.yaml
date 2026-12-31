@@ -1,0 +1,35 @@
+# Your own pin stays on top (Nova, Dec 25, on 0.1.4: "since updating the app, I don't see myself on the map"). The test
+# person stands at Kai's spot. 01: Kai's spot is a minute old, your pin on top of Kai's. 02: Kai's spot turns 50 minutes
+# old, so Kai's pin is made again with its "Last seen" look; your pin must still be drawn on top of it, not under it.
+# Android draws pins as pictures Maestro can't read, so the pictures are the check (own-pin:check checks the key).
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript:
+    file: lib/own-pin.js
+    env:
+      AGE_MIN: '1'
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: '.*Kai:recent.*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-own-pin-on-top
+- runScript:
+    file: lib/own-pin.js
+    env:
+      AGE_MIN: '50'
+- extendedWaitUntil:
+    visible:
+      id: map-pin-looks
+      text: '.*Kai:gettingOld.*'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-own-pin-still-on-top

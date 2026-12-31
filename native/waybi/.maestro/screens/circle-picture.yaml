@@ -1,0 +1,142 @@
+# A circle's picture: on the circle's page (Family has the one from its name), the sheet that changes it, a pick
+# saved, a photo and taking it off, a circle someone else made (its picture shows, with nothing to change it), then the
+# map's circle button and its list. The phone's own photo picker isn't photographed.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: none
+- openLink: waybi://circles/seed-circle-family
+- extendedWaitUntil:
+    visible:
+      id: change-circle-picture
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-circle-page
+- tapOn:
+    id: change-circle-picture
+- extendedWaitUntil:
+    visible: Picture for Family
+    timeout: 10000
+- assertVisible: Choose your own photo
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: circle-picture-end
+    above:
+      id: save-circle-picture
+- takeScreenshot: 02-sheet
+- tapOn:
+    id: circle-picture-trip
+
+# A save with no signal isn't here: airplane mode doesn't cut this phone off from the emulators, since ciFlows.sh forwards
+# the database's port over adb (in runs 52149707257 and 52158036420 the sheet closed, as after a save). circle-picture:check holds
+# it in code, and the release checklist has it on a real phone.
+- takeScreenshot: 03-picked
+# The message shows for four seconds and a tap waits for the screen to settle, which ran past it (run 52231290256, as in
+# .maestro/ci/sheets.yaml), so it is looked for but not required: what the database holds proves the save.
+- tapOn:
+    id: save-circle-picture
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: Family has a new picture
+    timeout: 5000
+    optional: true
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: check
+      WANT: trip
+- extendedWaitUntil:
+    notVisible: Picture for Family
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-saved
+
+# A photo of theirs shows here at once, and Remove photo is offered.
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: photo
+- tapOn:
+    id: change-circle-picture
+- extendedWaitUntil:
+    visible:
+      id: remove-circle-photo
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+# Everything in the sheet is above Save without scrolling, and the two photo buttons share a line. Maestro's `above` and
+# `below` compare the tops, so the end of the sheet is what tells: a button half under Save passed as visible (Dec 28).
+- assertVisible:
+    id: circle-picture-end
+    above:
+      id: save-circle-picture
+- assertNotVisible:
+    id: remove-circle-photo
+    below:
+      id: circle-picture-from-phone
+- takeScreenshot: 05-photo
+- tapOn:
+    id: remove-circle-photo
+- extendedWaitUntil:
+    notVisible:
+      id: remove-circle-photo
+    timeout: 5000
+# Closing without Save keeps the photo.
+- back
+- extendedWaitUntil:
+    notVisible: Picture for Family
+    timeout: 10000
+
+# Sam made Friends, so its picture shows with no way to change it.
+- openLink: waybi://circles/seed-circle-friends
+- extendedWaitUntil:
+    visible: Leave Friends
+    timeout: 20000
+- assertNotVisible:
+    id: change-circle-picture
+- takeScreenshot: 06-someone-elses-circle
+
+# The map's button and list. Family's page may still be under this one.
+- back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: tab-map
+    commands:
+      - back
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 10000
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible:
+      id: circle-switcher
+    timeout: 20000
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible: Your circles
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-map-circles
+- runScript:
+    file: lib/circle-picture.js
+    env:
+      STEP: none

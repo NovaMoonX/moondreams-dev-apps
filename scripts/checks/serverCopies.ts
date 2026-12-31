@@ -194,6 +194,21 @@ const COPIES: Copy[] = [
     importRewrites: {},
   },
   {
+    // What a problem report may say about a phone, so the server drops the same things the app does.
+    src: 'packages/shared/src/reports/details.ts',
+    dest: 'functions/src/vendor/reportDetails.ts',
+    importRewrites: {},
+  },
+  // Waybi's word check, so the server leaves out the same names the app does.
+  ...['words', 'marks', 'blockedWords'].map((name) => ({
+    src: `packages/shared/src/waybi/words/${name}.ts`,
+    dest: `functions/src/vendor/waybiWords/${name}.ts`,
+    importRewrites: {
+      './blockedWords': './blockedWords.js',
+      './marks': './marks.js',
+    },
+  })),
+  {
     src: 'src/utils/stringUtils.ts',
     dest: 'functions/src/vendor/stringUtils.ts',
     importRewrites: {},

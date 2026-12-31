@@ -53,6 +53,7 @@ export const MAP_NODES: MapNode[] = [
       'Automatic compaction',
       'Keep a run going',
       'Improving the pipeline',
+      'Put off until launch',
     ],
     lane: 'work',
     step: 2,

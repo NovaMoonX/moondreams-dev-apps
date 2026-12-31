@@ -20,10 +20,25 @@
 //    (the owner, Dec 24: "it should have caught it").
 // 5. Any PR that adds a phone screen says which of two or three drawn layouts it built and why, on a
 //    "**Layouts considered:**" line (mobile-design.md "Draw two or three layouts before building a screen").
+// 6. Any PR, in every app, that changes a data rule (database.rules.json, firestore.rules, storage.rules) or adds a
+//    stored path in Waybi's data code has a "## Saved data" section saying, in plain words, what is saved, who can read
+//    it, what deletes it and when at the latest, what happens if that deletion fails, that account deletion covers it,
+//    and the FAQ entry it needs or why none (the owner, Dec 29: "That's the type of technical info which should be
+//    raised in sessions, without me prompting it", and a FAQ entry "I shouldn't need to propose").
+// 7. Any PR, in every app: each open item for the owner (`- [ ] … (who: owner)` or `(who: Nova)`) says which kind it is,
+//    `why: people`, `why: no undo`, `why: his call` or `why: his step` (CLAUDE.md "Only four kinds of question reach
+//    the owner"; the owner, Dec 29: "Why is this necessary? And why are you stopping to ask me?").
+// 8. Any PR that changes the product for the people who use it has a "**Setting:**" line: whether people can turn the
+//    feature off (or on), and why or why not. Above all when it uses someone's history or location (the owner, Dec 29:
+//    "Giving this functionality a setting is a respect towards our principals. We should always consider if/when a
+//    setting should be added.").
 // Input: PR_BODY, PR_LABELS (comma-separated), CHANGED and ADDED (newline-separated paths) and HEAD_SHA. `tsx` with
 // --self-test runs the cases below.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const PRINCIPLES_HEADING = "## How this meets Waybi's principles";
 export const PRINCIPLES = ['Intuitive', 'Transparent', 'Trustworthy'] as const;
@@ -31,6 +46,23 @@ export const PRINCIPLES = ['Intuitive', 'Transparent', 'Trustworthy'] as const;
 const FORMER: Partial<Record<(typeof PRINCIPLES)[number], string>> = { Intuitive: 'Simple' };
 export const FEEDBACK_LOG = 'docs/waybi/feedback-log.md';
 export const PERSONAS_LINE = /\*\*Checked against personas:?\*\*:?\s*\S/;
+export const SAVED_HEADING = '## Saved data';
+export const SAVED_LINES = [
+  "What's saved",
+  'Who can read it',
+  'What deletes it',
+  'If deletion fails',
+  'Account deletion',
+  'FAQ',
+] as const;
+// A data rule in any app: who may read or write what.
+const RULE_FILES = ['database.rules.json', 'firestore.rules', 'storage.rules'];
+// Waybi's code that writes to the database: a new path here is new data saved about someone.
+const WAYBI_DATA_CODE = [/^native\/waybi\/src\/data\//, /^native\/waybi\/modules\//, /^functions\/src\/apps\/waybi\//];
+// An added line that names a database path: ref('waybi/…'), child(`…`), doc('…'), collection("…").
+const NEW_PATH = /^\+(?!\+).*\b(?:ref|child|doc|collection|collectionGroup)\(\s*(?:\w+\s*,\s*)?[`'"]/m;
+export const KINDS = ['people', 'no undo', 'his call', 'his step'] as const;
+const OPEN_OWNER_ITEM = /^\s*[-*]\s+\[ \]\s+.*\(who:[^)]*\b(?:owner|nova)\b[^)]*\)/gim;
 
 // What ships to the people who use Waybi: the app's code, art and native modules, its server functions, its web pages
 // and the copy they share.
@@ -117,7 +149,28 @@ export function newScreens(added: string[]): string[] {
 }
 export const DESIGN_HEADING = '## Design review';
 export const DESIGN_SIZES = ['Regular phone', 'Fold 8 folded', 'Fold 8 unfolded'] as const;
+export const SETTING_LINE = /\*\*Setting:?\*\*:?\s*\S/;
 export const LAYOUTS_LINE = /\*\*Layouts considered:?\*\*:?\s*\S/;
+
+/**
+ * Files this PR itself changed after the reviewed commit: its own commits since then that aren't on main (base), plus
+ * any file a merge of main changed beyond both sides (a conflict solved by hand). A clean merge of main brings in work
+ * reviewed in its own PR, so it doesn't ask for a new review (Dec 28: every main merge asked #1802 for one).
+ */
+export function ownChangesSince(reviewed: string, head: string, base: string): string[] | null {
+  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8' });
+  const lines = (out: string) => out.split('\n').map((line) => line.trim()).filter(Boolean);
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', reviewed, head], { stdio: 'ignore' });
+    const own = lines(git(['log', '--no-merges', '--format=', '--name-only', `${reviewed}..${head}`, `^${base}`]));
+    const solved = lines(git(['log', '--merges', '--format=%H', `${reviewed}..${head}`])).flatMap((merge) =>
+      lines(git(['diff-tree', '--cc', '--name-only', '--no-commit-id', '-r', merge])),
+    );
+    return [...new Set([...own, ...solved])];
+  } catch {
+    return null;
+  }
+}
 
 /** Screen files changed between a reviewed commit and the head, or null when the commit can't be found. */
 export function screensChangedSince(reviewed: string, head: string): string[] | null {
@@ -192,6 +245,37 @@ export function bareReferences(body: string): string[] {
   return [...new Set(text.match(/(?<![\w/&#])#\d{3,}\b/g) ?? [])];
 }
 
+/** Whether the PR changes a data rule, or adds a stored path in Waybi's data code (read from the PR's own diff). */
+export function savesData(changed: string[], diffOf?: (path: string) => string | null): boolean {
+  if (changed.some((path) => RULE_FILES.includes(path))) return true;
+  return changed.some(
+    (path) =>
+      WAYBI_DATA_CODE.some((pattern) => pattern.test(path)) &&
+      !NOT_PRODUCT.some((pattern) => pattern.test(path)) &&
+      diffOf !== undefined &&
+      NEW_PATH.test(diffOf(path) ?? ''),
+  );
+}
+
+/** What the saved data section is missing. */
+export function savedDataProblems(body: string): string[] {
+  const text = section(body, SAVED_HEADING);
+  if (text === null)
+    return [
+      `This PR changes a data rule or adds a stored path: add a "${SAVED_HEADING}" section with a line each for ${SAVED_LINES.map((name) => `**${name}:**`).join(', ')} (CLAUDE.md "Saved data is explained up front").`,
+    ];
+  return SAVED_LINES.filter(
+    (name) => !new RegExp(`\\*\\*${name.replace(/'/g, "['’]")}:?\\*\\*:?\\s*:?\\s*\\S`).test(text),
+  ).map((name) => `The saved data section needs a "**${name}:**" line.`);
+}
+
+/** Open items for the owner that don't say which of the four kinds they are. */
+export function unsortedOwnerItems(body: string): string[] {
+  return (body.match(OPEN_OWNER_ITEM) ?? [])
+    .filter((line) => !new RegExp(`\\bwhy:\\s*(?:${KINDS.join('|')})\\b`, 'i').test(line))
+    .map((line) => line.trim().replace(/^[-*]\s+\[ \]\s+/, '').slice(0, 80));
+}
+
 /** What is missing, as lines for the job's output; empty when the PR passes. */
 export function problems(
   body: string,
@@ -225,6 +309,10 @@ export function problems(
             `The principles section needs a line for **${name}** with what the change does for it.`,
           );
       });
+    if (!SETTING_LINE.test(body))
+      found.push(
+        'Add a "**Setting:**" line: can people turn this off (or on), and why or why not? Weigh it most when the feature uses their history or location (CLAUDE.md "Each new feature asks whether it needs a setting").',
+      );
     if (!PERSONAS_LINE.test(body))
       found.push(
         'Add a "**Checked against personas:**" line: each person in native/waybi/PRODUCT.md the change touches, and what changes for them.',
@@ -235,6 +323,12 @@ export function problems(
     found.push(
       `Link every PR and issue the body names, as [#1234](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1234): ${bare.join(', ')} ${bare.length === 1 ? 'is' : 'are'} not linked.`,
     );
+  if (savesData(changed, diffOf)) found.push(...savedDataProblems(body));
+  unsortedOwnerItems(body).forEach((item) =>
+    found.push(
+      `Owner item "${item}…" doesn't say which kind it is: add why: people, why: no undo, why: his call or why: his step inside its (who: …), or settle it yourself and write what you chose and why under **Decisions I made for you** (CLAUDE.md "Only four kinds of question reach the owner").`,
+    ),
+  );
   if (labels.includes('feedback') && !changed.includes(FEEDBACK_LOG))
     found.push(
       `This PR is labelled feedback: add or update its entry in ${FEEDBACK_LOG}.`,
@@ -246,9 +340,10 @@ if (process.argv.includes('--self-test')) {
   // A product change with no screen in it, for the principle and feedback cases.
   const app = ['native/waybi/src/data/places.ts'];
   const scr = ['native/waybi/src/app/(tabs)/map.tsx'];
-  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Intuitive:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n## Checks\n`;
+  const good = `## Before\nx\n${PRINCIPLES_HEADING}\n- **Intuitive:** one tap fewer.\n- **Transparent:** No change, nothing new is shown.\n- **Trustworthy:** the rule still refuses others.\n**Checked against personas:** the watcher sees no change.\n**Setting:** none, since it only fixes the rule.\n## Checks\n`;
   assert.deepEqual(problems(good, [], app), []);
-  assert.equal(problems('## Before\n', [], app).length, 2);
+  assert.equal(problems('## Before\n', [], app).length, 3);
+  assert.equal(problems(good.replace('**Setting:** none, since it only fixes the rule.\n', ''), [], app).length, 1);
   assert.equal(
     problems(
       good.replace(
@@ -270,15 +365,15 @@ if (process.argv.includes('--self-test')) {
   );
   assert.equal(
     problems(`${PRINCIPLES_HEADING}\n- **Intuitive:**\n`, [], app).length,
-    4,
+    5,
   );
   // A PR written before Dec 25 with **Simple** still passes; an empty **Simple** line still doesn't.
   assert.deepEqual(problems(good.replace('**Intuitive:**', '**Simple:**'), [], app), []);
-  assert.equal(problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length, 4);
+  assert.equal(problems(`${PRINCIPLES_HEADING}\n- **Simple:**\n`, [], app).length, 5);
   assert.deepEqual(problems('', [], ['src/screens/runway/x.tsx']), []);
   assert.equal(
     problems('', [], ['functions/src/apps/waybi/invites.ts']).length,
-    2,
+    3,
   );
   assert.equal(problems(good, ['feedback'], app).length, 1);
   assert.deepEqual(problems(good, ['feedback'], [...app, FEEDBACK_LOG]), []);
@@ -309,8 +404,8 @@ if (process.argv.includes('--self-test')) {
     ),
     [],
   );
-  assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 2);
-  assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 2);
+  assert.equal(problems('', [], ['native/waybi/app.config.js']).length, 3);
+  assert.equal(problems('', [], ['packages/shared/src/waybi/copy/levels.ts']).length, 3);
   // A phone screen's look needs a design review of pictures (Dec 24, after Add a place).
   const review = `${good}${DESIGN_HEADING}\nReviewed at: \`abc1234\`\n- Regular phone: https://example.com/a.png\n- Fold 8 folded: https://example.com/b.png\n- Fold 8 unfolded: https://example.com/c.png\n**Verdict:** the search sits first; nothing better.\n`;
   assert.deepEqual(problems(review, [], scr), []);
@@ -357,7 +452,48 @@ if (process.argv.includes('--self-test')) {
   assert.equal(p1692.length, 2);
   assert.ok(p1692[0].includes(DESIGN_HEADING) && p1692[1].includes('Layouts considered'));
   assert.deepEqual(problems(`${review}**Layouts considered:** B, the list with the search first, since it puts typing first.\n`, [], pr1692, ['native/waybi/src/app/places/add.tsx']), []);
-  console.log('Waybi PR sections: 30 cases pass.');
+  // A design review stays valid across a clean merge of main, but not across the PR's own screen change after it, nor a
+  // merge of main whose conflict in a screen was solved by hand.
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'review-'));
+    const sh = (cmd: string) => execFileSync('sh', ['-c', cmd], { cwd: dir, encoding: 'utf8' }).trim();
+    const since = (from: string) => {
+      const before = process.cwd();
+      process.chdir(dir);
+      try {
+        return ownChangesSince(from, 'HEAD', 'main');
+      } finally {
+        process.chdir(before);
+      }
+    };
+    sh('git init -q -b main && git config user.email t@t && git config user.name t && mkdir s && echo a > s/map.tsx && echo a > s/row.tsx && git add . && git commit -qm init');
+    sh('git checkout -qb pr && echo pr >> s/map.tsx && git commit -qam pr');
+    const reviewed = sh('git rev-parse HEAD');
+    sh('git checkout -q main && echo main >> s/row.tsx && git commit -qam row && git checkout -q pr && git merge -q --no-edit main');
+    const clean = sh('git rev-parse HEAD');
+    assert.deepEqual(since(reviewed), []);
+    sh('echo again >> s/map.tsx && git commit -qam again');
+    assert.deepEqual(since(reviewed), ['s/map.tsx']);
+    sh(`git reset -q --hard ${clean} && git checkout -q main && echo mainmap > s/map.tsx && git commit -qam map && git checkout -q pr`);
+    sh('git merge -q --no-edit main || true; echo solved > s/map.tsx && git add s/map.tsx && git commit -qm solved');
+    assert.deepEqual(since(reviewed), ['s/map.tsx']);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  {
+    const saved = `${SAVED_HEADING}\n- **What's saved:** the time you start sharing again.\n- **Who can read it:** only the server.\n- **What deletes it:** \`expireRestarts\`, within a day.\n- **If deletion fails:** the next run takes it.\n- **Account deletion:** \`deleteDueAccounts\` removes it.\n- **FAQ:** none, since nobody sees it.\n`;
+    assert.equal(problems('', [], ['database.rules.json']).length, 1);
+    assert.deepEqual(problems(saved, [], ['database.rules.json']), []);
+    assert.equal(problems(saved.replace(/- \*\*FAQ:\*\*.*\n/, ''), [], ['firestore.rules']).length, 1);
+    const diff = () => "@@ -1 +1 @@\n+  await set(ref(db, `waybi/restarts/${uid}`), now);\n";
+    assert.equal(savesData(['native/waybi/src/data/shares.ts'], diff), true);
+    assert.equal(savesData(['native/waybi/src/data/shares.ts'], () => '@@ -1 +1 @@\n+const x = 1;\n'), false);
+    assert.equal(savesData(['native/waybi/src/data/shares.test.ts'], diff), false);
+    const item = (tail: string) => `## Items for Nova\n- [ ] Is this fine? (who: Nova${tail})\n`;
+    assert.equal(problems(item(''), [], []).length, 1);
+    assert.deepEqual(problems(item(', why: his call'), [], []), []);
+    assert.deepEqual(problems('- [x] Is this fine? (who: Nova) Nova: "Yes"\n', [], []), []);
+  }
+  console.log('Waybi PR sections: 43 cases pass.');
 } else {
   const labels = (process.env.PR_LABELS ?? '')
     .split(',')
@@ -393,7 +529,11 @@ if (process.argv.includes('--self-test')) {
     added,
     (sha) => {
       const since = screensChangedSince(sha, head);
-      return since === null ? null : since.filter((path) => own.has(path));
+      if (since === null) return null;
+      // Only what the PR itself changed after the review: a clean merge of main doesn't count, a conflict solved by
+      // hand in a screen does.
+      const mine = base ? ownChangesSince(sha, head, base) : null;
+      return since.filter((path) => own.has(path) && (mine === null || mine.includes(path)));
     },
     diffOf,
   );

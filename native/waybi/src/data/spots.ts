@@ -17,12 +17,26 @@ export type LiveSpot = {
    * the spot, so only viewers the rules let read the spot (On the map and Live) ever have it.
    */
   mode?: string | null;
+  /** The phone is still and sends again only once it moves (an iPhone at rest), so a quiet spell is expected. */
+  stillQuiet?: boolean;
+  /**
+   * Server time of the newest spot sent while the person's power saving was on (Nova's yes, Dec 29). Missing when it
+   * was off. Shown only through `saverOn`, as a mark while the mode is likely still on.
+   */
+  saverAtMs?: number | null;
 };
+
+/** How long the power saving mark lasts with no newer spot: a phone closed by the mode can't say it ended. */
+export const SAVER_MARK_MS = 10 * 60 * 60 * 1000;
+
+/** Whether to show that this person's power saving is on, at server time `nowMs`. */
+export const saverOn = (spot: LiveSpot | null, nowMs: number): boolean =>
+  typeof spot?.saverAtMs === 'number' && nowMs - spot.saverAtMs < SAVER_MARK_MS;
 
 /** A `waybi/live/{uid}` value, or null when it is missing or not a spot. */
 export function readLiveSpot(value: unknown): LiveSpot | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { lat, lon, accuracyM, atMs, updatedAt, mode } = value as Record<string, unknown>;
+  const { lat, lon, accuracyM, atMs, updatedAt, mode, stillQuiet, saverAtMs } = value as Record<string, unknown>;
   if (typeof lat !== 'number' || typeof lon !== 'number' || typeof atMs !== 'number') return null;
   return {
     lat,
@@ -31,6 +45,8 @@ export function readLiveSpot(value: unknown): LiveSpot | null {
     atMs,
     updatedAt: typeof updatedAt === 'number' ? updatedAt : null,
     mode: typeof mode === 'string' ? mode : null,
+    stillQuiet: stillQuiet === true,
+    saverAtMs: typeof saverAtMs === 'number' ? saverAtMs : null,
   };
 }
 
