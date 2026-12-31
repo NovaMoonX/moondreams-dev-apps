@@ -11,19 +11,20 @@ One list of every guide in this repo. Each guide explains one part from end to e
 
 ## Waybi
 
+- [How problem reports work](waybi/problem-reports.md): what happens after someone reports a problem, and what can I do myself? **Checked**
+
 Coming, in this order. Each moves up into a list here once it's written.
 
-1. How problem reports work: what happens after someone reports a problem, and what can I do myself? Written in [#2095](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2095).
-2. How sharing works: who sees me, at which level, and what do a break and Hidden change?
-3. How location tracking works: when does the phone look, and what does it keep and send? Drafted in [#1730](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1730).
-4. How Live works: how does someone go Live, how fast is it, and what stops it?
-5. How day history works: what is kept of my day, and who can see it? Comes with the feature.
-6. How places and their notifications work: who is notified when someone arrives or leaves?
-7. How blocking, removing and reporting someone work: what does each person see, and what does the owner do?
-8. How accounts work: signing in, one account per person, and what deleting one removes.
-9. How an update reaches phones: from a merged change to the stores, and when old versions are stopped.
-10. How check-ins work: what happens when I ask someone to check in, and what can never happen without them?
-11. How circles and invites work: who can invite, join and leave, and what goes with them?
+1. How sharing works: who sees me, at which level, and what do a break and Hidden change?
+2. How location tracking works: when does the phone look, and what does it keep and send? Drafted in [#1730](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1730).
+3. How Live works: how does someone go Live, how fast is it, and what stops it?
+4. How day history works: what is kept of my day, and who can see it? Comes with the feature.
+5. How places and their notifications work: who is notified when someone arrives or leaves?
+6. How blocking, removing and reporting someone work: what does each person see, and what does the owner do?
+7. How accounts work: signing in, one account per person, and what deleting one removes.
+8. How an update reaches phones: from a merged change to the stores, and when old versions are stopped.
+9. How check-ins work: what happens when I ask someone to check in, and what can never happen without them?
+10. How circles and invites work: who can invite, join and leave, and what goes with them?
 
 ### Waybi pages for one job
 

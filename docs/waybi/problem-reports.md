@@ -165,3 +165,13 @@ Someone can also report another person, from that person's page or a circle's li
 - **It is deleted** on the same dates, and also when the account of the person it is about is deleted.
 
 How to close an account or take something down after one is in [its decision](../decisions/2026-12-28-waybi-person-reports.md#taking-something-down-or-closing-an-account).
+
+## The code
+
+- [`native/waybi/src/reports/`](../../native/waybi/src/reports/) and [`packages/shared/src/reports/`](../../packages/shared/src/reports/): the form, shaking, what's sent, waiting for signal, and **Your reports**.
+- [`reportCallables.ts`](../../functions/src/apps/waybi/reportCallables.ts), [`problemReports.ts`](../../functions/src/apps/waybi/problemReports.ts) and [`reportStore.ts`](../../functions/src/apps/waybi/reportStore.ts): taking a report in, its limits, keeping it, and what a notification says.
+- [`reportJobs.ts`](../../functions/src/apps/waybi/reportJobs.ts): notifying people, and deleting on time.
+- [`ReportDriveCard.tsx`](../../src/screens/admin/ReportDriveCard.tsx), [`reportDriveCallables.ts`](../../functions/src/apps/waybi/reportDriveCallables.ts) and [`reportDrive.ts`](../../functions/src/apps/waybi/reportDrive.ts): connecting Drive, and reaching it.
+- [`reportDesk.ts`](../../functions/src/apps/waybi/reportDesk.ts) and [`reportDeskJobs.ts`](../../functions/src/apps/waybi/reportDeskJobs.ts): the files, the sheet, its answers and the nightly match.
+- [`personReports.ts`](../../functions/src/apps/waybi/personReports.ts), [`personDesk.ts`](../../functions/src/apps/waybi/personDesk.ts), [`personDeskJobs.ts`](../../functions/src/apps/waybi/personDeskJobs.ts) and [`personDrive.ts`](../../functions/src/apps/waybi/personDrive.ts): reports about a person.
+- [`waybi-report-status.yml`](../../.github/workflows/waybi-report-status.yml), [`reportStatus.ts`](../../scripts/waybi/reportStatus.ts) and [`reportsToSort.ts`](../../scripts/waybi/reportsToSort.ts): marking a report from GitHub, and picking the new ones to sort.
