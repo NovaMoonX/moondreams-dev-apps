@@ -8,6 +8,15 @@ Everything the owner reports about Waybi, newest first: what he saw, where, what
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 31
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 11:15 AM | On going back to the **Map** tab: it is slow every time, while the other tabs are quick. "Tab loads or screen loads should never be slow", and "we need to add monitoring to prevent this from happening again". He asked whether tabs are kept or built again. | The cause is found and fixed, and the phone checks time going back to each tab ([#2080](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2080)). A changed screen whose load could slow is tested for it. | Planned (0.1.9) | No |
+| 11:15 AM | On **Your account**: with **Sign out** and **Done** at the bottom, "it's not really clear that there's more content". Move the buttons, or fade scroll areas at the bottom: "I actually would like that for our apps." | The buttons move and scroll areas fade while there is more below ([#2081](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2081)); the web apps follow ([#2084](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2084)). | Planned (0.1.9) | No |
+| 11:15 AM | On **Take a break from all circles**: "We need to give taking a break an icon, make sure it's used consistently so people can recognize it more easily." | One break icon, used everywhere a break shows or starts ([#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082)). | Planned (0.1.10) | No |
+| 11:15 AM | On **A few rules first**: the white space is nice but can be improved, with an illustration or a slightly better layout. Not pressing. | Drawings for him first ([#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083)). | Planned (0.1.10) | No |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |
