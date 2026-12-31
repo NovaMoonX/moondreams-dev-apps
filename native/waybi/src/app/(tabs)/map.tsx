@@ -56,7 +56,7 @@ import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
 import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
 import { SLOWED_EXPLAINER, viewerPausedLine } from '@/live/liveCopy';
-import { MyLiveCard, MyLiveSheet } from '@/live/LiveSlowed';
+import { MyLiveCard, MyLiveSheet, useMyLiveSheet } from '@/live/LiveSlowed';
 import { closeMyLive, useMyLive } from '@/live/myLiveStore';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
 import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, offersEveryone, whoToFrame } from '@/map/frame';
@@ -802,7 +802,7 @@ export default function MapHome() {
   });
   const [explainingSaving, setExplainingSaving] = useState(false);
   const { live: myLive, isClosed: isMyLiveClosed } = useMyLive();
-  const [explainingMyLive, setExplainingMyLive] = useState(false);
+  const myLiveSheet = useMyLiveSheet();
   const gapShown = newsFits ? gap.phase : null;
   const newsShown = useNewsCard(inFront && newsFits && gapShown === null && sheetIndex < TOP_SNAP);
   const newsWaiting = newsFits && gapShown === null ? newsShown : null;
@@ -1362,7 +1362,6 @@ export default function MapHome() {
       () => () => {
         setPicking(false);
         setExplainingSlowed(false);
-        setExplainingMyLive(false);
       },
       [],
     ),
@@ -2041,7 +2040,7 @@ export default function MapHome() {
                     <MyLiveCard
                       className='mb-2'
                       live={myLive}
-                      onOpen={() => setExplainingMyLive(true)}
+                      onOpen={myLiveSheet.open}
                       onClose={closeMyLive}
                     />
                   ) : gap.isSaving && !myLive ? (
@@ -2147,7 +2146,7 @@ export default function MapHome() {
         myLive={myLive}
         onExplainMyLive={() => {
           setPicking(false);
-          setExplainingMyLive(true);
+          myLiveSheet.open();
         }}
         onClose={() => setPicking(false)}
         onPick={(cid) => {
@@ -2179,7 +2178,7 @@ export default function MapHome() {
         <View />
       </Sheet>
 
-      <MyLiveSheet live={myLive} isOpen={explainingMyLive} onClose={() => setExplainingMyLive(false)} />
+      <MyLiveSheet live={myLive} isOpen={myLiveSheet.isOpen} onClose={myLiveSheet.close} />
       <PowerSavingSheet isOpen={explainingSaving} onClose={() => setExplainingSaving(false)} />
 
       {personSheet.sheet}

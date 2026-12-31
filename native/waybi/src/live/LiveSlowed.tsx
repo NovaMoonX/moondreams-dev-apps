@@ -1,6 +1,7 @@
 import { Button, Sheet } from '@moondreams/native-ui';
+import { useFocusEffect } from 'expo-router';
 import { BatteryLow, Settings2 } from 'lucide-react-native';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
@@ -64,6 +65,13 @@ const openBatterySettings = () =>
   Linking.sendIntent('android.settings.BATTERY_SAVER_SETTINGS')
     .catch(() => Linking.sendIntent('android.intent.action.POWER_USAGE_SUMMARY'))
     .catch(() => Linking.openSettings());
+
+/** Whether the sheet is open. Leaving the tab closes it, as the map's other sheets, so it isn't waiting on the way back. */
+export function useMyLiveSheet() {
+  const [isOpen, setIsOpen] = useState(false);
+  useFocusEffect(useCallback(() => () => setIsOpen(false), []));
+  return { isOpen, open: () => setIsOpen(true), close: () => setIsOpen(false) };
+}
 
 /** The reason, what each choice does, and the 5% line. **Okay** changes nothing. */
 export function MyLiveSheet({ live, isOpen, onClose }: { live: MyLive | null; isOpen: boolean; onClose: () => void }) {
