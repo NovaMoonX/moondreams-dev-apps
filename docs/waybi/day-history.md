@@ -18,7 +18,8 @@ Waybi turns each person's path into their day: where they stopped and the trips 
 
 ## The person
 
-- **Their own day:** the **History** tab shows each day with its map and routes. Only they see it.
+- **Their own day:** the **History** tab shows each day with its map and routes. A stop that isn't a saved place has **Save as a place**. Only they see it.
+- **Someone else's day:** **Their day** on a person's page opens it. It's read once when opened, and again every two minutes while it shows today, since each read downloads the whole day.
 - **Sharing it:** on **Share your day** they say yes once, then pick circles or people. They can turn it off for a circle or a person at any time. Their copies for that person go at once.
 - **Being asked:** someone they share a circle with can ask to see their day. A yes shares with that one person even where the circle is turned off. "Not now" tells the asker nothing. A blocked person's ask is answered "Not now" by the server, with no notification.
 - **What a viewer sees** of each moment, by the most any shared circle showed them then:
@@ -66,4 +67,6 @@ If a clean-up fails, the next day's run removes it. Account deletion lists every
 - [`historyShare.ts`](../../functions/src/apps/waybi/historyShare.ts) and [`syncDaySharing.ts`](../../functions/src/apps/waybi/syncDaySharing.ts): each viewer's copy, what cuts it, and when it's written again.
 - [`historyAsk.ts`](../../functions/src/apps/waybi/historyAsk.ts) and [`historyAskCallables.ts`](../../functions/src/apps/waybi/historyAskCallables.ts): asking to see someone's day, and the answer.
 - [`pendingModel.ts`](../../native/waybi/src/data/pendingModel.ts) and [`pendingChoices.ts`](../../native/waybi/src/data/pendingChoices.ts), with [`WaitingChoice.kt`](../../native/waybi/modules/waybi-tracking/core/src/commonMain/kotlin/dev/moondreams/waybi/tracking/WaitingChoice.kt): a pick made with no signal and its offline stretch.
+- [`native/waybi/src/app/`](../../native/waybi/src/app/) (the **History** tab, `day/[uid].tsx`), [`history-map.tsx`](../../native/waybi/src/app/history-map.tsx), [`share-day.tsx`](../../native/waybi/src/app/share-day.tsx) and `day-ask/[uid].tsx`: the screens.
+- [`dayRows.ts`](../../native/waybi/src/history/dayRows.ts), [`peopleDays.ts`](../../native/waybi/src/history/peopleDays.ts) and [`dayChoices.ts`](../../native/waybi/src/history/dayChoices.ts): what each row says, reading a copy, and the yes, turn-offs and asks.
 - [`database.rules.json`](../../database.rules.json): who reads and writes each record above.
