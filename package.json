@@ -86,6 +86,7 @@
     "check:waybi-store-pictures": "tsx scripts/checks/waybiStorePictures.ts",
     "check:waybi-copy": "tsx scripts/checks/waybiCopy.ts",
     "check:store-permissions": "tsx scripts/checks/storePermissions.ts --self-test && tsx scripts/checks/storePermissions.ts",
+    "check:guides": "tsx scripts/checks/guides.ts --self-test && tsx scripts/checks/guides.ts",
     "check:notification-words": "tsx scripts/checks/notificationWords.ts --self-test && tsx scripts/checks/notificationWords.ts",
     "make:waybi-copy": "tsx scripts/waybi/makeCopy.ts",
     "check:waybi-deletion": "tsx scripts/checks/waybiDeletion.ts",

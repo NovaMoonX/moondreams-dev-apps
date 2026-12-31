@@ -1,5 +1,7 @@
 # Reporting someone in Waybi
 
+How it works today, beside problem reports: [How problem reports work](../waybi/problem-reports.md#reports-about-a-person).
+
 ## The question
 
 How does a person tell us that someone else in Waybi scares them, isn't who they say, or put up something hateful, and who reads it? Google Play and Apple both ask for a way to report a person and what they add, and for an answer in good time. Blocking alone tells nobody.
