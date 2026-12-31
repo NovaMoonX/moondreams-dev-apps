@@ -1435,6 +1435,7 @@ export default function MapHome() {
               setTappedUid(null);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
+            onDidFinishRenderingFrame={__DEV__ ? mapTiming.onAnyFrame : undefined}
             onDidFinishRenderingFrameFully={
               __DEV__
                 ? () => {
@@ -1680,6 +1681,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-timing' style={styles.probe}>
             {mapTiming.line}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-hidden' style={styles.probe}>
+            {`hidden frames ${mapTiming.hiddenFrames}`}
           </Text>
         ) : null}
         {__DEV__ ? (

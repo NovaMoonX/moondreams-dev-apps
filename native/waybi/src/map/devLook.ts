@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Development builds only: where a screens flow asks the map to look (waybi://dev/look, src/app/dev/look.tsx), so the
 // far, state, city and street views each get a picture. The map tab listens while it is up; release builds never ask.
@@ -55,3 +55,27 @@ export const setDevPlacesRead = (mode: 'all' | 'paged') => {
   if (__DEV__) placesRead = mode;
 };
 export const devPlacesRead = () => (__DEV__ ? placesRead : 'paged');
+
+/**
+ * Development builds only: whether the tabs keep a hidden tab on screen (the default) or take it off as before, so
+ * map-return-seeded.yaml can time and measure both in one build (waybi://dev/look?tabs=keep or tabs=detach).
+ */
+let keepTabs = true;
+const tabsListeners = new Set<(keep: boolean) => void>();
+export const setDevKeepTabs = (keep: boolean) => {
+  if (!__DEV__) return;
+  keepTabs = keep;
+  tabsListeners.forEach((listener) => listener(keep));
+};
+/** Whether hidden tabs stay on screen, following the development setting above. */
+export function useKeepTabs(): boolean {
+  const [keep, setKeep] = useState(keepTabs);
+  useEffect(() => {
+    if (!__DEV__) return;
+    tabsListeners.add(setKeep);
+    return () => {
+      tabsListeners.delete(setKeep);
+    };
+  }, []);
+  return __DEV__ ? keep : true;
+}

@@ -15,6 +15,7 @@ import { logTabTap } from '@/debug/navLog';
 import { showOnce } from '@/permissions/shownThisRun';
 import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
 
+import { useKeepTabs } from '@/map/devLook';
 import { readBottomBars } from '../../../modules/waybi-tracking';
 
 // The signed-in home: Map, Places, History and Sharing, as the canvas board "Map home" draws the bar. The selected
@@ -106,8 +107,15 @@ function Home() {
       );
     };
 
+  // Development builds can take hidden tabs off again, to measure both (waybi://dev/look?tabs=detach).
+  const keepTabs = useKeepTabs();
   return (
     <Tabs
+      // Keep every visited tab on screen behind the one in front, instead of taking it off (Android and iPhone took it
+      // off by default): going back to the map redrew it from nothing, about 2 s each time (Dec 31, #2078). A hidden
+      // tab stays still: the map stops its data watches and Live's pace while another tab is in front (useInFront),
+      // and map-return.yaml fails if it draws a frame then.
+      detachInactiveScreens={!keepTabs}
       // Development builds only: says the bar got a tap, for a lost first tap (src/debug/navLog.ts).
       screenListeners={({ route }) => ({ tabPress: () => logTabTap(route.name) })}
       screenOptions={{
