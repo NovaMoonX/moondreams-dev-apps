@@ -207,6 +207,36 @@ const cases = [
     },
   ],
   [
+    'on Live with over 20,000 kept spots, opened again and again: nothing is said (Nova, Dec 31, on 0.1.8)',
+    () => {
+      // A drive on Live, a spot every 2 seconds, then a still phone every 15 minutes. Sharing never stopped.
+      const still = NOW - 9 * HOUR;
+      const drive = Array.from({ length: 21_000 }, (_, i) => still - (21_000 - i) * 2_000);
+      const openings = [0, 10, 25, 60, 180].map((minutes) => NOW + minutes * MIN);
+      const run = (readTimes, closedBefore) => {
+        let [openedBeforeMs, toldToMs] = [NOW - 30 * MIN, null];
+        return openings.map((nowMs) => {
+          const all = [...drive, ...steady(still, nowMs), nowMs - 1_000];
+          const found = phaseAtOpen(find({ times: readTimes(all), openedBeforeMs, nowMs }), closedBefore, nowMs, toldToMs);
+          if (found?.kind === 'back') toldToMs = found.gap.toMs;
+          openedBeforeMs = nowMs;
+          return found?.kind ?? null;
+        });
+      };
+      // As the phone hands them over now (SpotTimes, src/.../core): one each 10 minutes, both ends of a longer hole, the last.
+      const thinned = (all) =>
+        all.filter((at, i) => i === 0 || i === all.length - 1 || at % (10 * MIN) < 2_000 || at - all[i - 1] >= 10 * MIN || all[i + 1] - at >= 10 * MIN);
+      for (const closedBefore of [true, false]) assert.deepEqual(run(thinned, closedBefore), [null, null, null, null, null]);
+      // The same phone in 0.1.8: the oldest 20,000 and the very last one, so each opening found a stop.
+      const old = run((all) => [...all.slice(0, 20_000), all.at(-1)], true);
+      assert.equal(old.filter((kind) => kind !== null).length > 1, true, `0.1.8 said it more than once: ${old}`);
+      // And the app does read them that way.
+      const hook = read('../src/sharingGap/useSharingGap.ts');
+      assert.match(hook, /const times = getSpotTimes\(fromMs, nowMs\);/);
+      assert.doesNotMatch(hook, /getPointsBetween/);
+    },
+  ],
+  [
     'the phone\'s log says why a message came up, and never where',
     () => {
       assert.equal(gapLogLine('starting', { fromMs: stoppedAt, toMs: null }, NOW, 42), 'gap start 32.0h now n42');
