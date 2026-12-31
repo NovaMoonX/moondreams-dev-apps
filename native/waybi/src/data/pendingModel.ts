@@ -5,9 +5,19 @@
 type Level = 'stream' | 'live' | 'places' | 'nothing';
 
 /** One waiting change for one circle. A break ending with **I'm back** waits as `breakUntil: null`. */
-export type Pending =
+export type Pending = (
   | { cid: string; field: 'level'; value: Level; was: Level; atMs: number }
-  | { cid: string; field: 'breakUntil'; value: number | null; was: number | null; atMs: number };
+  | { cid: string; field: 'breakUntil'; value: number | null; was: number | null; atMs: number }
+) & {
+  /**
+   * The offline stretch (Nova's yes, Dec 31): from the first pick in this run that showed the circle less than the
+   * server had, to the pick that stopped doing so (no `lessTo` while it still does). It goes up with the pick, or on its
+   * own when the picks cancel out, and the phone's uploads wait for it, so the server cuts this time out of every shared
+   * day however late the signal came back.
+   */
+  lessFrom?: number;
+  lessTo?: number;
+};
 
 /** What the server holds for the person in that circle, or null when they're no longer in it. */
 export type ServerMember = { level: Level; breakUntil: number | null } | null;
@@ -21,7 +31,41 @@ export const pendingKey = (p: Pick<Pending, 'cid' | 'field'>) => `${p.cid}:${p.f
 export function addPending(all: PendingSet, pick: Pending): PendingSet {
   const before = all[pendingKey(pick)];
   const was = before ? before.was : pick.was;
-  return { ...all, [pendingKey(pick)]: { ...pick, was } as Pending };
+  const next = { ...pick, was } as Pending;
+  let lessFrom = before?.lessFrom;
+  let lessTo = before?.lessTo;
+  if (sharesLess(next, next.value, was, pick.atMs)) {
+    // Showing less again after it had stopped: one stretch from the first, which hides the part between too.
+    lessFrom = lessFrom ?? pick.atMs;
+    lessTo = undefined;
+  } else if (lessFrom !== undefined && lessTo === undefined) {
+    lessTo = pick.atMs;
+  }
+  delete next.lessFrom;
+  delete next.lessTo;
+  if (lessFrom !== undefined) next.lessFrom = lessFrom;
+  if (lessTo !== undefined) next.lessTo = lessTo;
+  return { ...all, [pendingKey(pick)]: next };
+}
+
+/**
+ * The stretch to send for a circle, as the server takes it (`waybi/historyPicks/{uid}/{cid}`): how long ago it began and
+ * ended by this phone's clock, so a clock that is set wrong cancels out. A level and a break waiting for the same circle
+ * send one stretch covering both. A break that ended by itself ends the stretch at its end time. Null when none.
+ */
+export function stretchFor(all: PendingSet, cid: string, nowMs: number): { fromAgoMs: number; toAgoMs?: number } | null {
+  let from: number | null = null;
+  let to: number | null | undefined;
+  for (const p of Object.values(all)) {
+    if (p.cid !== cid || p.lessFrom === undefined) continue;
+    from = from === null ? p.lessFrom : Math.min(from, p.lessFrom);
+    const end =
+      p.lessTo ?? (p.field === 'breakUntil' && typeof p.value === 'number' && p.value <= nowMs ? p.value : null);
+    to = to === undefined ? end : to === null || end === null ? null : Math.max(to, end);
+  }
+  if (from === null) return null;
+  const fromAgoMs = Math.max(0, nowMs - from);
+  return to === null || to === undefined ? { fromAgoMs } : { fromAgoMs, toAgoMs: Math.min(fromAgoMs, Math.max(0, nowMs - to)) };
 }
 
 /** Takes a pick off once the server has it, unless a newer pick for the same circle and field came meanwhile. */
@@ -62,7 +106,8 @@ function sharesLess(p: Pending, a: Level | number | null, b: Level | number | nu
 
 /** Whether a waiting pick shows the circle less than what it has now: uploads wait for these to go first. */
 export function holdsUploads(p: Pending, nowMs: number): boolean {
-  return sharesLess(p, p.value, p.was, nowMs);
+  // A stretch not sent yet holds them too, even once the picks cancel out: its spots wait until the server has it.
+  return sharesLess(p, p.value, p.was, nowMs) || p.lessFrom !== undefined;
 }
 
 export type Decision = 'send' | 'drop';

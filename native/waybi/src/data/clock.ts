@@ -30,3 +30,34 @@ export const formatClock = (ms: number, nowMs: number): string =>
 /** A moment with its date, for words kept outside Waybi (a pin in another map app), so in plain spaces: "Dec 22, 8:20 AM". */
 export const formatSeenAt = (ms: number): string =>
   `${new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${clockTime(ms).replace(NBSP, ' ')}`;
+
+export type ClockStyle = '12h' | '24h';
+
+/** The phone's own clock style, from its locale: 24-hour where the locale's hour cycle is h23 or h24. */
+export function phoneClockStyle(): ClockStyle {
+  try {
+    const cycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return cycle === 'h23' || cycle === 'h24' ? '24h' : '12h';
+  } catch {
+    return '12h';
+  }
+}
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A clock time in another time zone, for a day kept in the zone it was lived in: "7:10 AM" or "19:10". The time and
+ * its AM or PM stay on one line, as everywhere else.
+ */
+export function zoneClockTime(ms: number, zone: string, clock: ClockStyle): string {
+  let f = zoneFormats.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+    zoneFormats.set(zone, f);
+  }
+  const parts = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+  const hour = Number(parts.hour) % 24;
+  const mm = parts.minute;
+  if (clock === '24h') return `${String(hour).padStart(2, '0')}:${mm}`;
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${mm}${NBSP}${hour < 12 ? 'AM' : 'PM'}`;
+}

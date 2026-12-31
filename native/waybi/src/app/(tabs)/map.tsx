@@ -115,6 +115,7 @@ import { PowerSavingCard, PowerSavingSheet } from '@/sharingGap/PowerSaving';
 import { SharingGapCard } from '@/sharingGap/SharingGapCard';
 import { useSharingGap } from '@/sharingGap/useSharingGap';
 import { useTrialStay } from '@/places/trialStay';
+import { DayNudge } from '@/history/DayNudge';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { PlaceTab } from '@/places/parts';
 import { mapPlacesFor, placeHolding, type VisiblePlace } from '@/places/placeModel';
@@ -821,7 +822,11 @@ export default function MapHome() {
   // The credit is on the other side, so it only gives way to the circle button; the card is under both.
   // The new-place card sits under the top row, so the map keeps people clear of it too.
   const [newPlaceHeight, setNewPlaceHeight] = useState(0);
-  const topCovered = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
+  const placeCardBottom = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
+  // The day card sits under the new place card, so the map frames people below both (none hidden under a card).
+  const [dayNudgeHeight, setDayNudgeHeight] = useState(0);
+  const dayNudgeUp = circle !== null && sheetIndex !== TOP_SNAP && dayNudgeHeight > 0;
+  const topCovered = placeCardBottom + (dayNudgeUp ? dayNudgeHeight + 8 : 0);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -1099,7 +1104,8 @@ export default function MapHome() {
         .then(([points, center, credit, news]) => {
           const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
           const covers = [
-            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
+            // The top controls and the cards under them (the new place card, Share your day).
+            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: topCovered } as Box | null },
             // The sheet only covers the map below its top edge while it rests there; at the top rest the map is hidden.
             { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
             // You, Add someone and Report a problem down the right side, which reach below the top controls (on the OnePlus 12
@@ -1121,7 +1127,7 @@ export default function MapHome() {
           // under no cover and 56pt from every pin (on the OnePlus 12 at large text the pile's height met the top controls,
           // and the tap opened Report a problem, #2022's run).
           const away = pileAt && pileAt.x > mapSize.width / 2 ? 0.12 : 0.88;
-          const clearY = controlsBottom + 32;
+          const clearY = topCovered + 32;
           const emptyAt = pileAt
             ? ([
                 [mapSize.width * away, pileAt.y],
@@ -1813,6 +1819,19 @@ export default function MapHome() {
             onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
           >
             <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
+          </View>
+        ) : null}
+
+        {hasCircle && sheetIndex !== TOP_SNAP ? (
+          <View
+            pointerEvents='box-none'
+            className='absolute'
+            // Like the new place card: under the circle button and left of the round buttons down the right side, so
+            // it covers none of them, and under that card when both are up.
+            style={{ top: placeCardBottom, left: 16, right: CARD_CLEAR_RIGHT }}
+            onLayout={(event) => setDayNudgeHeight(Math.round(event.nativeEvent.layout.height))}
+          >
+            <DayNudge circleName={circleName} />
           </View>
         ) : null}
 

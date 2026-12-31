@@ -132,8 +132,7 @@ function Home() {
       />
       <Tabs.Screen
         name='history'
-        // Hidden until its screens are built (0.1.3 is the app as people use it, owner Dec 22).
-        options={{ href: null, title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
+        options={{ title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
       />
       <Tabs.Screen
         name='sharing'

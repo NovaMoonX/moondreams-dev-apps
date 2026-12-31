@@ -16,6 +16,7 @@ import {
   type HistoryWork,
   type RawPoint,
   type StoredDay,
+  WORK_VERSION,
 } from '../../functions/src/apps/waybi/historyDays.ts';
 import { GAP_MS, readDay } from '../../functions/src/apps/waybi/dayHistory.ts';
 
@@ -711,7 +712,7 @@ await check(
 await check('two runs at once keep the walk that knows more', () => {
   const walk = { done: [], open: null };
   const at = (over: Partial<HistoryWork>): HistoryWork => ({
-    version: 1,
+    version: WORK_VERSION,
     zone: NY,
     day: '2026-12-22',
     throughMs: 100,
