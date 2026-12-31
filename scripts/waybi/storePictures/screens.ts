@@ -175,8 +175,6 @@ const where = (input: Partial<WhereInput>) =>
     speedMps: null,
     names: null,
     viewer: { spot: null, town: null },
-    units: 'imperial',
-    distance: () => null,
     ...input,
   }) ?? '';
 const placed = (name: string) => [{ name, lat: SPOT.lat, lng: SPOT.lon, radiusM: 50 }];

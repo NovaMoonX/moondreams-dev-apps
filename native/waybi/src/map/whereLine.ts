@@ -1,8 +1,8 @@
 // The line under a person's name on the map's list: where they are, in words (#1791; owner's picks Dec 23, 4:29 PM).
-// The first that applies: at one of the circle's places ("At Home"), moving along a road ("On I-35, Round Rock · 62 mph", speed after the town, on
-// Live only), or near a street or a named spot ("Near 2nd Street", "At Zilker Park"), worded from where the viewer is:
-// "Near you" up close, the town only when it isn't the viewer's, and "· 3.2 mi away" only past 1 mile and not at a
-// place. Names come from the map data around the spot at one fixed zoom, so they depend only on the spot
+// The first that applies: at one of the circle's places ("At Home"), moving along a road ("On I-35, Round Rock"), or near a
+// street or a named spot ("Near 2nd Street", "At Zilker Park"), worded from where the viewer is: "Near you" up close, and
+// the town only when it isn't the viewer's. Only where: how fast they go is on their picture on the map
+// (src/map/speedMark.ts), and how far away they are is on their page (Nova, Dec 31). Names come from the map data around the spot at one fixed zoom, so they depend only on the spot
 // (`namesFromTiles` below, src/map/useWhereNames.ts).
 // Pure, with type imports only, so scripts/checkWhereLine.mjs runs it with Node.
 
@@ -12,8 +12,6 @@ import type { Freshness } from '../data/freshness';
 export const ROUGH_M = 100;
 /** About 0.2 miles: closer than this reads "Near you". */
 export const NEAR_YOU_M = 322;
-/** "· 3.2 mi away" shows only past 1 mile (owner's pick). */
-export const SHOW_DISTANCE_M = 1609.344;
 /** Faster than a brisk walk (about 5 mph) counts as moving, even when the Live record doesn't say so. */
 export const WALKING_MPS = 2.2;
 /** A road this close to the spot is the one they're on or near. */
@@ -47,7 +45,7 @@ export type WhereInput = {
   freshness: Freshness;
   /** The Live record says they're moving. */
   moving: boolean | null;
-  /** Meters a second from the Live record; shown only while **Live** shows. */
+  /** Meters a second from the Live record: tells moving from still, and is never in the words. */
   speedMps: number | null;
   /**
    * How far off their spot may be, in meters. Past 100 m it is a rough spot (the first after their phone was quiet
@@ -64,11 +62,8 @@ export type WhereInput = {
    */
   atPlaceName?: string | null;
   viewer: { spot: LatLon | null; town: string | null };
-  /** What to say while the names are on their way, such as Live's "Staying put"; otherwise the plain line (how far, or "Their spot is on the map"). */
+  /** What to say while the names are on their way, such as Live's "Staying put"; otherwise "Their spot is on the map". */
   waiting?: string | null;
-  units: 'imperial' | 'metric';
-  /** "3.2 mi" for meters, as src/lib/units.ts words it. */
-  distance: (meters: number) => string | null;
 };
 
 const EARTH_M = 6371000;
@@ -108,17 +103,12 @@ export function isMoving({ freshness, moving, speedMps }: Pick<WhereInput, 'fres
   return moving === true || (speedMps !== null && speedMps > WALKING_MPS);
 }
 
-/** "62 mph" or "100 km/h". */
-export function formatSpeed(mps: number, units: 'imperial' | 'metric'): string {
-  return units === 'metric' ? `${Math.round(mps * 3.6)} km/h` : `${Math.round(mps * 2.236936)} mph`;
-}
-
 /**
  * The line, or null when this viewer sees nothing here beyond what the row already says (Hidden, or Arrive & leave
  * away from a shared place): the row then keeps its own line.
  */
 export function whereLine(input: WhereInput): string | null {
-  const { access, spot, names, viewer, units } = input;
+  const { access, spot, names, viewer } = input;
   if (access === 'none') return null;
   if (access === 'places') return input.atPlaceName ? `At ${input.atPlaceName}` : null;
   if (spot === null) return null;
@@ -136,26 +126,22 @@ export function whereLine(input: WhereInput): string | null {
   const away = viewer.spot ? metersBetween(viewer.spot, spot) : null;
   const town = names?.town ?? null;
   const townPart = town && town !== viewer.town ? `, ${town}` : '';
-  const awayText = away !== null && away > SHOW_DISTANCE_M ? input.distance(away) : null;
-  const awayPart = awayText ? ` · ${awayText} away` : '';
 
   if (isMoving(input)) {
-    const speed = input.freshness === 'live' && input.speedMps !== null ? ` · ${formatSpeed(input.speedMps, units)}` : '';
     // A rough spot can be a street away, so it names no road (Dec 29, with the page's own exactness line gone).
     const road = rough ? null : (names?.road ?? null);
-    return `${road ? `On ${road}` : 'On the move'}${townPart}${speed}${awayPart}`;
+    return `${road ? `On ${road}` : 'On the move'}${townPart}`;
   }
 
   if (away !== null && away <= NEAR_YOU_M) return lead('Near you');
   // Names not here yet (no signal, or the map data still on its way): say only what's true either way, since the pin
   // already shows where they are. With no signal this can stay for a long time, so it never says it's still looking.
   if (names === null && input.waiting) return input.waiting;
-  if (names?.spot) return lead(`At ${names.spot}${townPart}${awayPart}`);
-  if (names?.road) return lead(`Near ${names.road}${townPart}${awayPart}`);
-  if (names?.area) return lead(`Near ${names.area}${townPart}${awayPart}`);
-  if (town) return lead(`In ${town}${awayPart}`);
-  const plainAway = away !== null ? input.distance(away) : null;
-  return plainAway ? lead(`${plainAway} away`) : 'Their spot is on the map';
+  if (names?.spot) return lead(`At ${names.spot}${townPart}`);
+  if (names?.road) return lead(`Near ${names.road}${townPart}`);
+  if (names?.area) return lead(`Near ${names.area}${townPart}`);
+  if (town) return lead(`In ${town}`);
+  return 'Their spot is on the map';
 }
 
 // Reading the map's own features (MapLibre's queryRenderedFeatures, as GeoJSON) into names.

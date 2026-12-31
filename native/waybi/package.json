@@ -53,6 +53,7 @@
     "sharing-window:check": "node --experimental-strip-types --no-warnings scripts/checkSharingWindow.mjs",
     "live:check": "node --experimental-strip-types --no-warnings scripts/checkLiveState.mjs",
     "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs",
+    "speed-mark:check": "node --experimental-strip-types --no-warnings scripts/checkSpeedMark.mjs",
     "where-line:check": "node --experimental-strip-types --no-warnings scripts/checkWhereLine.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "checkins:check": "node --experimental-strip-types --no-warnings scripts/checkCheckIns.mjs",

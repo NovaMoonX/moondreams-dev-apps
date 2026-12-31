@@ -12,7 +12,7 @@ import {
 import { Button, READABLE_WIDTH, Screen, ScrollFade, Sheet, useScrollFade, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -53,14 +53,13 @@ import {
 import { type LiveSpot, SAVER_MARK_MS, saverOn, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
 import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
-import { formatDistance } from '@/lib/units';
 import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
 import { SLOWED_EXPLAINER, viewerPausedLine } from '@/live/liveCopy';
 import { MyLiveCard, MyLiveSheet } from '@/live/LiveSlowed';
 import { closeMyLive, useMyLive } from '@/live/myLiveStore';
 import { CircleButton, CirclePicker } from '@/map/CircleSwitcher';
-import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, whoToFrame } from '@/map/frame';
+import { cameraFrame, FRAME_START, framePadding, type FrameSpot, middleSheetHeight, nextFrameStep, offersEveryone, whoToFrame } from '@/map/frame';
 import { LiveDotPin } from '@/map/LiveDotPin';
 import { pickMySpot } from '@/map/mySpotPick';
 import { useMyFix } from '@/map/useMyFix';
@@ -83,6 +82,8 @@ import {
   worldPoint,
 } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
+import { formatSpeed, MARK_TUCK_PT, markAbove, markHeight, sharedSpeed, speedOf, spokenSpeed } from '@/map/speedMark';
+import { SpeedMark } from '@/map/SpeedMark';
 import {
   boundaryLayers,
   CONTINENT_SOURCE,
@@ -473,6 +474,14 @@ const AddPersonIcon = ({ color }: { color: string }) => (
     <Path d='M19 8v6M16 11h6' />
   </Svg>
 );
+/** Two people inside a frame, for See everyone. */
+const EveryoneIcon = ({ color }: { color: string }) => (
+  <Svg width={23} height={23} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={1.9} strokeLinecap='round' strokeLinejoin='round'>
+    <Path d='M2.5 7V4.5a2 2 0 0 1 2-2H7M17 2.5h2.5a2 2 0 0 1 2 2V7M21.5 17v2.5a2 2 0 0 1-2 2H17M7 21.5H4.5a2 2 0 0 1-2-2V17' />
+    <Path d='M12.2 9a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0M6 16.8a4 4 0 0 1 8 0M15 7.1a2.2 2.2 0 0 1 0 3.8M16.2 13.6a4 4 0 0 1 1.8 3.2' />
+  </Svg>
+);
+
 const CenterIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
     <Circle cx={12} cy={12} r={6} />
@@ -681,7 +690,7 @@ export default function MapHome() {
     ),
   ];
   const whereNames = useWhereNames(whereAsks, inFront);
-  const whereOf = (person: Person, distance: (meters: number) => string | null) =>
+  const whereOf = (person: Person) =>
     whereLine({
       access: person.access,
       spot: person.spot,
@@ -694,8 +703,6 @@ export default function MapHome() {
       atPlaceName: null,
       viewer: { spot: mySpot, town: whereNames[VIEWER_KEY]?.town ?? null },
       waiting: person.liveActivity,
-      units,
-      distance,
     }) ?? person.liveActivity;
   // Only where they are, with nothing about you: the name of a spot that could become a place.
   const whereOnly = (person: Person) =>
@@ -708,12 +715,10 @@ export default function MapHome() {
       speedMps: null,
       names: whereNames[person.member.uid] ?? null,
       viewer: { spot: null, town: whereNames[person.member.uid]?.town ?? null },
-      units,
-      distance: () => null,
     });
   const people: Person[] = unworded.map((person) => ({
     ...person,
-    where: whereOf(person, (meters) => formatDistance(meters, units)),
+    where: whereOf(person),
   }));
   // You, at the bottom of the list: your own spot as your circles see it (Nova, Dec 24).
   const mySpotMs = mySpot ? spotTimeMs(mySpot) : null;
@@ -732,8 +737,6 @@ export default function MapHome() {
         viewer: { spot: null, town: null },
         // Your own row speaks to you (Nova, Dec 25: it said "Finding where they are…").
         waiting: 'Finding where you are…',
-        units,
-        distance: (meters) => formatDistance(meters, units),
       })
     : null;
   const pinned = people.filter((person) => person.spot !== null);
@@ -843,6 +846,15 @@ export default function MapHome() {
   const centerIsClear = areaHeight === 0 || areaHeight - sheetHeight - newsRoom > centerFadeStart;
   const centerFades = useAnimatedStyle(() => ({
     opacity: interpolate(position.value - rideLift.value, [centerFadeStart, centerFadeStart + 48], [0, 1], Extrapolation.CLAMP),
+  }));
+  // See everyone is one step higher, so it fades that much sooner as the list comes up.
+  const everyoneFades = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      position.value - rideLift.value,
+      [centerFadeStart + SIDE_STEP_PT, centerFadeStart + SIDE_STEP_PT + 24],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
   const newsRidesOnSheet = useAnimatedStyle(() => ({
     transform: [{ translateY: position.value }],
@@ -1004,6 +1016,15 @@ export default function MapHome() {
   const pressMe = () => {
     if (__DEV__) setLastPress(`pin me at ${tapTime() % 100000}`);
   };
+  // How fast each person goes, on their picture (src/map/speedMark.ts). People sharing a pin show one speed, and only
+  // when they all move at about the same one.
+  const speedFor = (person: Person) => speedOf({ ...person, isMoving: isMoving(person) });
+  const pileSpeed = (pile: Pile) =>
+    sharedSpeed(
+      pile.ids.filter((id) => id !== ME).map((id) => speedFor(byUid[id])),
+      !pile.ids.includes(ME) ? 'absent' : myPace === 'moving' ? 'moving' : 'still',
+    );
+  const spokenFor = (mps: number | null) => (mps === null ? '' : `, going ${spokenSpeed(mps, units)}`);
   const pilePins: PilePin[] = [
     ...pinned.map((person) => {
       const spot = person.spot as LiveSpot;
@@ -1074,6 +1095,7 @@ export default function MapHome() {
   const [pinPoints, setPinPoints] = useState('not read');
   // What lies over the map, measured where it is now: Center on me, the map credit and the What's new card.
   const centerRef = useRef<ComponentRef<typeof Pressable>>(null);
+  const everyoneRef = useRef<ComponentRef<typeof Pressable>>(null);
   // Dev builds only: when the camera last started and stopped moving, so a flow taps only once the map is still (a tap
   // during a camera move only stops the move).
   const cameraMoves = useRef({ will: 0, did: 0 });
@@ -1101,8 +1123,8 @@ export default function MapHome() {
       const scale = PixelRatio.get();
       const inMap = (box: Box | null) =>
         box && { left: box.left - left, top: box.top - top, right: box.right - left, bottom: box.bottom - top };
-      Promise.all([Promise.all(spots.map((spot) => map.project(spot.at))), boxOf(centerRef), boxOf(creditRef), boxOf(newsRef)])
-        .then(([points, center, credit, news]) => {
+      Promise.all([Promise.all(spots.map((spot) => map.project(spot.at))), boxOf(centerRef), boxOf(everyoneRef), boxOf(creditRef), boxOf(newsRef)])
+        .then(([points, center, everyone, credit, news]) => {
           const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
           const covers = [
             { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
@@ -1112,6 +1134,7 @@ export default function MapHome() {
             // and the folded Fold 8 the empty tap still opened Report a problem, #2022's second run).
             { name: 'side-buttons', box: sideColumn as Box | null },
             { name: 'center-on-me', box: inMap(center) },
+            { name: 'see-everyone', box: inMap(everyone) },
             { name: 'credit', box: inMap(credit) },
             { name: 'whats-new', box: inMap(news) },
           ].filter((cover): cover is { name: string; box: Box } => cover.box !== null);
@@ -1252,6 +1275,15 @@ export default function MapHome() {
   // (a pill to the east showed only its arrow, OnePlus 12 and folded Fold 8, #2022's third run). The pile's empty tap
   // keeps clear of the same column.
   const sideColumn = { left: mapSize.width - SIDE_COLUMN_PT, top: 0, right: mapSize.width, bottom: sideBottom };
+  // Above Center on me where there's room under the round buttons at the top, else beside it, so it never covers them.
+  const showsEveryone = offersEveryone(pinned.length, edges.reduce((sum, marker) => sum + marker.ids.length, 0));
+  const everyoneAbove = !cardUp && areaHeight - sheetHeight - newsRoom > centerFadeStart + SIDE_STEP_PT;
+  const everyoneBox = {
+    left: mapSize.width - SIDE_COLUMN_PT,
+    top: edgeArea.bottom - SIDE_STEP_PT,
+    right: mapSize.width,
+    bottom: edgeArea.bottom,
+  };
   const edgeKey = `${pinned
     .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
     .join('|')}:${mySpot ? `${mySpot.lat},${mySpot.lon}` : '-'}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
@@ -1297,6 +1329,16 @@ export default function MapHome() {
     const frame = cameraFrame(spots, paddingAt(sheetIndex));
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: Math.max(zoom, PERSON_ZOOM), padding: frame.padding, duration });
+  };
+  // Everyone back in view in one tap (Nova, Dec 23 and Dec 31), as the map first opened: the others, since Center on me
+  // is right beside it for you.
+  const seeEveryone = () => {
+    touched.current = frameFor;
+    following.current = false;
+    const duration = reduceMotion ? 0 : 600;
+    const frame = cameraFrame(pinned.map((person) => person.spot as LiveSpot), paddingAt(sheetIndex));
+    if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration });
+    else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration });
   };
   // Back closes someone's page, then folds an opened-up list down, before it leaves the map; only while the map is the
   // tab in front.
@@ -1519,6 +1561,7 @@ export default function MapHome() {
                         pilePins.filter((other) => other.id !== person.member.uid).map((other) => ({ lat: other.lat, lng: other.lon })),
                         zoom,
                       );
+                    const mps = speedFor(person);
                     return (
                       <LiveDotPin
                         key={`${person.member.uid}${isTapped ? ':tapped' : ''}`}
@@ -1528,8 +1571,13 @@ export default function MapHome() {
                         lookKey={`${pinsKey}:${pinLook({ ...person, photo: pinPhotoState(photos[person.member.uid] ?? null, readyPhotos, pinsReady) })}:${place?.key ?? ''}:${isTapped ? (below ? 'b' : 'a') : ''}`}
                         onPress={() => pressPin(person)}
                       >
-                        <PinWithPlace place={place} label={isTapped ? (below ? 'below' : 'above') : null}>
-                          <View accessibilityLabel={place ? `${pinLabel(person)}, at ${place.name}` : pinLabel(person)}>
+                        <PinWithPlace
+                          place={place}
+                          label={isTapped ? (below ? 'below' : 'above') : null}
+                          speed={mps === null ? null : formatSpeed(mps, units)}
+                          isSpeedAbove={mps !== null && markAbove({ lat: spot.lat, lon: spot.lon }, pilePins.filter((other) => other.id !== id), zoom)}
+                        >
+                          <View accessibilityLabel={`${pinLabel(person)}${spokenFor(mps)}${place ? `, at ${place.name}` : ''}`}>
                             <PersonAvatar
                               uid={person.member.uid}
                               name={person.name}
@@ -1556,6 +1604,7 @@ export default function MapHome() {
               // A pile at a place keeps that place's icon tucked under it, as one pin would (pick D): the place's own
               // icon is hidden while people are there, so without it the place would vanish under the pile.
               const pilePlace = placeOf({ lat: pile.center[1], lon: pile.center[0] });
+              const together = pileSpeed(pile);
               return (
                 <RefreshingPin
                   key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook({ ...byUid[id], photo: pinPhotoState(photos[id] ?? null, readyPhotos, pinsReady) }) : `me:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`)).join('|')}:${words ?? ''}:${pilePlace?.key ?? ''}`}
@@ -1563,12 +1612,19 @@ export default function MapHome() {
                   lngLat={pile.center}
                   onPress={() => tapPile(pile)}
                 >
-                  <PinWithPlace place={pilePlace}>
+                  <PinWithPlace
+                    place={pilePlace}
+                    speed={together === null ? null : formatSpeed(together, units)}
+                    isSpeedAbove={
+                      together !== null &&
+                      markAbove({ lat: pile.center[1], lon: pile.center[0] }, pilePins.filter((other) => !pile.ids.includes(other.id)), zoom)
+                    }
+                  >
                     <View
                       testID='pin-pile'
                       collapsable={false}
                       accessibilityRole='button'
-                      accessibilityLabel={`${pile.ids.length} people here${pilePlace ? `, at ${pilePlace.name}` : ''}: ${listNames(names)}. Tap to see each one.`}
+                      accessibilityLabel={`${pile.ids.length} people here${pilePlace ? `, at ${pilePlace.name}` : ''}${spokenFor(together)}: ${listNames(names)}. Tap to see each one.`}
                       style={styles.pileTouch}
                       onLayout={(event) => {
                         const width = Math.round(event.nativeEvent.layout.width);
@@ -1604,7 +1660,7 @@ export default function MapHome() {
                   key={`${key}:${id}`}
                   testID={id === ME ? 'pile-person-me' : `pile-person-${person?.member.uid}`}
                   accessibilityRole='button'
-                  accessibilityLabel={person ? `${pinLabel(person)}. Open their page` : 'You'}
+                  accessibilityLabel={person ? `${pinLabel(person)}${spokenFor(speedFor(person))}. Open their page` : 'You'}
                   onPress={() => (person ? pressPin(person) : pressMe())}
                   style={[styles.pileButton, { left: x - OPEN_BUTTON_PT / 2, top: y - OPEN_BUTTON_PT / 2 }]}
                 >
@@ -1638,7 +1694,11 @@ export default function MapHome() {
               const cos = Math.cos(marker.angle);
               const sin = Math.sin(marker.angle);
               // The arrow touches the pill where the line from its middle along the arrow leaves it, pointing out.
-              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea, undefined, [sideColumn, ...pinBoxes]);
+              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea, undefined, [
+                sideColumn,
+                ...(showsEveryone && everyoneAbove ? [everyoneBox] : []),
+                ...pinBoxes,
+              ]);
               const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
               return (
                 <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
@@ -1678,6 +1738,15 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-tiles' style={styles.probe}>
             {tilesDrawn ? 'tiles drawn' : 'tiles loading'}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          // The speed on each pin, which a screens flow can't read off the map (Android draws pins as pictures).
+          <Text testID='map-speeds' style={styles.probe}>
+            {pinned
+              .map((person) => ({ name: person.name ?? person.member.uid, mps: speedFor(person) }))
+              .map(({ name, mps }) => `${name}:${mps === null ? 'no speed' : formatSpeed(mps, units)}`)
+              .join(' ') || 'no pins'}
           </Text>
         ) : null}
         {__DEV__ ? (
@@ -1826,7 +1895,7 @@ export default function MapHome() {
         {/* The map's own corner: the credit OpenStreetMap asks for, and Center on me, riding just above the sheet. */}
         <Animated.View
           pointerEvents={sheetIndex === TOP_SNAP ? 'none' : 'box-none'}
-          style={[styles.ridesOnSheet, ridesOnSheet]}
+          style={[styles.ridesOnSheet, showsEveryone && everyoneAbove && styles.ridesTall, ridesOnSheet]}
         >
           <Pressable
             ref={creditRef}
@@ -1836,7 +1905,26 @@ export default function MapHome() {
           >
             <Text className='font-sans text-muted-foreground text-[11px]'>© OpenStreetMap · OpenMapTiles · OpenFreeMap</Text>
           </Pressable>
-          <Animated.View pointerEvents={centerIsClear ? 'auto' : 'none'} style={[styles.center, centerFades]}>
+          <Animated.View
+            pointerEvents={centerIsClear ? 'box-none' : 'none'}
+            className={everyoneAbove ? 'gap-2' : 'flex-row gap-2'}
+            style={[styles.center, centerFades]}
+          >
+            {showsEveryone ? (
+              <Animated.View style={everyoneAbove ? everyoneFades : undefined}>
+                <Pressable
+                  ref={everyoneRef}
+                  testID='map-see-everyone'
+                  accessibilityRole='button'
+                  accessibilityLabel='See everyone'
+                  hitSlop={2}
+                  onPress={seeEveryone}
+                  className='bg-popover border-border h-11 w-11 shrink-0 items-center justify-center rounded-full border'
+                >
+                  <EveryoneIcon color={ink} />
+                </Pressable>
+              </Animated.View>
+            ) : null}
             <Pressable
               ref={centerRef}
               accessibilityRole='button'
@@ -1890,7 +1978,6 @@ export default function MapHome() {
               <PersonPage
                 uid={openPerson.member.uid}
                 name={openPerson.name}
-                photo={photos[openPerson.member.uid] ?? null}
                 level={openPerson.member.level}
                 freshness={openPerson.freshness}
                 spot={openPerson.spot}
@@ -1901,8 +1988,7 @@ export default function MapHome() {
                 liveLine={openPerson.liveLine}
                 saving={openPerson.saving}
                 mayNeedOpening={openPerson.mayNeedOpening}
-                // How far away they are has its own card on the page.
-                whereLine={whereOf(openPerson, () => null)}
+                whereLine={whereOf(openPerson)}
                 place={openPerson.access === 'street' && openPerson.spot ? placeAt(openPerson.spot, circlePlaces) : null}
                 somewhere={somewhereNew({
                   cid: circle?.cid ?? null,
@@ -2040,6 +2126,7 @@ export default function MapHome() {
                   liveLine={person.liveLine}
                   saving={person.saving}
                   whereLine={person.where}
+                  spokenSpeed={spokenFor(speedFor(person))}
                   onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
                 />
               )}
@@ -2103,6 +2190,8 @@ export default function MapHome() {
 // Rounded 28pt at the top with the 40×5 handle and no shadow, as the shared Sheet draws it.
 /** The column of round buttons down the right side: 44pt buttons, 16pt from the edge, and room around them. */
 const SIDE_COLUMN_PT = 72;
+/** From one round button to the next in a column: 44pt and an 8pt gap. */
+const SIDE_STEP_PT = 52;
 
 const styles = StyleSheet.create({
   // Read by Maestro, never seen: a line too small and faint to show, in development builds only.
@@ -2146,37 +2235,58 @@ const styles = StyleSheet.create({
     // With larger text the credit wraps and shrinks, and Center on me keeps its size beside it (OnePlus 12, Dec 25).
     columnGap: 8,
   },
+  // With See everyone above Center on me, the row starts one step higher, so its bottom stays where it was.
+  ridesTall: { top: -(RIDE_HEIGHT + SIDE_STEP_PT) },
 });
 
 /**
  * A person's pin with the place they're at (owner's pick D, Dec 25): the pin at full size, the place's icon tucked under
  * it, and once tapped, the place's name in a label above it (or below, to keep clear of someone else). Space is kept on
  * the other side too, so the pin itself stays centred on the person's spot.
+ * How fast they go sits beside the place's icon, or above the pin when someone else's pin is right below.
  */
 function PinWithPlace({
   place,
   label = null,
+  speed = null,
+  isSpeedAbove = false,
   children,
 }: {
   place: VisiblePlace | null;
   label?: 'above' | 'below' | null;
+  speed?: string | null;
+  isSpeedAbove?: boolean;
   children: ReactNode;
 }) {
-  if (!place) return <>{children}</>;
-  const tag = (
+  const { fontScale } = useWindowDimensions();
+  // Always the same views around the picture, so it is never made again as they start and stop moving.
+  const tag = place ? (
     <View testID='map-place-label' className='bg-popover border-border max-w-[200px] rounded-xl border px-3 py-1.5'>
       <Text numberOfLines={1} className='text-foreground font-sans-bold text-sm'>
         {place.name}
       </Text>
     </View>
-  );
-  const space = <View style={{ height: label ? LABEL_SPACE : TAB_SPACE }} />;
+  ) : null;
+  const mark = speed === null ? null : <SpeedMark text={speed} />;
+  // A tapped pin's label has its own side worked out, so the speed stays below it.
+  const goesAbove = mark !== null && isSpeedAbove && !label;
+  const markRoom = mark === null ? 0 : markHeight(fontScale) - MARK_TUCK_PT;
+  const under = Math.max(place ? TAB_SPACE : 0, goesAbove ? 0 : markRoom);
+  // The same room on both sides keeps the picture on their spot.
+  const room = Math.max(goesAbove ? markRoom : 0, under + (label ? LABEL_SPACE - TAB_SPACE : 0));
   return (
     <View className='items-center'>
-      {label === 'above' ? <View style={{ height: LABEL_SPACE, justifyContent: 'flex-end' }}>{tag}</View> : space}
+      <View className='z-10 items-center justify-end' style={{ height: room }}>
+        {label === 'above' ? tag : goesAbove ? <View style={{ marginBottom: -MARK_TUCK_PT }}>{mark}</View> : null}
+      </View>
       {children}
-      <PlaceTab kind={place.kind} />
-      {label === 'below' ? <View style={{ height: LABEL_SPACE - TAB_SPACE, justifyContent: 'flex-start' }}>{tag}</View> : label ? <View style={{ height: LABEL_SPACE - TAB_SPACE }} /> : null}
+      <View className='items-center' style={{ height: room }}>
+        <View className='flex-row items-start gap-1' style={{ height: under }}>
+          {place ? <PlaceTab kind={place.kind} /> : null}
+          {mark && !goesAbove ? <View style={{ marginTop: -MARK_TUCK_PT }}>{mark}</View> : null}
+        </View>
+        {label === 'below' ? tag : null}
+      </View>
     </View>
   );
 }

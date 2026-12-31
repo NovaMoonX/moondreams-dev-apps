@@ -112,6 +112,7 @@ jobs:
       - run: npm run live-dot:check
       # The line under each name on the map's list: places, roads and speed, "Near you", towns, miles, levels (src/map/whereLine.ts).
       - run: npm run -s where-line:check
+      - run: npm run -s speed-mark:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.
       - run: npm run stopped:check
       # ciPowerSave.sh with a stand-in phone, so a slip in it shows before a phone run (#2051).

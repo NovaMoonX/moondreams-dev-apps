@@ -7,7 +7,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -24,6 +23,8 @@ import { remakeAfterLoad } from '@/live/liveDot';
 // Dec 25), so the picture is now only ever retaken through refresh().
 
 const PinRefreshContext = createContext<(() => void) | null>(null);
+/** The same picture-again, without making the pin again: for words inside a pin that change while it's on show. */
+const PinRedrawContext = createContext<(() => void) | null>(null);
 
 /** Gives the pin inside it a way to have Android picture it again. */
 export function PinRefreshProvider({
@@ -45,26 +46,38 @@ export function PinRefreshProvider({
     },
     [],
   );
-  const refresh = useCallback(() => {
+  const redraw = useCallback(() => {
     // Once now, and again a moment later, since an image can draw a frame after it reports loaded.
     waiting.current.frames = [...waiting.current.frames.slice(-4), requestAnimationFrame(() => annotation.current?.refresh())];
     waiting.current.timers = [...waiting.current.timers.slice(-4), setTimeout(() => annotation.current?.refresh(), 300)];
+  }, [annotation]);
+  const refresh = useCallback(() => {
+    redraw();
     onLoaded?.();
-  }, [annotation, onLoaded]);
+  }, [redraw, onLoaded]);
   // The first picture can also be taken before the pin's own views have drawn (in 0.1.4 your own pin showed as a plain
   // circle with no initial), so each pin is pictured again once just after it appears.
   useEffect(() => {
     const again = setTimeout(() => annotation.current?.refresh(), 500);
     return () => clearTimeout(again);
   }, [annotation]);
-  const value = useMemo(() => refresh, [refresh]);
-  return <PinRefreshContext.Provider value={value}>{children}</PinRefreshContext.Provider>;
+  return (
+    <PinRefreshContext.Provider value={refresh}>
+      <PinRedrawContext.Provider value={redraw}>{children}</PinRedrawContext.Provider>
+    </PinRefreshContext.Provider>
+  );
 }
 
 /** The pin's refresh, or nothing outside a map pin (the list, the components screen). */
 export function usePinRefresh(): () => void {
   const refresh = useContext(PinRefreshContext);
   return refresh ?? noop;
+}
+
+/** Pictures the pin again after its words change, or nothing outside a map pin. */
+export function usePinRedraw(): () => void {
+  const redraw = useContext(PinRedrawContext);
+  return redraw ?? noop;
 }
 
 function noop() {}
