@@ -7,4 +7,3 @@ appId: dev.moondreams.waybi
 - runScript: 20-places.js
 - runScript: 30-live.js
 - runScript: 50-alerts.js
-- runScript: 60-history.js

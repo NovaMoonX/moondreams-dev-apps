@@ -1144,7 +1144,8 @@ export default function MapHome() {
         .then(([points, center, credit, news]) => {
           const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
           const covers = [
-            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
+            // The top controls and the cards under them (the new place card, Share your day).
+            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: topCovered } as Box | null },
             // The sheet only covers the map below its top edge while it rests there; at the top rest the map is hidden.
             { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
             // You, Add someone and Report a problem down the right side, which reach below the top controls (on the OnePlus 12
@@ -1166,7 +1167,7 @@ export default function MapHome() {
           // under no cover and 56pt from every pin (on the OnePlus 12 at large text the pile's height met the top controls,
           // and the tap opened Report a problem, #2022's run).
           const away = pileAt && pileAt.x > mapSize.width / 2 ? 0.12 : 0.88;
-          const clearY = controlsBottom + 32;
+          const clearY = topCovered + 32;
           const emptyAt = pileAt
             ? ([
                 [mapSize.width * away, pileAt.y],

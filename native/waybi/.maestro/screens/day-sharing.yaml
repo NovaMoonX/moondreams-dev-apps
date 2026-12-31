@@ -4,6 +4,8 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: lib/start.yaml
+# The day's own seed, here only: its three places of the person's own would push other flows' places out of view.
+- runScript: lib/60-history.js
 - runScript: lib/day-sharing.js
 - openLink: waybi://history
 - extendedWaitUntil:
