@@ -85,7 +85,7 @@ No AI is part of this. The sheet never holds a name or what someone wrote, becau
 
 ### Reading reports
 
-Open the **Waybi reports** folder or its sheet in Drive. Each row links to the report's file and picture. The **Reports** tab is the server's: a status typed there changes nothing for the person and is put back at night.
+Open the **Waybi reports** folder or its sheet in Drive. The sheet's first tab, **How to use**, has the short version of this page. In **Reports**, each row links to the report's file and picture. The **Reports** tab is the server's: a status typed there changes nothing for the person and is put back at night.
 
 ### Answering someone
 
@@ -97,6 +97,8 @@ In the sheet's **Answers** tab, on an empty row:
 4. Tick **Send it**.
 
 It goes out within about 10 minutes, and the person is notified. The tick comes off, and **What happened** says when it was sent or why it couldn't be. The words stay in the sheet's history, so an answer never names a person or a place.
+
+**What not to change:** the names of the **Reports** and **Answers** tabs, the words in their top row, and the order of their columns. The server looks for them by name and place. Widths, colors and filters are fine to change.
 
 ### Setting Being fixed or Fixed
 
