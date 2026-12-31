@@ -1,12 +1,10 @@
-# Each tab opened and gone back to, on a phone filled like one used for weeks (scripts/ciLoadTime.sh reads the times the
-# app logs, src/debug/loadTime.ts). Nova, Dec 31: going back to the Map tab was slow on his phone, every other tab
+# Each tab opened and gone back to, on a phone filled like one used for weeks, after tab-loads-setup.yaml and the kept
+# spots (scripts/ciLoadTime.sh starts Waybi afresh and reads the times the app logs, src/debug/loadTime.ts). Nova, Dec 31: going back to the Map tab was slow on his phone, every other tab
 # quick; an empty test phone would pass, so it starts from the screens' made-up data plus a used phone's
 # (screens/lib/used-phone.js). Map is open from the start, so every tap on it is a return; Places and Sharing each get
 # a first open and returns.
 appId: dev.moondreams.waybi
 ---
-- runFlow: ../screens/lib/start.yaml
-- runScript: ../screens/lib/used-phone.js
 - extendedWaitUntil:
     visible:
       id: map-screen
