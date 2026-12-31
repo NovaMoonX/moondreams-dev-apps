@@ -1,0 +1,26 @@
+{
+  "about": "Limits for scripts/ciLoadTimes.py check, in ms on the CI emulator's development build. addedMs: how much slower a tab may be with a used phone's 20,000 kept spots than a fresh phone's, in the same run (the emulator's own speed cancels out); it fails when addedFails is true. limitMs: a loose ceiling for either. Set from #2078's two runs on Dec 31 (tap to map fully drawn, middle of each size's returns against its fresh phone's): 0.1.8's way +1054 and +1541 ms on the regular phone and at least +1088 ms on every size in the final run; #2078's way +460 ms at most. 750 sits between them. Lower addedMs and limitMs once the paused map (#2113) lands. release holds the middles of the last release's run (its load-times.json), copied in by each release.",
+  "limitMs": {
+    "first": 16000,
+    "return": 6000
+  },
+  "addedMs": {
+    "return": 750
+  },
+  "slowerThanRelease": {
+    "factor": 1.5,
+    "addedMs": 300
+  },
+  "expect": [
+    "map return",
+    "places first",
+    "places return",
+    "sharing first",
+    "sharing return"
+  ],
+  "release": {
+    "version": "",
+    "loads": {}
+  },
+  "addedFails": true
+}

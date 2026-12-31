@@ -51,19 +51,8 @@ DEADLINE=$(( ${STARTED:-$(date +%s)} + (${LIMIT_MINUTES:-40} - 6) * 60 ))
 # failure. Airplane mode left on is put right; Metro not answering is named as Metro.
 # Fd 3 is the job's own log: flows' output often goes to their maestro.log, and a Metro error must show in the job.
 exec 3>&1
-metro_ready() {
-  local name=$1 i
-  if [ "$(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" = 1 ]; then
-    echo >&3 "::warning::Airplane mode was still on before $name (a flow before it stopped midway): turning it off."
-    adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
-    for i in $(seq 1 15); do adb shell ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && break; sleep 2; done
-  fi
-  if ! curl -sf --max-time 10 http://127.0.0.1:8081/status | grep -q running; then
-    echo >&3 "::error::Metro, the server the test build loads Waybi from, isn't answering before $name: this run can't test the app, and says nothing about Waybi."
-    tail -n 30 "${RUNNER_TEMP:-/tmp}/metro.log" >&3 2>/dev/null || true
-    return 1
-  fi
-}
+# shellcheck source=ciMetroReady.sh
+source scripts/ciMetroReady.sh
 # mtest <name> <maestro test arguments...>: maestro test with that limit. Exit 124 means the flow was stopped, 125 that it
 # never started (no time left).
 mtest() {
@@ -226,6 +215,13 @@ if runs core && [ "${OPEN_TIME:-false}" = true ]; then
   echo "::group::How long opening Waybi takes"; open_time; rc=$?; echo "::endgroup::"
   [ "$rc" -eq 0 ] || status=1
 fi
+# How long each tab takes to show, opened and gone back to, a fresh phone against a used one (scripts/ciLoadTime.sh), in
+# its own part beside core on every PR that runs core's flows.
+if runs loads; then
+  source scripts/ciLoadTime.sh
+  echo "::group::How long each tab takes to show"; load_time; rc=$?; echo "::endgroup::"
+  [ "$rc" -eq 0 ] || status=1
+fi
 # Screens in light and dark (.maestro/screens/, README there): each flow a PR adds or changes there, or every one with
 # the all-screens label, runs once with the phone light and once dark. Each starts from a fresh install
 # with the made-up data (lib/start.yaml), so one screen's flow failing doesn't stop the next. Its screenshots go to .qa/ci/screens as
@@ -258,6 +254,36 @@ fi
 # Free memory and disk, printed before each screens flow, so a runner that drops late in the job shows the trend up to
 # the moment it stopped (#1882, Dec 25: two screens runs lost their runner with no log).
 resources() { echo "Runner: $(free -m | awk '/^Mem:/{print $7" MB of "$2" MB free"}'), disk $(df -h / | awk 'NR==2{print $4" free"}')."; }
+# Fails when a map control isn't fully on screen: "Center on me" was pushed past the right edge on the owner's OnePlus 12
+# at her larger text (Dec 25, 0.1.4's release PR), and no flow caught it because the button was still in the app's
+# tree. Reads the control's bounds and the screen's size from Android, not from the app.
+map_controls_on_screen() {
+  local dev=$1 size w h xml bounds ok=0 x1 y1 x2 y2 control
+  size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+  w=${size%x*}; h=${size#*x}
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  xml=$(adb exec-out cat /sdcard/ui.xml)
+  for control in "Center on me"; do
+    bounds=$(grep -oE "content-desc=\"$control\"[^>]*bounds=\"\[[0-9-]+,[0-9-]+\]\[[0-9-]+,[0-9-]+\]\"" <<< "$xml" |
+      grep -oE '\[[0-9-]+,[0-9-]+\]\[[0-9-]+,[0-9-]+\]' | tail -1)
+    if [ -z "$bounds" ]; then
+      echo "::error::\"$control\" wasn't on the map screen on $dev."
+      echo "**$control** wasn't on the map screen on $dev." >> "$OUT/screens/$FAILS_NAME"
+      ok=1; continue
+    fi
+    read -r x1 y1 x2 y2 <<< "$(tr -c '0-9-' ' ' <<< "$bounds")"
+    # The button is round, so Android clipping it at an edge shows as narrower than tall (on the OnePlus 12 only a
+    # sliver was left). Inside the screen and about as wide as tall means fully on screen.
+    if [ "$x1" -lt 0 ] || [ "$y1" -lt 0 ] || [ "$x2" -gt "$w" ] || [ "$y2" -gt "$h" ] || [ $((x2 - x1)) -lt $((y2 - y1 - 4)) ]; then
+      echo "::error::\"$control\" is cut off on $dev: $bounds on a ${w}x${h} screen."
+      echo "**$control** is cut off on $dev ($bounds on a ${w}x${h} screen)." >> "$OUT/screens/$FAILS_NAME"
+      ok=1
+    else
+      echo "\"$control\" fully on screen on $dev: $bounds on a ${w}x${h} screen."
+    fi
+  done
+  return "$ok"
+}
 # What's on screen, as text, for the job output: a failed step names only the line it stopped at.
 # Fails when a tab label's bottom edge is below the top of Android's own navigation bar (three buttons or the gesture
 # bar), read from the window manager rather than from the app, so a wrong inset in the app can't pass it (owner, Dec 24:
@@ -357,6 +383,19 @@ phone_setup() {
   while IFS= read -r line; do
     timeout 20 adb shell $line < /dev/null > /dev/null 2>&1 || echo "::warning::$1: ci-phone-$when step failed: $line"
   done < <(sed -n "s/^# ci-phone-$when: //p" "$file")
+  # And a script run here, from native/waybi, for what adb shell alone can't do (Dec 31): only the lines named below,
+  # never one with "..". A failed one fails the flow's run; RUNOUT is the run's folder, for its files.
+  #   # ci-host-after: bash scripts/ciMapReturn.sh   times the Map tab with 20,000 spots kept (map-return.yaml)
+  local rc=0
+  while IFS= read -r line; do
+    case "$line" in
+      *..*) echo "::error::$1: ci-host-$when line refused: $line"; rc=1; continue ;;
+      'bash scripts/ciMapReturn.sh') ;;
+      *) echo "::error::$1: ci-host-$when line refused: $line"; rc=1; continue ;;
+    esac
+    RUNOUT="$3" timeout 900 $line < /dev/null || { echo "::error::$1: ci-host-$when step failed: $line"; rc=1; }
+  done < <(sed -n "s/^# ci-host-$when: //p" "$file")
+  return "$rc"
 }
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
@@ -418,7 +457,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     since=$(phone_clock)
     screens_mtest "$name" "$runout" "$mode" "$since"
     rc=$?
-    phone_setup "$name" after
+    phone_setup "$name" after "$runout" || { [ "$rc" -eq 0 ] && rc=1; }
     cat "$runout/maestro.log"
     echo "::endgroup::"
     if [ "$rc" -eq 125 ]; then
@@ -432,6 +471,9 @@ if [ ${#screens[@]} -gt 0 ]; then
     fi
     # Its screenshots, named for the flow and the mode; Maestro's own failure shots stay in the run's files.
     nav_after "$name" "$mode" "$since"
+    # How long each screen the flow opened took to show (src/debug/loadTime.ts), on the Pixel 7 only, so runs compare:
+    # a PR that changes a screen shows its first open and return from here (its "**Load time:**" line).
+    adb logcat -d -T "$since" 2>/dev/null | grep -oE '\[load\] [^ ]+ (first|return) [0-9]+ ms' >> "$OUT/screens/load-lines-$PART.txt" || true
     while IFS= read -r shot; do
       mv "$shot" "$OUT/screens/${name}--$(basename "$shot" .png)--$mode.png"
     done < <(flow_shots .maestro/screens "$runout" -not -path '*/after-theme/*')
@@ -502,7 +544,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     since=$(phone_clock)
     screens_mtest "$name" "$runout" "$dev" "$since"
     rc=$?
-    phone_setup "$name" after
+    phone_setup "$name" after "$runout" || { [ "$rc" -eq 0 ] && rc=1; }
     cat "$runout/maestro.log"
     echo "::endgroup::"
     if [ "$rc" -eq 125 ]; then
@@ -514,6 +556,11 @@ if [ ${#screens[@]} -gt 0 ]; then
       adb exec-out screencap -p > "$OUT/screens/${name}--stopped--$dev.png"
       echo "::group::On screen when $name stopped ($dev)"; on_screen; echo "::endgroup::"; app_log "${name:-the flow}"
       crash_log "$name on $dev"
+    fi
+    # The home flow ends on the map: check its controls are fully on screen (OnePlus 12 at larger text, Dec 25).
+    if [ "$name" = home ] && [ "$rc" -eq 0 ] && ! map_controls_on_screen "$dev"; then
+      status=1
+      adb exec-out screencap -p > "$OUT/screens/home--map-control-cut--$dev.png"
     fi
     # The tab bar flow ends on Sharing with the bar showing: check its labels against where Android draws its own bar.
     if [ "$name" = tab-bar ] && [ "$rc" -eq 0 ] && ! tab_labels_clear "$dev"; then

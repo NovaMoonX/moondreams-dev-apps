@@ -59,6 +59,7 @@ jobs:
       - run: npm run react:check
       # Alerts about someone and about you: what each screen lists and what a choice writes (src/data/alertsModel.ts).
       - run: npm run alerts:check
+      - run: npm run stop-shares:check
       # Ask to check in as the app reads it: the record's ask times and the ask's reply (src/data/checkIns.ts).
       - run: npm run checkins:check
       # Directions and the words at the top of a person's page (src/lib/directions.ts, src/person/).
@@ -102,6 +103,8 @@ jobs:
       - run: npm run levels:check
       # A person's day as stops and trips from their kept points, on a fixed clock.
       - run: npm run history:check
+      - run: npm run -s day:check
+      - run: npm run -s day-map:check
       # A problem report: when a shake counts, that no location, name or id can go, reports waiting for a signal (src/reports/).
       - run: npm run -s reports:check
       # Who must update now: the store-wide version at once, the Play version only once Google Play has the update (#1935).
@@ -110,6 +113,8 @@ jobs:
       - run: npm run live:check
       # What a viewer sees of a Live sharer: who is read, the Live label windows, slowed and paused, on a fixed clock.
       - run: npm run live-dot:check
+      # The travel sign on a pin: the phone was sure, the speed fits, under 2 minutes old, Live or On the map only.
+      - run: npm run travel-sign:check
       # The line under each name on the map's list: places, roads and speed, "Near you", towns, miles, levels (src/map/whereLine.ts).
       - run: npm run -s where-line:check
       # A spot's stopped reasons are one list in the rules, the app and both trackers.

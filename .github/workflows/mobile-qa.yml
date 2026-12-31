@@ -35,6 +35,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -60,6 +61,7 @@ jobs:
       run-screens-8: ${{ steps.parts.outputs.run-screens-8 }}
       run-screens-9: ${{ steps.parts.outputs.run-screens-9 }}
       run-screens-10: ${{ steps.parts.outputs.run-screens-10 }}
+      run-screens-11: ${{ steps.parts.outputs.run-screens-11 }}
       # How many screens runners share the screens runs (scripts/ciScreensPlan.py), 0 when none run.
       screens-runners: ${{ steps.parts.outputs.screens-runners }}
       run-places: ${{ steps.parts.outputs.run-places }}
@@ -69,6 +71,7 @@ jobs:
       run-power-save-moved: ${{ steps.parts.outputs.run-power-save-moved }}
       run-live-doze: ${{ steps.parts.outputs.run-live-doze }}
       run-more: ${{ steps.parts.outputs.run-more }}
+      run-loads: ${{ steps.parts.outputs.run-loads }}
       wait-checks: ${{ steps.parts.outputs.wait-checks }}
       not-run: ${{ steps.parts.outputs.not-run }}
       # An earlier commit's passed run that still counts, when only docs changed since (scripts/ciCarry.sh).
@@ -265,7 +268,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # core, screens, screens-2, live, places and more, plus screens-3 to screens-10 when the screens plan needs them
+        # core, screens, screens-2, live, places, more and loads, plus screens-3 to screens-11 when the screens plan needs them
         # (scripts/ciParts.sh, scripts/ciScreensPlan.py).
         part: ${{ fromJSON(needs.changes.outputs.parts) }}
     # A part with nothing to run says so in its check's name, so a skip never reads as a pass.
@@ -331,6 +334,14 @@ jobs:
       - name: Check a part fails when it didn't run what it was given
         if: env.RUN == 'true'
         run: bash scripts/ciPlannedTest.sh
+      # Metro must answer from the phone too before each flow (core on #2022, Dec 30).
+      - name: Check Metro is reached from the runner and the phone
+        if: env.RUN == 'true'
+        run: bash scripts/ciMetroReadyTest.sh
+      # A tab slow to show fails core, and one much slower than the last release is named (Nova, Dec 31).
+      - name: Check the tabs' load times are held to their limits
+        if: env.RUN == 'true'
+        run: bash scripts/ciLoadTimesTest.sh
       # The CPU sampler (core and screens) can't fail a part by itself, and a crash still fails its part.
       - name: Check the CPU sampler
         if: env.RUN == 'true'
@@ -601,6 +612,7 @@ jobs:
     needs: waybi-android-flows
     if: always() && !cancelled() && github.event_name == 'pull_request' && needs.waybi-android-flows.outputs.outcome != 'skipped' && needs.waybi-android-flows.outputs.outcome != 'carried'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write

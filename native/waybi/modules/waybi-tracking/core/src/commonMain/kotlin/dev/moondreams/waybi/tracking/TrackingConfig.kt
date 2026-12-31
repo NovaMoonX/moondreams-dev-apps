@@ -20,8 +20,19 @@ data class TrackingConfig(
     val roughAccuracyM: Double = 2_000.0,
     /** When the app opens, or tracking picks up again, after [staleAfterMs] with no fix: high accuracy this long. */
     val freshAfterGapMs: Long = 60_000,
-    /** The longest wait between those windows while no good fix comes (they double from [staleAfterMs]: 20, 40, 80 min...). */
-    val maxGapWindowWaitMs: Long = 4 * 3_600_000L,
+    /**
+     * The longest wait between those windows while no good fix comes (they double from [staleAfterMs]: 20, then 40 min).
+     * It was 4 hours, so a night with no location (Dec 31: 2:45 to 6:36 AM on a OnePlus 12 at rest) tried only a few
+     * times; at 40 min a still phone tries again within the hour.
+     */
+    val maxGapWindowWaitMs: Long = 40 * 60_000L,
+    /**
+     * A window after a gap that nobody opened the app for: this long in all, balanced power (Wi-Fi and cell, the
+     * cheap way) first and high accuracy (GPS) only for the last [gapGpsMs] if no good fix has come by then. A good
+     * fix ends it early. Opening the app keeps [freshAfterGapMs] of high accuracy straight away.
+     */
+    val gapWindowMs: Long = 120_000,
+    val gapGpsMs: Long = 60_000,
     /** A jump implying a faster speed than this, beyond both samples' accuracy, is ignored. */
     val maxPlausibleSpeedMps: Double = 70.0,
     /** The jump check only compares against a fix this recent. */
@@ -42,6 +53,12 @@ data class TrackingConfig(
     val minMovingSpeedMps: Double = 0.8,
     val movingActivityConfidence: Int = 70,
     val stillActivityConfidence: Int = 80,
+    /** The travel sign on a pin needs the sensor at least this sure (Android's DetectedActivity confidence)... */
+    val travelConfidence: Int = 75,
+    /** ...and saying the same thing without a break for this long. */
+    val travelSureMs: Long = 30_000,
+    /** A trip's travel sign is kept through a stop only while Live updates keep coming at least this often. */
+    val travelKeepMs: Long = 120_000,
     /** Staying inside this circle for [stopDwellMs] ends a trip. */
     val stopRadiusM: Double = 60.0,
     val stopDwellMs: Long = 180_000,

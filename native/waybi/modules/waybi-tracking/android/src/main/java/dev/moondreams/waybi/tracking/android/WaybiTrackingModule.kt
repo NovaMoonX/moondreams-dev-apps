@@ -133,6 +133,12 @@ class WaybiTrackingModule : Module() {
             TrackingController.pointsBetween(fromMs.toLong(), toMs.toLong(), limit.coerceIn(1, 20_000))
         }
 
+        // When spots were kept, thinned, to see whether sharing stopped (src/sharingGap).
+        Function("getSpotTimes") { fromMs: Double, toMs: Double, thinMs: Double ->
+            TrackingController.init(context)
+            TrackingController.spotTimes(fromMs.toLong(), toMs.toLong(), thinMs.toLong()).map { it.toDouble() }
+        }
+
         // The test screen's battery log, newest first.
         Function("getBatteryLog") { sinceMs: Double, limit: Int ->
             TrackingController.init(context)
@@ -164,6 +170,8 @@ class WaybiTrackingModule : Module() {
         // they share with someone (src/tracking/powerSaveNotice.ts works it out from their circles and shares).
         Function("getPowerSaveNotice") { PowerSaveNotice.isOn(context) }
         Function("setPowerSaveNotice") { on: Boolean -> PowerSaveNotice.setOn(context, on) }
+        // The travel sign on this person's pin: their own switch, so an off sends no `travel` at all (#1786).
+        Function("setTravelSign") { on: Boolean -> LiveUploader.setTravelSign(context, on) }
         Function("setDevicePath") { path: String? -> PowerSaveNotice.setDevicePath(context, path) }
         Function("setSharingWindow") { fromMs: Double, untilMs: Double ->
             fun asMs(v: Double) = if (v.isFinite()) v.toLong() else if (v > 0) Long.MAX_VALUE else 0L

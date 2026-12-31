@@ -25,6 +25,6 @@ The **Galaxy Fold 8 is the baseline foldable**: checked folded (its cover screen
 
 ## Checks
 
-- Waybi: `npm run bars:check` (in Mobile checks) holds the tab bar's height to its contents at each text size, every screen to `Screen`, and nothing pinned to the bottom edge outside the shared pieces.
+- Waybi: `npm run bars:check` (in Mobile checks) holds the tab bar's height to its contents at each text size, every screen to `Screen`, nothing pinned to the bottom edge outside the shared pieces, and the fade on every scroll area.
 - Waybi's keyboard check: `.maestro/screens/keyboard-fields.yaml` types into each field with answers or a button under it and, with the keyboard still up, checks they're on screen. It runs on the folded Fold 8 whenever a PR runs screens flows. A new field like that adds its step there.
 - On the CI emulator: a Fold 8 folded and unfolded profile and a three-button pass are the ci lane's to add to `mobile-qa.yml`; until then the build lane checks a screen change on an emulator sized to each (`adb shell wm size` and `wm density`) and with three-button navigation (`adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton`).

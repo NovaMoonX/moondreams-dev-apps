@@ -196,5 +196,9 @@
  },
  "your-places": {
   "light": 2.0
+ },
+ "travel-sign": {
+  "light": 2.1,
+  "device": 2.0
  }
 }

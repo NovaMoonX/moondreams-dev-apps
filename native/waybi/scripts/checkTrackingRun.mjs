@@ -271,6 +271,9 @@ check(
       !text.includes('40.7127'),
       'an unrounded latitude reached the file',
     );
+    // The file says what each battery row's reason means, the gap window rows included (Dec 31).
+    for (const reason of ['gap.asked', 'gap.fix', 'gap.nothing', 'gap.turnedAway.<why>', ':saver'])
+      assert.ok(file.batteryLogReasons[reason], `no description for ${reason}`);
   },
 );
 

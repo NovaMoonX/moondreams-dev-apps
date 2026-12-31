@@ -80,6 +80,8 @@ const cases = [
     // Each of these uses only the signed-in person's own level or break, so there is nothing to give away.
     const own = new Set([
       'app/circles/[cid].tsx',
+      'app/share-day.tsx',
+      'history/WhoSeesYourDay.tsx',
       'app/circles/[cid]/sees.tsx',
       'app/onboarding/ready.tsx',
       'app/places/[key].tsx',
@@ -97,6 +99,12 @@ const cases = [
         return readsMembers && usesLevel && !/\basSeen\(/.test(text);
       });
     assert.deepEqual(flagged.filter((file) => !own.has(file)), [], 'Show them through asSeen (src/blocks/blockModel.ts), or a block gives itself away.');
+    // The day screens read only the signed-in person's own member row, never anyone else's.
+    const shareDay = readFileSync(new URL('app/share-day.tsx', src), 'utf8');
+    assert.match(shareDay, /const uid = user\?\.uid \?\? null;/);
+    assert.deepEqual(shareDay.match(/members\?\.find\(\(member\) => member\.uid === \w+\)/g), ['members?.find((member) => member.uid === uid)']);
+    const whoSees = readFileSync(new URL('history/WhoSeesYourDay.tsx', src), 'utf8');
+    assert.deepEqual(whoSees.match(/members\?\.find\(\(member\) => member\.uid === [\w?.]+\)/g), ['members?.find((member) => member.uid === user?.uid)']);
     assert.deepEqual([...own].filter((file) => !flagged.includes(file)), [], 'On the list for nothing: take these off.');
   }],
   ['Sharing never offers someone you blocked as a person to share with', () => {

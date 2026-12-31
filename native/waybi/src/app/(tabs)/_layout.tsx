@@ -11,6 +11,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { usePendingDeletion } from '@/account/PendingDeletion';
 import { useAuth } from '@/auth/AuthProvider';
+import { logLoad } from '@/debug/loadTime';
 import { logTabTap } from '@/debug/navLog';
 import { showOnce } from '@/permissions/shownThisRun';
 import { bottomInset, LABEL_MAX_SCALE, TAB_BAR, tabBarContentHeight } from '@/ui/tabBar';
@@ -108,8 +109,9 @@ function Home() {
 
   return (
     <Tabs
-      // Development builds only: says the bar got a tap, for a lost first tap (src/debug/navLog.ts).
-      screenListeners={({ route }) => ({ tabPress: () => logTabTap(route.name) })}
+      // Development builds only: says the bar got a tap, for a lost first tap (src/debug/navLog.ts), and how long the
+      // tab then took to show (src/debug/loadTime.ts).
+      screenListeners={({ route }) => ({ tabPress: () => logTabTap(route.name), focus: () => logLoad(route.name) })}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: selected,
@@ -132,8 +134,7 @@ function Home() {
       />
       <Tabs.Screen
         name='history'
-        // Hidden until its screens are built (0.1.3 is the app as people use it, owner Dec 22).
-        options={{ href: null, title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
+        options={{ title: 'History', tabBarIcon: icon(HistoryIcon), tabBarButtonTestID: 'tab-history' }}
       />
       <Tabs.Screen
         name='sharing'

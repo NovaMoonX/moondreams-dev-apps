@@ -119,7 +119,8 @@ final class GeofenceController: NSObject, CLLocationManagerDelegate {
 
   /// A confident activity reading (walking or driving), for arrivals by car (#1605).
   func moving(_ activity: String) {
-    guard activity == "WALKING" || activity == "DRIVING" else { return }
+    // Running is on foot too, as walking is (#1786 made it its own activity).
+    guard activity == "WALKING" || activity == "RUNNING" || activity == "DRIVING" else { return }
     queue.async {
       guard self.placesKnown, self.active else { return }
       let now = Self.now()

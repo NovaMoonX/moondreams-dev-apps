@@ -100,6 +100,7 @@ interface NativeTracking {
   /** Android only: the quiet notification when power saving pauses sharing, its setting and when it may show. */
   getPowerSaveNotice?(): boolean;
   setPowerSaveNotice?(on: boolean): void;
+  setTravelSign?(on: boolean): void;
   setSharingWindow?(fromMs: number, untilMs: number): void;
   setDevicePath?(path: string | null): void;
   setLive(
@@ -109,6 +110,7 @@ interface NativeTracking {
   ): Promise<void>;
   /** Android only so far. */
   getPointsBetween?(fromMs: number, toMs: number, limit: number): TrackedPoint[];
+  getSpotTimes?(fromMs: number, toMs: number, thinMs: number): number[];
   getBatteryLog?(sinceMs: number, limit: number): BatteryReading[];
   markBattery?(reason: string): Promise<BatteryReading | null>;
   clearData(): Promise<void>;
@@ -226,6 +228,8 @@ export const resumeTrackingFromPush = () => {
  */
 export const readPowerSaveNotice = (): boolean | null => native?.getPowerSaveNotice?.() ?? null;
 export const savePowerSaveNotice = (on: boolean) => native?.setPowerSaveNotice?.(on);
+/** The person's own switch for the sign on their pin for how they get around (#1786): off, the phone never sends it. */
+export const setTravelSign = (on: boolean) => native?.setTravelSign?.(on);
 /** When the person shares with someone, from `fromMs` until `untilMs` (Infinity for no end, a start of Infinity for never). */
 export const setSharingWindow = (fromMs: number, untilMs: number) => native?.setSharingWindow?.(fromMs, untilMs);
 /** Where this phone's row in `waybi/devices` is, so tracking can mark there that it already notified its person. */
@@ -281,6 +285,17 @@ export const getPointsBetween = (fromMs: number, toMs: number): TrackedPoint[] =
         .getRecentPoints(500)
         .filter((p) => p.atMs >= fromMs && p.atMs <= toMs)
         .reverse();
+
+/** One time for each this long is plenty to see a stop of over an hour. */
+const THIN_MS = 10 * 60_000;
+/**
+ * When spots were kept between two times, thinned, with both ends of every hole over 10 minutes. `getPointsBetween` gives
+ * up to 20,000 whole points, which is slow to hand over each time Waybi opens (Dec 31).
+ */
+export const getSpotTimes = (fromMs: number, toMs: number): number[] =>
+  native?.getSpotTimes
+    ? native.getSpotTimes(fromMs, toMs, THIN_MS)
+    : getPointsBetween(fromMs, toMs).map((point) => point.atMs);
 
 /** The battery log since `sinceMs`, newest first; empty where the phone doesn't keep one (iOS for now). */
 export const getBatteryLog = (

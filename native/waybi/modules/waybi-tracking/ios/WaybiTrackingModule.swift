@@ -34,6 +34,9 @@ public final class WaybiTrackingModule: Module {
       TrackingController.shared.setLive(mode: mode, untilMs: Int64(untilMs), pausedReason: pausedReason)
     }
 
+    // The travel sign on this person's pin: their own switch, so an off sends no `travel` at all (#1786).
+    Function("setTravelSign") { (on: Bool) in LiveUploader.setTravelSign(on) }
+
     AsyncFunction("clearData") { TrackingController.shared.clearData() }
 
     // On iOS the app's JavaScript and the uploads share one Firebase setup in the same process: React Native

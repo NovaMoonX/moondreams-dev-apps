@@ -62,7 +62,7 @@ export const SETTLE_MS = MOVING_SILENCE_MS;
  */
 export const WHOLE_AGAIN_MS = 2 * 60 * 60 * 1000;
 /** Raise it when `Walk` or what the walk means changes, so one kept by older code is never carried on. */
-const WORK_VERSION = 1;
+export const WORK_VERSION = 2;
 
 /**
  * Where working out today's day got to, kept at `waybi/historyWork/{uid}` so an upload reads only the points after it

@@ -5,16 +5,17 @@ import { AppState, Platform } from 'react-native';
 import {
   getBatteryLog,
   getLastTrackedPoint,
-  getPointsBetween,
+  getSpotTimes,
   getTrackingStatus,
   isTrackingAvailable,
+  markBattery,
   resumeTracking,
 } from '../../modules/waybi-tracking';
 import { useShowError } from '@/debug/DebugDetails';
 import { loadSuggestionMemory, quietSpans } from '@/places/suggestionsStore';
 
-import { findGap, type GapPhase, LOOK_BACK_MS, nextPhase, phaseAtOpen } from './gapModel';
-import { keepGapMemory, loadGapMemory } from './gapStore';
+import { alreadyTold, findGap, gapLogLine, type GapPhase, keptOnReturn, LOOK_BACK_MS, nextPhase, phaseAtOpen } from './gapModel';
+import { keepGapMemory, loadGapMemory, markTold, toldToMs } from './gapStore';
 import { useTrialGap } from './trialGap';
 
 const TICK_MS = 1_000;
@@ -23,7 +24,7 @@ const SAVER_ROWS = 2_000;
 
 /** When this phone kept its spots, the last one before `fromMs` too, so a stop longer than the look back still shows. */
 function spotTimes(fromMs: number, nowMs: number): number[] {
-  const times = getPointsBetween(fromMs, nowMs).map((point) => point.atMs);
+  const times = getSpotTimes(fromMs, nowMs);
   const last = getLastTrackedPoint();
   return last && !times.includes(last.atMs) ? [...times, last.atMs] : times;
 }
@@ -67,12 +68,15 @@ export function useSharingGap(input: {
   const [opening, setOpening] = useState(0);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setOpening((n) => n + 1);
+      if (state !== 'active') return;
+      setPhase(keptOnReturn);
+      setOpening((n) => n + 1);
     });
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (!works || !sharesSpot) return;
+    // Only an opening counts: circles read again with Waybi in the background would find a stop nobody is there to see.
+    if (!works || !sharesSpot || AppState.currentState !== 'active') return;
     let stopped = false;
     // Read before anything waits: the first new spot can come within a second or two.
     const nowMs = Date.now();
@@ -94,9 +98,12 @@ export function useSharingGap(input: {
         quiet: quietSpans(suggestions, nowMs),
         saverRows: getBatteryLog(oldest - LOOK_BACK_MS, SAVER_ROWS),
       });
-      const found = phaseAtOpen(gap, kept.gapClosed, nowMs);
-      // A card still up from this run stays until it's closed.
+      const found = phaseAtOpen(gap, kept.gapClosed, nowMs, toldToMs());
+      // A stop that isn't over keeps its card.
       if (found) setPhase(found);
+      // The run log says why, for a message nobody can explain (Nova, Dec 31).
+      if (found && gap) markBattery(gapLogLine(found.kind, gap, nowMs, times.length)).catch(() => undefined);
+      if (found?.kind === 'back') markTold(found.gap.toMs);
       void keepGapMemory({ openedAtMs: nowMs });
     });
     return () => {
@@ -123,6 +130,14 @@ export function useSharingGap(input: {
     const timer = setInterval(() => {
       const next = nextPhase(phase, sentMs, Date.now());
       if (next === phase) return;
+      if (next.kind === 'back') {
+        // A slow phone can tick again before the timer is gone: said once, then never for this stop.
+        if (alreadyTold(next.gap, toldToMs())) {
+          setPhase((now) => (now === phase ? null : now));
+          return;
+        }
+        markTold(next.gap.toMs);
+      }
       if (next.kind === 'back' && gapClosed.current) {
         // Someone who closed the card before gets one line that goes away by itself.
         setPhase(null);

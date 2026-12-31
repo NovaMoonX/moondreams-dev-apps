@@ -3,7 +3,9 @@ import {
   cn,
   Input,
   Screen,
+  ScrollFade,
   useActionModal,
+  useScrollFade,
   useToast,
 } from '@moondreams/native-ui';
 import { hasBlockedWord, NOT_ALLOWED_NAME } from '@shared/waybi/words';
@@ -31,12 +33,13 @@ import {
 import { useShowError } from '@/debug/DebugDetails';
 import { formatDistance } from '@/lib/units';
 import { useUnits } from '@/lib/useUnits';
+import { KindRow, KindSheet } from '@/places/KindPicker';
 import { PlaceMap } from '@/places/PlaceMap';
 import {
   cleanPlaceName,
   defaultRadius,
   distanceM,
-  kindForName,
+  kindWhileNaming,
   pinAddress,
   PLACE_KINDS,
   type PlaceKind,
@@ -98,16 +101,27 @@ export default function EditPlace() {
   const startRadius = Number(params.radiusM) || defaultRadius(unit);
   const [radiusM, setRadiusM] = useState(startRadius);
   const [isSaving, setIsSaving] = useState(false);
+  // The icon the person picked here, if any; until then it follows the name (kindWhileNaming).
+  const [picked, setPicked] = useState<PlaceKind | null>(null);
+  const [isPicking, setIsPicking] = useState(false);
   // A new place's id is made once for the whole flow, so a save that's retried after timing out rewrites the same
   // place instead of making a second one.
   const [newPid] = useState(newPlaceId);
   const isNew = params.mode === 'new';
   const cleanName = cleanPlaceName(name);
+  const kind = kindWhileNaming({
+    picked,
+    savedKind: isNew || !params.kind ? undefined : asKind(params.kind),
+    savedName: isNew ? undefined : params.name,
+    name,
+    category: params.category,
+  });
   const isUnkind = hasBlockedWord(name);
   const isChanged =
     center.lat !== start.lat ||
     center.lng !== start.lng ||
     name !== (params.name ?? '') ||
+    (picked !== null && picked !== asKind(params.kind)) ||
     radiusM !== startRadius;
 
   // Leaving with changes asks first (owner, Dec 18: a flow that could lose work asks to confirm).
@@ -141,10 +155,7 @@ export default function EditPlace() {
 
   const fields = (address: string) => ({
     name: cleanName ?? '',
-    kind:
-      params.kind && name === params.name
-        ? asKind(params.kind)
-        : kindForName(name, params.category),
+    kind,
     lat: center.lat,
     lng: center.lng,
     radiusM,
@@ -158,7 +169,7 @@ export default function EditPlace() {
     const place = {
       pid: newPid,
       name: cleanName ?? '',
-      kind: kindForName(name, params.category),
+      kind,
       lat: String(center.lat),
       lng: String(center.lng),
       radiusM: String(radiusM),
@@ -231,6 +242,7 @@ export default function EditPlace() {
   // While the keyboard is open the map folds away, so the name field and its chips have room above Next (on a
   // 792 dp tall phone the part under the map was left 0 to 40 dp). It folds, not unmounts, so it keeps its pin and zoom.
   const keyboardOpen = useKeyboardState((state) => state.isVisible);
+  const { fade, scrollProps } = useScrollFade();
 
   return (
     <Screen
@@ -266,6 +278,7 @@ export default function EditPlace() {
             height={mapHeight}
             onCenterChange={setCenter}
             startZoomedOut={params.noSpot === '1'}
+            kind={kind}
           />
           {largeText ? null : (
             <View
@@ -287,70 +300,85 @@ export default function EditPlace() {
       </View>
 
       {/* Only the part under the map scrolls, so a drag on the map still moves the pin. */}
-      <ScrollView
-        className='flex-1'
-        contentContainerClassName='gap-4'
-        keyboardShouldPersistTaps='handled'
-      >
-        <View className='gap-2'>
-          <Input
-            testID='place-name'
-            value={name}
-            onChangeText={setName}
-            placeholder='Name it, like Home'
-            maxLength={40}
-            accessibilityLabel='Place name'
-            errorMessage={isUnkind ? NOT_ALLOWED_NAME : undefined}
-          />
-          <View className='flex-row flex-wrap gap-2'>
-            {QUICK_PLACE_NAMES.map((quick) => {
-              const isOn =
-                name.trim().toLowerCase() === quick.name.toLowerCase();
-              return (
-                <Pressable
-                  key={quick.name}
-                  accessibilityRole='button'
-                  accessibilityState={{ selected: isOn }}
-                  onPress={() => setName(quick.name)}
-                  className={cn(
-                    'h-11 justify-center rounded-full px-4',
-                    isOn ? 'bg-secondary' : 'border-border border',
-                  )}
-                >
-                  <Text
+      <View className='flex-1'>
+        <ScrollView
+          className='flex-1'
+          contentContainerClassName='gap-4'
+          keyboardShouldPersistTaps='handled'
+          {...scrollProps}
+        >
+          <View className='gap-2'>
+            <Input
+              testID='place-name'
+              value={name}
+              onChangeText={setName}
+              placeholder='Name it, like Home'
+              maxLength={40}
+              accessibilityLabel='Place name'
+              errorMessage={isUnkind ? NOT_ALLOWED_NAME : undefined}
+            />
+            <View className='flex-row flex-wrap gap-2'>
+              {QUICK_PLACE_NAMES.map((quick) => {
+                const isOn =
+                  name.trim().toLowerCase() === quick.name.toLowerCase();
+                return (
+                  <Pressable
+                    key={quick.name}
+                    accessibilityRole='button'
+                    accessibilityState={{ selected: isOn }}
+                    onPress={() => setName(quick.name)}
                     className={cn(
-                      'font-sans-extrabold text-sm',
-                      isOn
-                        ? 'text-secondary-foreground'
-                        : 'text-muted-foreground',
+                      'h-11 justify-center rounded-full px-4',
+                      isOn ? 'bg-secondary' : 'border-border border',
                     )}
                   >
-                    {quick.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                    <Text
+                      className={cn(
+                        'font-sans-extrabold text-sm',
+                        isOn
+                          ? 'text-secondary-foreground'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {quick.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-        </View>
 
-        <View className='gap-1'>
-          {/* The size goes under the heading when both don't fit on one line, with a gap when they do (Dec 30: at the
-              largest text they touched, "How big is this place?Block, 500 ft"). */}
-          <View className='flex-row flex-wrap items-baseline justify-between gap-x-3'>
-            <Text className='font-sans-extrabold text-foreground text-base'>
-              How big is this place?
-            </Text>
-            <Text className='text-muted-foreground font-sans text-sm'>
-              {label
-                ? `${label}, ${formatDistance(radiusM, unit) ?? ''}`
-                : (formatDistance(radiusM, unit) ?? '')}
-            </Text>
+          <KindRow kind={kind} onChange={() => setIsPicking(true)} />
+
+          <View className='gap-1'>
+            {/* The size goes under the heading when both don't fit on one line, with a gap when they do (Dec 30: at the
+                largest text they touched, "How big is this place?Block, 500 ft"). */}
+            <View className='flex-row flex-wrap items-baseline justify-between gap-x-3'>
+              <Text className='font-sans-extrabold text-foreground text-base'>
+                How big is this place?
+              </Text>
+              <Text className='text-muted-foreground font-sans text-sm'>
+                {label
+                  ? `${label}, ${formatDistance(radiusM, unit) ?? ''}`
+                  : (formatDistance(radiusM, unit) ?? '')}
+              </Text>
+            </View>
+            {/* No hint under it: the size's name above and the ring on the map show what it does (owner: no helper text
+                for what the screen already shows; the hint was cut on the folded Fold, Dec 28). */}
+            <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
           </View>
-          {/* No hint under it: the size's name above and the ring on the map show what it does (owner: no helper text
-              for what the screen already shows; the hint was cut on the folded Fold, Dec 28). */}
-          <SizeSlider value={radiusM} unit={unit} onChange={setRadiusM} />
-        </View>
-      </ScrollView>
+        </ScrollView>
+        <ScrollFade fade={fade} />
+      </View>
+      <KindSheet
+        isOpen={isPicking}
+        kind={kind}
+        onPick={(each) => {
+          setPicked(each);
+          setIsPicking(false);
+        }}
+        onClose={() => setIsPicking(false)}
+      />
     </Screen>
   );
 }

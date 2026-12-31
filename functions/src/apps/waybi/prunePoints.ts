@@ -11,6 +11,9 @@ import { removeOldWork, type WorkCleanupStore } from './historyDays.js';
 import { pruneOldPoints, type RetentionStore } from './pointRetention.js';
 import { markJobDone } from './jobRunsDone.js';
 import { runPointsCleanup } from './pointsCleanup.js';
+import { pruneDaySharing } from './syncDaySharing.js';
+import { pruneDayAsks } from './historyAsk.js';
+import { dayAskRetentionStore } from './historyAskCallables.js';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -141,5 +144,29 @@ export const pruneWaybiPoints = onSchedule(
     if (run.workError !== null)
       logger.error('waybi.historyWork.pruneFailed', { message: run.workError });
     else logger.info('waybi.historyWork.pruned', { removed: run.workRemoved });
+    // Asks to see someone's day: ended ones after 29 days, and yeses between people who no longer share a circle.
+    try {
+      const asks = await pruneDayAsks(
+        dayAskRetentionStore(getDatabase().ref(), (path) => shallowKeys(getDatabase().ref(), path)),
+        startedAt,
+        { deadlineMs: startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS / 4 },
+      );
+      logger.info('waybi.dayAsk.pruned', asks);
+    } catch (error) {
+      logger.error('waybi.dayAsk.pruneFailed', { message: String(error).slice(0, 200) });
+    }
+    // Each viewer's copies of a day, and the server-only level and block records, past their 30 and 31 days
+    // (historyShare.ts). Uploads remove them too; this catches someone whose phone stopped.
+    try {
+      const removed = await pruneDaySharing(
+        getDatabase().ref(),
+        startedAt,
+        startedAt + TIMEOUT_SECONDS * 1000 - DEADLINE_MARGIN_MS / 4,
+        shallowKeys,
+      );
+      logger.info('waybi.historyShared.pruned', { removed });
+    } catch (error) {
+      logger.error('waybi.historyShared.pruneFailed', { message: String(error).slice(0, 200) });
+    }
   },
 );

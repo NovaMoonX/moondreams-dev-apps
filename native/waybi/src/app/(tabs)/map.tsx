@@ -9,7 +9,7 @@ import {
   ViewAnnotation,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { Button, READABLE_WIDTH, Screen, Sheet, useToast } from '@moondreams/native-ui';
+import { Button, READABLE_WIDTH, Screen, ScrollFade, Sheet, useScrollFade, useToast } from '@moondreams/native-ui';
 import { router, useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -52,7 +52,18 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, SAVER_MARK_MS, saverOn, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
-import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import {
+  liveDetail,
+  pinLook,
+  readLiveDot,
+  readsFor,
+  showsTravel,
+  TRAVEL_LABEL,
+  TRAVEL_MAX_AGE_MS,
+  timeOf,
+  type Travel,
+  travelSign,
+} from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
 import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
@@ -91,7 +102,7 @@ import {
   placeNameLayers,
   PLACES_MIN_ZOOM,
 } from '@/map/bearings';
-import { useDevLook } from '@/map/devLook';
+import { devFollowMode, useDevLook } from '@/map/devLook';
 import { storeLabelLayer } from '@/map/storeLabels';
 import { useLiveRecords } from '@/map/useLiveRecords';
 import { MAP_TILES_URL, mapDataAt, useCirclePlaces, useWhereNames, type WhereAsk } from '@/map/useWhereNames';
@@ -108,6 +119,7 @@ import { useNewsCard } from '@/news/news';
 import { type Area, type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
+import { useMapTiming } from '@/debug/mapTiming';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
@@ -115,6 +127,7 @@ import { PowerSavingCard, PowerSavingSheet } from '@/sharingGap/PowerSaving';
 import { SharingGapCard } from '@/sharingGap/SharingGapCard';
 import { useSharingGap } from '@/sharingGap/useSharingGap';
 import { useTrialStay } from '@/places/trialStay';
+import { DayNudge } from '@/history/DayNudge';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { PlaceTab } from '@/places/parts';
 import { mapPlacesFor, placeHolding, type VisiblePlace } from '@/places/placeModel';
@@ -458,11 +471,21 @@ type Person = {
   pace: Pace;
   /** A still iPhone's own word that it sends again only once it moves (src/data/freshness.ts STILL_QUIET_MS). */
   stillQuiet: boolean;
+  /** How they're getting around, only when every check for the sign holds (`travelSign`), and when it next goes. */
+  travel: Travel | null;
+  travelUntilMs: number | null;
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
-const pinLabel = ({ name, freshness, slowed, saving, liveLine }: Person) =>
-  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : saving ? 'power saving is on' : null].filter(Boolean).join(', ');
+const pinLabel = ({ name, freshness, slowed, saving, liveLine, travel }: Person) =>
+  [
+    name ?? UNNAMED,
+    freshness === 'live' ? 'Live' : null,
+    slowed ? liveLine : saving ? 'power saving is on' : null,
+    travel ? TRAVEL_LABEL[travel] : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 const AddPersonIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
@@ -512,6 +535,7 @@ function useMapCanStart(uid: string | null): boolean {
 }
 
 export default function MapHome() {
+  const mapTiming = useMapTiming();
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const myPhoto = useMyPhoto(uid).photo;
@@ -607,6 +631,9 @@ export default function MapHome() {
 
   const units = useUnits();
   const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
+  // The travel sign each pin showed last, so a vehicle slowed by traffic keeps its sign for the rest of the trip. Kept
+  // as state, set again below while drawing when a sign changes (React's way to remember the previous render).
+  const [travelBefore, setTravelBefore] = useState<Record<string, Travel | null>>({});
   const unworded: Person[] = others.map((other) => {
     // The rules can shut a person out a moment, or longer, before the server takes the grant away.
     const refused =
@@ -644,6 +671,12 @@ export default function MapHome() {
     // From then on nothing says power saving is on, a slowed Live's own line and badge included.
     const needsOpening = mayNeedOpening({ saverAtMs, saving, freshness, pause: dot?.pause ?? null });
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
+    // Their own switch (Sharing > How you get around) stops their phone sending it, so a record with none shows none.
+    const liveRecord = liveRead?.record ?? null;
+    const travel =
+      !onBreak && !needsOpening && showsTravel(shows)
+        ? travelSign({ live: liveRecord, latest: read?.spot ?? null }, serverNow, travelBefore[member.uid] ?? null)
+        : null;
     return {
       member,
       name: names[member.uid] ?? null,
@@ -665,8 +698,13 @@ export default function MapHome() {
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
       stillQuiet,
+      travel,
+      travelUntilMs: travel !== null && liveRecord?.spot ? timeOf(liveRecord.spot) + TRAVEL_MAX_AGE_MS : null,
     };
   });
+  if (unworded.some((person) => (travelBefore[person.member.uid] ?? null) !== person.travel)) {
+    setTravelBefore(Object.fromEntries(unworded.map((person) => [person.member.uid, person.travel])));
+  }
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
@@ -751,6 +789,7 @@ export default function MapHome() {
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...people.flatMap((person) => (person.savingUntilMs === null ? [] : [person.savingUntilMs])),
+    ...people.flatMap((person) => (person.travelUntilMs === null ? [] : [person.travelUntilMs])),
     ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
@@ -780,6 +819,8 @@ export default function MapHome() {
   const camera = useRef<CameraRef>(null);
   const mapStarted = useMapCanStart(uid);
   const sheet = useRef<BottomSheet>(null);
+  // The people list and a person's page fade at the bottom while there's more below.
+  const { fade, scrollProps } = useScrollFade({ spare: styles.list.paddingBottom, of: openPerson?.member.uid });
   const [sheetIndex, setSheetIndex] = useState(1);
   const [areaHeight, setAreaHeight] = useState(0);
   // What's new, one small card just above the list, only in a circle: with no circle the list asks them to start one.
@@ -821,7 +862,11 @@ export default function MapHome() {
   // The credit is on the other side, so it only gives way to the circle button; the card is under both.
   // The new-place card sits under the top row, so the map keeps people clear of it too.
   const [newPlaceHeight, setNewPlaceHeight] = useState(0);
-  const topCovered = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
+  const placeCardBottom = controlsBottom + (placeOffers.newPlace ? newPlaceHeight + 8 : 0);
+  // The day card sits under the new place card, so the map frames people below both (none hidden under a card).
+  const [dayNudgeHeight, setDayNudgeHeight] = useState(0);
+  const dayNudgeUp = circle !== null && sheetIndex !== TOP_SNAP && dayNudgeHeight > 0;
+  const topCovered = placeCardBottom + (dayNudgeUp ? dayNudgeHeight + 8 : 0);
   const creditFadeStart = controlsBottom + RIDE_HEIGHT;
   const position = useSharedValue(0);
   const sheetAt = useSharedValue(1);
@@ -1099,7 +1144,8 @@ export default function MapHome() {
         .then(([points, center, credit, news]) => {
           const px = (x: number, y: number) => `${Math.round((left + x) * scale)},${Math.round((top + y) * scale)}`;
           const covers = [
-            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: controlsBottom } as Box | null },
+            // The top controls and the cards under them (the new place card, Share your day).
+            { name: 'top-controls', box: { left: 0, top: 0, right: mapSize.width, bottom: topCovered } as Box | null },
             // The sheet only covers the map below its top edge while it rests there; at the top rest the map is hidden.
             { name: 'sheet', box: { left: 0, top: position.value, right: mapSize.width, bottom: mapSize.height } as Box | null },
             // You, Add someone and Report a problem down the right side, which reach below the top controls (on the OnePlus 12
@@ -1121,7 +1167,7 @@ export default function MapHome() {
           // under no cover and 56pt from every pin (on the OnePlus 12 at large text the pile's height met the top controls,
           // and the tap opened Report a problem, #2022's run).
           const away = pileAt && pileAt.x > mapSize.width / 2 ? 0.12 : 0.88;
-          const clearY = controlsBottom + 32;
+          const clearY = topCovered + 32;
           const emptyAt = pileAt
             ? ([
                 [mapSize.width * away, pileAt.y],
@@ -1186,9 +1232,36 @@ export default function MapHome() {
   const following = useRef(false);
   const openLat = openPerson?.spot?.lat ?? null;
   const openLon = openPerson?.spot?.lon ?? null;
+  // Going to them first is a fly to their zoom; after that each new spot is a plain glide that keeps the zoom. A fly
+  // on every spot (every second or two while they drive) restarted MapLibre's name placement each time, so street names
+  // all over the map faded out and back in (Nova, Dec 31, on 0.1.8).
+  const followedUid = useRef<string | null>(null);
+  // Development builds: how the map followed, read by map-follow.yaml (one fly, then glides).
+  const [followMoves, setFollowMoves] = useState({ flies: 0, glides: 0 });
+  // Development builds: how far the zoom dipped below where a camera move started, the largest since the page opened
+  // (the first fly aside). A dip changes the zoom, which makes MapLibre place every name again and fade them; a glide
+  // at the same zoom has none. map-follow.yaml checks it is 0.000 while following, and not on 0.1.8's way.
+  const followDip = useRef({ skip: true, startZoom: 0, max: 0 });
+  const [shownDip, setShownDip] = useState(0);
   useEffect(() => {
-    if (following.current && openLat !== null && openLon !== null) flyTo({ lat: openLat, lon: openLon });
-  }, [openUid, openLat, openLon, flyTo]);
+    if (!following.current || openLat === null || openLon === null) return;
+    if (followedUid.current !== openUid || devFollowMode() === 'fly') {
+      // The probe counts from each page opening.
+      const opening = followedUid.current !== openUid;
+      followedUid.current = openUid;
+      if (__DEV__ && opening) followDip.current = { skip: true, startZoom: 0, max: 0 };
+      flyTo({ lat: openLat, lon: openLon });
+      if (__DEV__)
+        setTimeout(
+          () => setFollowMoves((moves) => (opening ? { flies: 1, glides: 0 } : { ...moves, flies: moves.flies + 1 })),
+          0,
+        );
+      return;
+    }
+    touched.current = frameFor;
+    camera.current?.easeTo({ center: [openLon, openLat], padding: paddingAt(1), duration: 800 });
+    if (__DEV__) setTimeout(() => setFollowMoves((moves) => ({ ...moves, glides: moves.glides + 1 })), 0);
+  }, [openUid, openLat, openLon, flyTo, frameFor, paddingAt]);
 
   // Where the list rested when someone's page took its place, so closing the page puts it back there.
   const listIndex = useRef(1);
@@ -1204,6 +1277,7 @@ export default function MapHome() {
   };
   const closePage = useCallback(() => {
     following.current = false;
+    followedUid.current = null;
     setOpenUid(null);
     sheet.current?.snapToIndex(listIndex.current);
     AccessibilityInfo.announceForAccessibility(circleName);
@@ -1216,6 +1290,16 @@ export default function MapHome() {
   const sheetCircle: SheetCircle | null = circle
     ? { cid: circle.cid, name: circleName, canRemove: circle.meta !== null && circle.meta.createdBy === uid }
     : null;
+
+  // The new-place card's words show the place close up. The card already covers the top of the map, so the list folds
+  // down and the place is framed in the map left between them (at the OnePlus 12's text size the middle rest left
+  // too little, and the place landed under the map credit, #2026's run 52463724751).
+  const showNewPlace = (spot: { lat: number; lng: number }) => {
+    touched.current = frameFor;
+    following.current = false;
+    sheet.current?.snapToIndex(0);
+    camera.current?.flyTo({ center: [spot.lng, spot.lat], zoom: PERSON_ZOOM, padding: paddingAt(0), duration: 600 });
+  };
 
   const centerOnMe = () => {
     following.current = false;
@@ -1411,6 +1495,7 @@ export default function MapHome() {
             touchPitch={false}
             onRegionWillChange={(event) => {
               if (__DEV__) cameraMoves.current.will = Date.now();
+              if (__DEV__) followDip.current.startZoom = event.nativeEvent.zoom;
               tilesCheck.current += 1;
               markTiles(false);
               if (!event.nativeEvent.userInteraction) return;
@@ -1418,8 +1503,20 @@ export default function MapHome() {
               following.current = false;
               setOpenKey(null);
             }}
+            onRegionIsChanging={
+              __DEV__
+                ? (event) => {
+                    const dip = followDip.current;
+                    if (!dip.skip) dip.max = Math.max(dip.max, dip.startZoom - event.nativeEvent.zoom);
+                  }
+                : undefined
+            }
             onRegionDidChange={(event) => {
               if (__DEV__) cameraMoves.current.did = Date.now();
+              if (__DEV__) {
+                followDip.current.skip = false;
+                setShownDip(followDip.current.max);
+              }
               setZoom(event.nativeEvent.zoom);
               setZoomOpen((was) => openByZoom(was, event.nativeEvent.zoom));
               if (__DEV__) setShownZoom(event.nativeEvent.zoom);
@@ -1433,7 +1530,14 @@ export default function MapHome() {
               setTappedUid(null);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onDidFinishRenderingFrameFully={__DEV__ ? checkTiles : undefined}
+            onDidFinishRenderingFrameFully={
+              __DEV__
+                ? () => {
+                    mapTiming.onFrame();
+                    checkTiles();
+                  }
+                : undefined
+            }
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
             {layers.map((layer) => (
@@ -1530,6 +1634,7 @@ export default function MapHome() {
                               freshness={person.freshness}
                               slowed={person.slowed}
                               saving={person.saving}
+                              travel={person.travel}
                               onMap
                             />
                           </View>
@@ -1609,6 +1714,7 @@ export default function MapHome() {
                       freshness={person.freshness}
                       slowed={person.slowed}
                       saving={person.saving}
+                      travel={person.travel}
                       onMap
                     />
                   ) : (
@@ -1666,6 +1772,16 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-timing' style={styles.probe}>
+            {mapTiming.line}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-follow' style={styles.probe}>
+            {`follow flies ${followMoves.flies} glides ${followMoves.glides} dip ${shownDip.toFixed(3)} ${shownDip >= 0.0005 ? 'dipped' : 'steady'}`}
           </Text>
         ) : null}
         {__DEV__ ? (
@@ -1812,7 +1928,20 @@ export default function MapHome() {
             pointerEvents='box-none'
             onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
           >
-            <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
+            <NewPlaceCard offers={placeOffers} onShow={showNewPlace} />
+          </View>
+        ) : null}
+
+        {hasCircle && sheetIndex !== TOP_SNAP ? (
+          <View
+            pointerEvents='box-none'
+            className='absolute'
+            // Like the new place card: under the circle button and left of the round buttons down the right side, so
+            // it covers none of them, and under that card when both are up.
+            style={{ top: placeCardBottom, left: 16, right: CARD_CLEAR_RIGHT }}
+            onLayout={(event) => setDayNudgeHeight(Math.round(event.nativeEvent.layout.height))}
+          >
+            <DayNudge circleName={circleName} />
           </View>
         ) : null}
 
@@ -1875,7 +2004,11 @@ export default function MapHome() {
           handleIndicatorStyle={[styles.handle, { backgroundColor: handle }]}
         >
           {openPerson ? (
-            <BottomSheetScrollView key={openPerson.member.uid} contentContainerStyle={[styles.list, styles.page]}>
+            <BottomSheetScrollView
+              key={openPerson.member.uid}
+              contentContainerStyle={[styles.list, styles.page]}
+              {...scrollProps}
+            >
               <PersonPage
                 uid={openPerson.member.uid}
                 name={openPerson.name}
@@ -1920,6 +2053,7 @@ export default function MapHome() {
               data={people}
               keyExtractor={(person: Person) => person.member.uid}
               contentContainerStyle={[styles.list, styles.readable]}
+              {...scrollProps}
               ListHeaderComponent={
                 <View>
                   <Pressable
@@ -2025,6 +2159,7 @@ export default function MapHome() {
               )}
             />
           )}
+          <ScrollFade fade={fade} on='sheet' />
         </BottomSheet>
       </View>
 

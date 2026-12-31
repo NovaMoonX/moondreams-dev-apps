@@ -11,6 +11,8 @@ import {
   type SharingStore,
 } from './sharingSync.js';
 import { syncLiveWanted } from './liveWanted.js';
+import { onBlockChanged, onMemberChanged } from './syncDaySharing.js';
+import { forgetWaybiDayYesesFor } from './historyAskCallables.js';
 import { placeQuietEndedAt, quietEndedAt } from './visitAlerts.js';
 
 if (getApps().length === 0) {
@@ -50,6 +52,19 @@ export const syncWaybiCircleMember = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/circles/{cid}/members/{uid}' },
   async (event) => {
     const { cid, uid } = event.params;
+    // Leaving or being removed: coming back together means being asked again (owner, Dec 29). Before the copies are
+    // refreshed below, so they go without that yes.
+    if (!event.data.after.exists())
+      await forgetWaybiDayYesesFor(event.data.after.ref.root, cid, uid);
+    // Kept for cutting each viewer's copy of a day (historyShare.ts); a join or leave refreshes the copies both ways.
+    await onMemberChanged(
+      event.data.after.ref.root,
+      cid,
+      uid,
+      event.data.before.val(),
+      event.data.after.val(),
+      Date.now(),
+    );
     // Hidden turned off or a break ended early: kept first, so a visit from the quiet time that uploads right after
     // finds it (sendVisitAlerts). Server-only, with no rule, so no phone reads or writes it.
     const quietEnded = quietEndedAt(
@@ -82,6 +97,13 @@ export const syncWaybiBlock = onValueWritten(
   { ...TRIGGER_OPTIONS, ref: '/waybi/blocks/{owner}/{person}' },
   async (event) => {
     const { owner, person } = event.params;
+    await onBlockChanged(
+      event.data.after.ref.root,
+      owner,
+      person,
+      event.data.after.exists(),
+      Date.now(),
+    );
     await syncBlock(
       rtdbStore(event.data.after.ref.root),
       owner,

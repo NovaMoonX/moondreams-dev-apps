@@ -31,6 +31,7 @@ import {
 } from '../../native/waybi/src/places/suggestionsMemory.ts';
 import { readFileSync } from 'node:fs';
 import { buildTrialStay } from '../../native/waybi/src/places/trialStay.ts';
+import { FIRST_PAGE, stayPoints } from '../../native/waybi/src/places/stayPoints.ts';
 
 // Waybi's two quiet place offers (owner, Dec 28): native/waybi/src/places/suggestions.ts. Sample spots are made up.
 
@@ -468,3 +469,39 @@ check('turning place ideas off deletes the stops and quiet times, and the choice
 });
 
 console.log(`${passed} checks passed`);
+
+check('place ideas read only the newest points the stay going on needs, and find the same stay as all of them', () => {
+  const now = Date.UTC(2026, 11, 31, 16, 0);
+  const home = { lat: 40.6782, lng: -73.9442 };
+  // Nova's phone after long drives: 20,000 points, a point every 3 s of driving, then 30 minutes still at home.
+  const all: TimedSpot[] = [];
+  for (let i = 0; i < 20_000; i += 1) {
+    const at = now - (20_000 - 1 - i) * 3000;
+    const still = i >= 20_000 - 600;
+    const a = (i * 60) / 4000;
+    all.push(still ? { ...home, at } : { lat: home.lat + 0.036 * Math.sin(a), lng: home.lng + 0.047 * (1 - Math.cos(a)), at });
+  }
+  const newestFirst = [...all].reverse();
+  const asked: number[] = [];
+  const read = (limit: number) => {
+    asked.push(limit);
+    return newestFirst.slice(0, limit);
+  };
+  const from = now - 17 * 60 * 60 * 1000;
+  const got = stayPoints(read, from, now);
+  const whole = currentStay(all.filter((p) => p.at >= from));
+  assert.deepEqual(currentStay(got), whole);
+  assert.ok(got.length <= 4 * FIRST_PAGE, `read ${got.length} of 20,000 points for a 30-minute stay`);
+  assert.ok(asked.length <= 3, `asked ${asked.length} times`);
+  // A still phone keeps few points: a 14-hour stay with a point every 10 minutes is read whole, and found whole.
+  const sparse: TimedSpot[] = [];
+  for (let t = now - 14 * 60 * 60 * 1000; t <= now; t += 10 * 60 * 1000) sparse.push({ ...home, at: t });
+  const sparseFirst = [...sparse].reverse();
+  const stay = currentStay(stayPoints((limit) => sparseFirst.slice(0, limit), from, now));
+  assert.equal(stay?.since, sparse[0].at);
+  // A stay longer than a page of points doubles the page until it starts inside it.
+  const dense: TimedSpot[] = [];
+  for (let t = now - 5 * 60 * 60 * 1000; t <= now; t += 30 * 1000) dense.push({ ...home, at: t });
+  const denseFirst = [...dense].reverse();
+  assert.equal(currentStay(stayPoints((limit) => denseFirst.slice(0, limit), from, now))?.since, dense[0].at);
+});

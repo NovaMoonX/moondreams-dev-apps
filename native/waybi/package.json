@@ -21,6 +21,8 @@
     "lint:check": "node scripts/checkLintRules.js",
     "check:way-forward": "node scripts/checkWayForward.js",
     "history:check": "node --experimental-strip-types --no-warnings scripts/checkDayHistory.mjs",
+    "day:check": "node --experimental-strip-types --no-warnings scripts/checkDayRows.mjs",
+    "day-map:check": "node --experimental-strip-types --no-warnings scripts/checkDayMap.mjs",
     "packages:check": "expo install --check",
     "person:check": "node --experimental-strip-types --no-warnings scripts/checkPersonPage.mjs",
     "react:check": "node scripts/checkOneReact.js",
@@ -53,6 +55,7 @@
     "sharing-window:check": "node --experimental-strip-types --no-warnings scripts/checkSharingWindow.mjs",
     "live:check": "node --experimental-strip-types --no-warnings scripts/checkLiveState.mjs",
     "live-dot:check": "node --experimental-strip-types --no-warnings scripts/checkLiveDot.mjs",
+    "travel-sign:check": "node --experimental-strip-types --no-warnings scripts/checkTravelSign.mjs",
     "where-line:check": "node --experimental-strip-types --no-warnings scripts/checkWhereLine.mjs",
     "units:check": "node --experimental-strip-types --no-warnings scripts/checkUnits.mjs && node scripts/checkBareM.mjs",
     "checkins:check": "node --experimental-strip-types --no-warnings scripts/checkCheckIns.mjs",
@@ -65,7 +68,8 @@
     "invite:check": "node --experimental-strip-types --no-warnings scripts/checkInviteReady.mjs",
     "reports:check": "node --experimental-strip-types --no-warnings scripts/checkReports.mjs",
     "version-gate:check": "node --experimental-strip-types --no-warnings scripts/checkVersionGate.mjs",
-    "alerts:check": "node --experimental-strip-types --no-warnings scripts/checkAlerts.mjs"
+    "alerts:check": "node --experimental-strip-types --no-warnings scripts/checkAlerts.mjs",
+    "stop-shares:check": "node --experimental-strip-types --no-warnings scripts/checkStopSharesQuestion.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",

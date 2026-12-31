@@ -18,6 +18,7 @@ import { useAccountGone } from '@/account/useAccountGone';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { RemovedFromCircle } from '@/circles/RemovedFromCircle';
 import { DebugDetailsProvider } from '@/debug/DebugDetails';
+import { logLoad } from '@/debug/loadTime';
 import { logRouterMoves, useRouteLog } from '@/debug/navLog';
 import { useRememberTimeZone } from '@/history/timeZone';
 import { useLiveDriver } from '@/live/useLiveDriver';
@@ -39,6 +40,7 @@ import { reportsAreClosed } from '@/reports/useOpenReport';
 import { useReportNews } from '@/reports/useReportNews';
 import { useRulesStep } from '@/rules/rulesOk';
 import { usePowerSaveNotice } from '@/tracking/usePowerSaveNotice';
+import { useTravelSign } from '@/tracking/useTravelSign';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
@@ -114,6 +116,7 @@ function Routes() {
   useResumeOnOpen(user != null);
   // When power saving pauses sharing, the phone notifies quietly, but only while the person shares (Dec 29).
   usePowerSaveNotice(user?.uid ?? null);
+  useTravelSign(user?.uid ?? null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
   // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.
@@ -142,7 +145,11 @@ function Routes() {
   // that only redirects (signing back in by phone on iOS once showed a blank screen, #1653).
   const start = startRoute({ signedIn, agreed, introSeen: introSeen === true });
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}>
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: background } }}
+      // Development builds only: how long each screen took to show after the move that asked for it (src/debug/loadTime.ts).
+      screenListeners={({ route }) => ({ focus: () => logLoad(route.name) })}
+    >
       <Stack.Protected guard={signedIn && !agreed} redirectTo={start}>
         <Stack.Screen name='rules' />
       </Stack.Protected>
@@ -177,6 +184,10 @@ function Routes() {
         <Stack.Screen name='report/thanks' />
         <Stack.Screen name='reports/index' />
         <Stack.Screen name='reports/[number]' />
+        <Stack.Screen name='day/[uid]' />
+        <Stack.Screen name='day-ask/[uid]' />
+        <Stack.Screen name='share-day' />
+        <Stack.Screen name='history-map' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

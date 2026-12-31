@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { get, getDatabase, onValue, ref, update } from '@react-native-firebase/database';
+import { get, getDatabase, onValue, ref, serverTimestamp, update } from '@react-native-firebase/database';
 import { useSyncExternalStore } from 'react';
 
 import { holdTrackingUploads } from '../../modules/waybi-tracking';
@@ -13,6 +13,7 @@ import {
   removeIfSame,
   type ServerMember,
   stillOnServer,
+  stretchFor,
 } from './pendingModel';
 
 // Level changes and breaks made with no signal, kept on the phone until the server has them (#1832; rules in
@@ -55,6 +56,13 @@ async function save(uid: string, next: PendingSet) {
 }
 
 const memberPath = (cid: string, uid: string) => `waybi/circles/${cid}/members/${uid}`;
+const stretchPath = (cid: string, uid: string) => `waybi/historyPicks/${uid}/${cid}`;
+
+/** The offline stretch for this circle as the server takes it, or nothing when there's none (Nova's yes, Dec 31). */
+function stretchWrite(all: PendingSet, cid: string, uid: string): Record<string, unknown> {
+  const stretch = stretchFor(all, cid, Date.now());
+  return stretch ? { [stretchPath(cid, uid)]: { ...stretch, sentAt: serverTimestamp() } } : {};
+}
 
 /**
  * In the phone checks' log (dev builds, which the CI build is): each waiting pick handed to the database, what the
@@ -75,7 +83,11 @@ export async function sendChoice(uid: string, pick: Pending): Promise<void> {
   await save(uid, addPending(await load(uid), pick));
   pendingLog('handed to the database', pick);
   try {
-    await update(ref(getDatabase(), memberPath(pick.cid, uid)), { [pick.field]: pick.value });
+    // One write: the pick and its offline stretch land together, or neither does.
+    await update(ref(getDatabase()), {
+      [`${memberPath(pick.cid, uid)}/${pick.field}`]: pick.value,
+      ...stretchWrite(current, pick.cid, uid),
+    });
   } catch (error) {
     pendingLog(isRefusal(error) ? 'refused by the server' : 'failed', pick, ` (${String(error)})`);
     if (isRefusal(error)) await save(uid, removeIfSame(current, pick));
@@ -102,6 +114,17 @@ async function sendWaiting(uid: string, onRefused: Refused) {
     const decision = decide(pick, server, Date.now());
     pendingLog(`resend: ${decision}`, pick, ` (server has ${JSON.stringify(server)}, now ${new Date().toISOString()})`);
     if (decision === 'drop') {
+      // Dropped picks that cancelled out still carry their stretch: it goes up first, and only then do the spots.
+      const stretch = server ? stretchWrite(current, pick.cid, uid) : {};
+      if (Object.keys(stretch).length > 0) {
+        try {
+          await update(ref(getDatabase()), stretch);
+          pendingLog('stretch sent', pick);
+        } catch (error) {
+          pendingLog('stretch failed', pick, ` (${String(error)})`);
+          if (!isRefusal(error)) continue;
+        }
+      }
       await save(uid, removeIfSame(current, pick));
       continue;
     }

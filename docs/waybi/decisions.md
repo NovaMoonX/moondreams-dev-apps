@@ -17,9 +17,9 @@ Every feature the owner agreed to that people don't have yet. A row is written i
 | Dec 30 | "I only want to see my people" asks whether to end a one-to-one share that is running | [#2076](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2076), [#2070](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2070) | 0.1.9 |
 | Dec 31 | The Map tab opens at once when you go back to it, with a check on load times | [#2078](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2078), [#2080](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2080) | 0.1.9 |
 | Dec 31 | Your account's buttons don't hide that there's more below, and scroll areas fade at the bottom | [#2090](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2090), [#2081](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2081) | 0.1.9 |
-| Dec 31 | Names on the map stay steady when someone's spot updates | [#2085](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2085) | 0.1.9 |
+| Dec 31 | Names on the map stay steady when someone's spot updates. Not done yet: 0.1.9 has a first try, a smoother follow, checked on his next drive | [#2092](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2092), [#2085](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2085) | 0.1.9 |
 | Dec 31 | "You're sharing again" shows once | [#2090](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2090), [#2086](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2086) | 0.1.9 |
-| Dec 31 | Waybi asks for a location at least every 40 minutes while the phone lies still | [#2091](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2091) | 0.1.9 |
+| Dec 31 | Waybi asks for a location at least every 40 minutes while the phone lies still | [#2114](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2114), [#2091](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2091) | 0.1.9 |
 | Dec 28 | Ask each person once about arrivals, and say when someone isn't sharing them | [#2004](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2004) | 0.1.10 |
 | Dec 27 | Pick what a circle sees of you before you join it | [#1934](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1934) | 0.1.10 |
 | Dec 23 | A way back to seeing everyone on the map | [#1788](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1788) | 0.1.10 |

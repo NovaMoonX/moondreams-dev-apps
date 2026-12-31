@@ -34,6 +34,10 @@ const RULE_EXCEPTIONS: Record<string, string> = {
   'access/$owner/$viewer .read': 'the server takes this grant away on a block (`grantUnlessBlocked`)',
   'checkIns/$owner/$asker .read':
     "the asker's own ask; one from someone blocked is kept and never sent (`askDelivery`)",
+  'historyAsks/$owner/$asker/askedAt .read':
+    "only when the asker asked; the server answers an ask from someone blocked with Not now and never sends it, and the answer is never readable, so it looks like any unanswered ask",
+  'historyYes/$owner/$viewer .read':
+    "only that a yes was given; the day itself is the copy, which a block removes and the rules refuse, so a block reads as being turned off for them",
 };
 
 /** Records only the server writes, each read by the one person named, and whether they say anything about others. */

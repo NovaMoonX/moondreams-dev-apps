@@ -13,6 +13,7 @@ import { clockAt } from '@/data/clock';
 import { useNoSignal } from '@/data/connection';
 import { stopShare } from '@/data/shares';
 import { MAX_CIRCLES_PER_PERSON } from '@/data/sharing';
+import { WhoSeesYourDay } from '@/history/WhoSeesYourDay';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { useShowError } from '@/debug/DebugDetails';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
@@ -27,6 +28,7 @@ import { CircleRow } from '@/sharing/CircleRow';
 import { IconMark, Row, RowGroup, RowLine } from '@/sharing/parts';
 import { ShareRow } from '@/sharing/ShareRow';
 import { ShareSheet } from '@/sharing/ShareSheet';
+import { TravelSignRow } from '@/sharing/TravelSignRow';
 import { type ReadFailure, useSharing } from '@/sharing/useSharing';
 
 // The Sharing tab, circle by circle (owner, Dec 28, layout 1 of three): what each of your circles sees of you, with the
@@ -219,6 +221,9 @@ export default function Sharing() {
           <View className={cn('gap-5', isWide && 'min-w-0 flex-1')}>
             {onePerson}
 
+            {/* Who sees your day, always said (plan.md, drawing 4). */}
+            <WhoSeesYourDay />
+
             <RowGroup title='Alerts about you'>
               <Row
                 testID='open-alerts-about-you'
@@ -227,6 +232,8 @@ export default function Sharing() {
                 onPress={() => router.push('/alerts')}
               />
             </RowGroup>
+
+            {uid ? <TravelSignRow uid={uid} /> : null}
           </View>
         </View>
       )}

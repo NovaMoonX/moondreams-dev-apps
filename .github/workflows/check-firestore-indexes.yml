@@ -43,6 +43,7 @@ on:
 jobs:
   check_indexes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,6 +74,7 @@ jobs:
   # Needs only the database emulator, so it installs none of the site's packages.
   check_waybi_cut_off:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -85,6 +87,7 @@ jobs:
       - run: npx --yes firebase-tools@15.27.0 emulators:exec --only database --project demo-waybi-cut-off "python3 scripts/checks/waybiCutOff.py"
   check_pinch:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -151,11 +154,14 @@ jobs:
       - run: npm run check:waybi-report-desk
       - run: npm run check:waybi-report-sorting
       - run: npm run check:waybi-history
+      - run: npm run check:waybi-history-share
+      - run: npm run check:waybi-history-ask
       - run: npm run check:waybi-quiet-phones
       - run: npm run check:waybi-live-wanted
       - run: npm run check:waybi-job-runs
   check_shared:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

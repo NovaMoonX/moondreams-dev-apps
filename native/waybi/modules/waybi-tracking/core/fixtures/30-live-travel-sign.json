@@ -1,0 +1,234 @@
+{
+  "name": "30-live-travel-sign",
+  "description": "The travel sign on a Live update: only while moving, only once the motion sensor has said the same thing at high confidence (75, or the iPhone's own medium or high) for 30 seconds without a break; running stays apart from walking.",
+  "steps": [
+    {
+      "event": {
+        "type": "start",
+        "at": 0
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 1,
+        "north": 0,
+        "east": 0,
+        "accuracy": 8
+      }
+    },
+    {
+      "event": {
+        "type": "live",
+        "at": 2,
+        "mode": "on"
+      },
+      "note": "Live on while still: no sign",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 1,
+            "moving": false,
+            "travel": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 10,
+        "activity": "walking",
+        "confidence": 80
+      },
+      "note": "sensor sure they're walking"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 20,
+        "north": 150,
+        "accuracy": 8,
+        "speed": 1.4
+      },
+      "note": "10 s sure is too soon for a sign",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 20,
+            "moving": true,
+            "travel": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 30,
+        "activity": "walking",
+        "confidence": 90
+      },
+      "note": "the same guess again keeps the time running"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 40,
+        "north": 180,
+        "accuracy": 8,
+        "speed": 1.4
+      },
+      "note": "30 s sure: the walking sign goes with the update",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 40,
+            "moving": true,
+            "travel": "WALKING"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 44,
+        "activity": "walking",
+        "confidence": 74
+      },
+      "note": "just under the bar: not sure any more"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 46,
+        "north": 210,
+        "accuracy": 8,
+        "speed": 1.4
+      },
+      "note": "no sign while the sensor isn't sure",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 46,
+            "moving": true,
+            "travel": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 50,
+        "activity": "running",
+        "confidence": 75
+      },
+      "note": "running at the bar counts, and starts the time again"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 79,
+        "north": 300,
+        "accuracy": 8,
+        "speed": 3
+      },
+      "note": "29 s is still too soon",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 79,
+            "moving": true,
+            "travel": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 80,
+        "north": 330,
+        "accuracy": 8,
+        "speed": 3
+      },
+      "note": "30 s sure of running",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 80,
+            "moving": true,
+            "travel": "RUNNING"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 85,
+        "activity": "cycling",
+        "confidence": 90
+      },
+      "note": "a new guess starts the time again"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 90,
+        "north": 400,
+        "accuracy": 8,
+        "speed": 5
+      },
+      "note": "no sign 5 s into cycling",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 90,
+            "moving": true,
+            "travel": null
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "activity",
+        "at": 100,
+        "activity": "driving",
+        "confidence": 60,
+        "sure": true
+      },
+      "note": "iPhone medium confidence: the phone says it is sure"
+    },
+    {
+      "event": {
+        "type": "sample",
+        "at": 131,
+        "north": 900,
+        "accuracy": 8,
+        "speed": 15
+      },
+      "note": "31 s sure of a vehicle",
+      "expect": {
+        "commands": [
+          {
+            "type": "live",
+            "at": 131,
+            "moving": true,
+            "travel": "VEHICLE"
+          }
+        ]
+      }
+    }
+  ]
+}

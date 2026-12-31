@@ -15,7 +15,7 @@ check() { # name, then env assignments
   count="$(env "$@" python3 "$plan" --count 2> /dev/null)"
   [ "$count" -ge 1 ] && [ "$count" -le "$max" ] || { echo "FAIL $name: $count runners"; fails=$((fails + 1)); return; }
   dir="$(mktemp -d)"
-  for part in screens screens-2 screens-3 screens-4 screens-5 screens-6 screens-7 screens-8 screens-9 screens-10; do
+  for part in screens screens-2 screens-3 screens-4 screens-5 screens-6 screens-7 screens-8 screens-9 screens-10 screens-11; do
     env "$@" python3 "$plan" --part "$part" > "$dir/$part.txt"
     grep -q . "$dir/$part.txt" || { rm -f "$dir/$part.txt"; continue; }
     head -n 1 "$dir/$part.txt" | grep -qx 'light|home' || { echo "FAIL $name: $part doesn't start with home"; fails=$((fails + 1)); }

@@ -60,6 +60,11 @@ export default function WaybiPrivacy() {
             your account for 30 days, and only you can see it.
           </li>
           <li>
+            <strong>Your days:</strong> where you stopped and the trips between,
+            with each trip&apos;s route, worked out from your path and kept for
+            30 days. Only you see them, unless you share your day.
+          </li>
+          <li>
             <strong>Your photo:</strong> if you add one, a small copy of the
             photo you pick from your phone, kept for your own pin and for each
             circle you&apos;re in. Waybi never uses your camera.
@@ -129,7 +134,12 @@ export default function WaybiPrivacy() {
           if you added one, shows on your pin for everyone in your circles,
           whatever they see of you. Everyone in a circle sees its picture, and
           only the person who made the circle can change it. Someone who only
-          has an invite doesn&apos;t see it until they join. Nobody but you sees the path you took. A
+          has an invite doesn&apos;t see it until they join. Nobody but you sees the path you took. If you share your day,
+          each person you share it with gets their own copy, cut to what they
+          could see of you at the time: routes only from times they saw you at
+          Live or On the map, only your places at Arrive &amp; leave, &quot;Took
+          a break&quot; or &quot;Hidden&quot; for those times, and nothing from
+          before you said yes. A
           share with one person ends at the time you set, at most 7 days later.
           A break, a change to what a circle sees, or leaving a circle takes
           effect right away. A problem you report is read by Waybi&apos;s maker,
@@ -233,7 +243,13 @@ export default function WaybiPrivacy() {
           added stay there or go with you. Places that stay show as added by
           someone who left, without your name. Each spot on your path is removed
           about 30 days after your phone sent it, and each time you arrived or
-          left a place is removed about 30 days after Waybi saved it. A picture
+          left a place is removed about 30 days after Waybi saved it. A copy
+          of your day for someone is removed after 30 days, when you stop
+          sharing your day with them, when you&apos;re no longer in a circle
+          together, or when you block them. To cut those copies, Waybi&apos;s
+          server keeps when you changed what each circle sees, took a break or
+          blocked someone, including a stretch you picked with no signal, for
+          31 days. Nobody else can read it. A picture
           in a report is deleted after 30 days and the rest of the report after
           a year. All of it goes sooner if you delete your account, and a report
           about someone also goes when they delete theirs. The copy in Google

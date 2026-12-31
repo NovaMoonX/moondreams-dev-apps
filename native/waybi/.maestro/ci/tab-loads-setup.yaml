@@ -1,0 +1,7 @@
+# The tabs check's setup (scripts/ciLoadTime.sh): a fresh install signed in with the screens' made-up data, and a
+# used phone's circles, people and places on top (screens/lib/used-phone.js). The spots kept on the phone go in after
+# this, by scripts/seedPhonePoints.py, since this flow's fresh install (clearState) would wipe them.
+appId: dev.moondreams.waybi
+---
+- runFlow: ../screens/lib/start.yaml
+- runScript: ../screens/lib/used-phone.js

@@ -14,6 +14,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { cn } from './cn';
 import { READABLE_WIDTH } from './readable';
+import { ScrollFade, useScrollFade } from './ScrollFade';
 import { HandButtonsOver, SheetButtons, sheetButtonsStore } from './SheetButtons';
 import { FOOTER_GAP } from './StickyFooter';
 
@@ -214,6 +215,8 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
     </View>
   );
   const endPadding = { paddingBottom: footer ? footerHeight : padBottom };
+  // A sheet that goes on fades softly above its buttons, or at its bottom edge (owner, Dec 31).
+  const { fade, scrollProps } = useScrollFade({ spare: footer ? 0 : padBottom, of: String(dismissals) });
 
   return (
     <StillWhileLeaving isHeld={isLeaving}>
@@ -240,9 +243,16 @@ export function Sheet({ isOpen, onClose, title, description, children, footer, s
         <HandButtonsOver store={buttons} buttons={footer} />
         <InSheet.Provider value>
           {scroll ? (
-            <BottomSheetScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={endPadding}>
-              {body}
-            </BottomSheetScrollView>
+            <>
+              <BottomSheetScrollView
+                keyboardShouldPersistTaps='handled'
+                contentContainerStyle={endPadding}
+                {...scrollProps}
+              >
+                {body}
+              </BottomSheetScrollView>
+              <ScrollFade fade={fade} on='sheet' bottom={footer ? footerHeight : 0} />
+            </>
           ) : (
             <BottomSheetView style={endPadding}>{body}</BottomSheetView>
           )}

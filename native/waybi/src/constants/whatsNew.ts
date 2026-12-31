@@ -25,6 +25,50 @@ export type WhatsNewRelease = Release<NewsIcon>;
 
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    version: '0.1.9',
+    date: '2026-12-31',
+    showModal: true,
+    whoSeesYou:
+      'Once you say yes, people in your circles can see your day, only what they could already see of you then. While you move, your pin can show if you are walking, cycling or in a car.',
+    entries: [
+      {
+        emoji: '🚗',
+        icon: 'map',
+        title: 'Your day, with every drive',
+        description:
+          'The History tab shows where you went today, with the route of each trip. Say yes, and people in your circles can see your day too.',
+      },
+      {
+        emoji: '🚲',
+        icon: 'live',
+        title: 'How someone gets around',
+        description:
+          'While someone moves, their pin can show walking, cycling or a car. To turn yours off, go to the Sharing tab and tap "Show how I get around".',
+      },
+      {
+        emoji: '📍',
+        icon: 'place',
+        title: "Pick a place's icon",
+        description:
+          'When you name or change a place, tap Change next to Icon to pick another one.',
+      },
+      {
+        emoji: '👀',
+        icon: 'eye',
+        title: 'Just watching',
+        description:
+          'When you pick "I only want to see my people", Waybi asks if you want to stop sharing with one person too.',
+      },
+      {
+        emoji: '✨',
+        icon: 'sparkles',
+        title: 'Smoother and quicker',
+        description:
+          'Going back to the map is quicker, and the map glides along with someone you follow. Lists fade at the bottom when there is more.',
+      },
+    ],
+  },
+  {
     version: '0.1.8',
     date: '2026-12-30',
     showModal: true,

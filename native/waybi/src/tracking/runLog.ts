@@ -40,15 +40,28 @@ export const MAX_NOTE_LENGTH = 280;
 
 /** A note as kept: trimmed, spaces folded, at most [MAX_NOTE_LENGTH]; null when nothing is left. */
 export function cleanNote(text: string): string | null {
-  const clean = text.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE_LENGTH).trim();
+  const clean = text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_NOTE_LENGTH)
+    .trim();
   return clean === '' ? null : clean;
 }
 
 /** `trips` with `text` added to the trip `id` at `atMs`; unchanged when the note is empty or the trip isn't there. */
-export function withTripNote(trips: Trip[], id: string, text: string, atMs: number): Trip[] {
+export function withTripNote(
+  trips: Trip[],
+  id: string,
+  text: string,
+  atMs: number,
+): Trip[] {
   const clean = cleanNote(text);
   if (clean === null) return trips;
-  return trips.map((t) => (t.id === id ? { ...t, notes: [...(t.notes ?? []), { atMs, text: clean }] } : t));
+  return trips.map((t) =>
+    t.id === id
+      ? { ...t, notes: [...(t.notes ?? []), { atMs, text: clean }] }
+      : t,
+  );
 }
 
 export interface Trip {
@@ -284,6 +297,24 @@ export interface RunExportInput {
   points: PointRow[];
 }
 
+/**
+ * What the battery log's `reason` says, written into the file so whoever reads it needn't look in the code. The `gap.`
+ * rows (Dec 31) follow each fresh-spot window Waybi asks for after 20 min with no spot while closed: they hold no
+ * coordinates, only the time, the battery, the mode and the profile.
+ */
+export const BATTERY_LOG_REASONS = {
+  mode: 'the mode changed (still, checking, moving)',
+  profile: 'how Waybi asks the phone for location changed',
+  interval: 'every few minutes while tracking',
+  'gap.asked':
+    'a fresh-spot window started after 20 min with no spot (Wi-Fi and cell first, then GPS)',
+  'gap.turnedAway.<why>':
+    'a spot came in that window and was turned away, once per reason (too old, inaccurate, out of order, a jump)',
+  'gap.fix': 'that window ended with a good spot',
+  'gap.nothing': 'that window ended with no good spot',
+  ':saver': 'added to a gap row while power saving was on',
+};
+
 /** The file Share sends: counters, battery log, trips with their differences, and points with rounded spots. */
 export function buildRunExport(input: RunExportInput) {
   const iso = (ms: number | null) =>
@@ -292,6 +323,7 @@ export function buildRunExport(input: RunExportInput) {
   return {
     kind: 'waybi-tracking-run',
     version: 1,
+    batteryLogReasons: BATTERY_LOG_REASONS,
     exportedAt: iso(input.exportedAtMs),
     app: input.app,
     countersSince: iso(status.countersSinceMs),

@@ -48,7 +48,10 @@ check('removing your photo takes it out of every circle that still has it', () =
 
 check('the first circle leads to the photo step, then the phone number', () => {
   const ready = read('src/app/onboarding/ready.tsx');
-  assert.match(ready, /if \(first && !photo\) router\.push\('\/onboarding\/photo'\)/);
+  // Since day history (#2111), Share your day comes first and hands on to the photo step, then the phone number.
+  assert.match(ready, /first && !photo\s*\? '\/onboarding\/photo'\s*: first && !user\?\.phoneNumber\s*\? '\/add-phone\?from=onboarding'/);
+  assert.match(ready, /if \(first\)\s*router\.push\(\{ pathname: '\/share-day', params: next \? \{ next \} : \{\} \}\)/);
+  assert.match(read('src/app/share-day.tsx'), /next \? router\.replace\(next as Href\)/);
   assert.match(read('src/app/onboarding/photo.tsx'), /Not now/);
   assert.match(read('src/app/_layout.tsx'), /<Stack\.Screen name='onboarding\/photo' \/>/);
 });
