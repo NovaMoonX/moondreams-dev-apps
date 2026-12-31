@@ -1,6 +1,8 @@
 import { router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
+import { markMapTabTap } from './mapTiming';
+
 // Development and test builds only: where a lost first tap went (the CI lane, Dec 28: now and then the first tap on a
 // tab just after Waybi opens on the map leaves it on the map). Three lines in the app's log, which a failed phone flow
 // prints (ciFlows.sh app_log):
@@ -47,5 +49,7 @@ export function useRouteLog(): void {
 
 /** For the tab bar's listeners: logs a tap the bar received. Development builds only. */
 export const logTabTap = (name: string): void => {
-  if (__DEV__) console.log(`[Tabs] tap ${name} ${since()}`);
+  if (!__DEV__) return;
+  console.log(`[Tabs] tap ${name} ${since()}`);
+  if (name === 'map') markMapTabTap();
 };

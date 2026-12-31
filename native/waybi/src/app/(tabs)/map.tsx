@@ -108,6 +108,7 @@ import { useNewsCard } from '@/news/news';
 import { type Area, type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
 import { MyPin } from '@/map/MyPin';
+import { useMapTiming } from '@/debug/mapTiming';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
 import { NewPlaceCard, StayCard, usePlaceOffers } from '@/places/PlaceSuggestionCards';
@@ -512,6 +513,7 @@ function useMapCanStart(uid: string | null): boolean {
 }
 
 export default function MapHome() {
+  const mapTiming = useMapTiming();
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const myPhoto = useMyPhoto(uid).photo;
@@ -1433,7 +1435,14 @@ export default function MapHome() {
               setTappedUid(null);
             }}
             onDidFinishLoadingStyle={() => setStyleLoads((count) => count + 1)}
-            onDidFinishRenderingFrameFully={__DEV__ ? checkTiles : undefined}
+            onDidFinishRenderingFrameFully={
+              __DEV__
+                ? () => {
+                    mapTiming.onFrame();
+                    checkTiles();
+                  }
+                : undefined
+            }
           >
             <Camera ref={camera} initialViewState={{ center: [-98.5, 39.5], zoom: INITIAL_ZOOM }} />
             {layers.map((layer) => (
@@ -1666,6 +1675,11 @@ export default function MapHome() {
         {__DEV__ ? (
           <Text testID='map-style-loads' style={styles.probe}>
             {`style loads ${styleLoads}, ${scheme}`}
+          </Text>
+        ) : null}
+        {__DEV__ ? (
+          <Text testID='map-timing' style={styles.probe}>
+            {mapTiming.line}
           </Text>
         ) : null}
         {__DEV__ ? (

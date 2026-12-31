@@ -1,0 +1,49 @@
+# Going back to the Map tab (Nova, Dec 31: every return to the map is slow on his OnePlus 12, while the other tabs
+# open fine). The map-timing probe (dev builds only, src/debug/mapTiming.ts) says how long the first open took and
+# each return, from the tap on the Map tab to the first frame MapLibre finishes, with the map screen's renders in
+# between. The flow prints both lines into its log for the CI lane's check. Made-up people only.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6782
+    longitude: -73.9442
+- runFlow:
+    file: lib/start.yaml
+    env:
+      PHONE_SET: 'yes'
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible:
+      id: map-timing
+      text: map open .*
+    timeout: 30000
+- copyTextFrom:
+    id: map-timing
+- evalScript: ${console.log('[MapTiming] ' + maestro.copiedText)}
+- takeScreenshot: 01-map-open
+# Three trips to Sharing and back: the first return can differ from the later ones.
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          file: lib/to-tab.yaml
+          env:
+            TAB: tab-sharing
+            SCREEN: sharing-screen
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-timing
+            text: map return .*
+          timeout: 15000
+      - copyTextFrom:
+          id: map-timing
+      - evalScript: ${console.log('[MapTiming] ' + maestro.copiedText)}
+- takeScreenshot: 02-map-returned
