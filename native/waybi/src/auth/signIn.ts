@@ -16,6 +16,7 @@ import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
+import { forgetDayNudge } from '@/history/dayChoices';
 import { USE_FIREBASE_EMULATORS } from '@/lib/firebase/emulators';
 
 import {
@@ -162,6 +163,9 @@ export async function signOut(): Promise<void> {
   await forgetGapMemory();
   // While still signed in, so the rules let it remove this phone's push row; never waits long when offline.
   await forgetThisDevice();
+  // The phone forgets this account closed the "Share your day" card, so nothing of theirs stays after sign-out.
+  if (signedIn)
+    await forgetDayNudge(signedIn).catch((error) => console.warn('Waybi could not forget the day card', error));
   await firebaseSignOut(getAuth(getApp()));
 }
 

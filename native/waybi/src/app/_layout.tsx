@@ -177,6 +177,9 @@ function Routes() {
         <Stack.Screen name='report/thanks' />
         <Stack.Screen name='reports/index' />
         <Stack.Screen name='reports/[number]' />
+        <Stack.Screen name='day/[uid]' />
+        <Stack.Screen name='day-ask/[uid]' />
+        <Stack.Screen name='share-day' />
         <Stack.Screen name='tracking' />
         <Stack.Screen name='location-ask' />
         <Stack.Screen name='location-needed' />

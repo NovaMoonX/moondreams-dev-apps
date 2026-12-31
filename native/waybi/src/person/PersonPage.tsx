@@ -1,5 +1,6 @@
 import { Button } from '@moondreams/native-ui';
-import { InfoIcon, Shield, Smartphone } from 'lucide-react-native';
+import { Clock, InfoIcon, Shield, Smartphone } from 'lucide-react-native';
+import { router } from 'expo-router';
 import { type ReactNode, useEffect } from 'react';
 import { AccessibilityInfo, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -271,7 +272,18 @@ export function PersonPage({
         }
       />
 
-      {/* **Their day** (day history, #1607) goes here as a row, once others can see it. */}
+      {/* Their day (plan.md, drawing 1): open to anyone in a circle together. If they haven't shared it, the day screen
+          says so and offers to ask. Without the name, since the page is already theirs; screen readers keep it. */}
+      <Button
+        testID='person-their-day'
+        size='full'
+        variant='outline'
+        accessibilityLabel={`${shownName}'s day`}
+        icon={<Clock size={18} color={muted} strokeWidth={2} />}
+        onPress={() => router.push({ pathname: '/day/[uid]', params: { uid } })}
+      >
+        Their day
+      </Button>
 
       {/* Always the last thing on the page, whatever they share (Nova asked, Dec 29). */}
       <Pressable

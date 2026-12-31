@@ -102,6 +102,8 @@ jobs:
       - run: npm run levels:check
       # A person's day as stops and trips from their kept points, on a fixed clock.
       - run: npm run history:check
+      - run: npm run -s day:check
+      - run: npm run -s day-map:check
       # A problem report: when a shake counts, that no location, name or id can go, reports waiting for a signal (src/reports/).
       - run: npm run -s reports:check
       # Who must update now: the store-wide version at once, the Play version only once Google Play has the update (#1935).

@@ -115,6 +115,7 @@ import { PowerSavingCard, PowerSavingSheet } from '@/sharingGap/PowerSaving';
 import { SharingGapCard } from '@/sharingGap/SharingGapCard';
 import { useSharingGap } from '@/sharingGap/useSharingGap';
 import { useTrialStay } from '@/places/trialStay';
+import { DayNudge } from '@/history/DayNudge';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
 import { PlaceTab } from '@/places/parts';
 import { mapPlacesFor, placeHolding, type VisiblePlace } from '@/places/placeModel';
@@ -1813,6 +1814,12 @@ export default function MapHome() {
             onLayout={(event) => setNewPlaceHeight(Math.round(event.nativeEvent.layout.height))}
           >
             <NewPlaceCard offers={placeOffers} onShow={(spot) => flyTo({ lat: spot.lat, lon: spot.lng })} />
+          </View>
+        ) : null}
+
+        {hasCircle && sheetIndex !== TOP_SNAP ? (
+          <View pointerEvents='box-none' className='absolute left-4 right-4 top-[68px]'>
+            <DayNudge circleName={circleName} />
           </View>
         ) : null}
 
