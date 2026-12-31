@@ -38,6 +38,17 @@ jobs:
         run: |
           npx --yes tsx@4 scripts/checks/waybiPrSections.ts --self-test
           CHANGED="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")" ADDED="$(git diff --name-only --diff-filter=A "$BASE_SHA...$HEAD_SHA")" npx --yes tsx@4 scripts/checks/waybiPrSections.ts
+      # Every phone app with an agreed list: nothing the owner agreed to is left out of an update unsaid (the owner, Dec 30).
+      - name: Agreed features are in an update
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --yes tsx@4 scripts/checks/agreedFeatures.ts --self-test
+          npx --yes tsx@4 scripts/checks/agreedFeatures.ts
       # Every app: a notification is never called "a note" in what people read (the owner, Dec 23).
       - name: Notifications are never called a note
         run: |
