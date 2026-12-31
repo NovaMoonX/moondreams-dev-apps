@@ -8,6 +8,18 @@ Everything the owner reports about Waybi, newest first: what he saw, where, what
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 31
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 11:27 AM | His run log, sent while looking into "You're sharing again": his phone lay still overnight and sent no spot for almost 4 hours. | Waybi waited longer after each failed try, up to almost 3 hours. It keeps trying at least every 40 minutes, and the log records each try ([#2091](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2091)). | Planned (0.1.9) | No |
+| 11:21 AM | On the map, when someone driving got a new spot: the names on the map flickered. He guesses the tiles are drawn again, and worries it may show while he drives. | The cause is looked for first, then fixed for others' spots and your own ([#2085](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2085)). | Planned (0.1.9) | No |
+| 11:21 AM | On **Check in**: it works, but he wasn't sure what it does. The first tap should give "a quick briefing of how the feature works and what it is". | A short intro before the first ask, drawn for him first ([#2087](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2087)). | Planned (0.1.10) | Yes |
+| 11:21 AM | On his own Live being slowed while his phone saves power: "nice to inform a user about when they open the app", above all when the cause is known. | Opening Waybi says so, with the cause, drawn for him first ([#2088](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2088)). | Planned (0.1.10) | Yes |
+| 11:15 AM | On going back to the **Map** tab: it is slow every time, while the other tabs are quick. "Tab loads or screen loads should never be slow", and "we need to add monitoring to prevent this from happening again". He asked whether tabs are kept or built again. | The cause is found and fixed, and the phone checks time going back to each tab ([#2080](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2080)). A changed screen whose load could slow is tested for it. | Planned (0.1.9) | No |
+| 11:15 AM | On **Take a break from all circles**: "We need to give taking a break an icon, make sure it's used consistently so people can recognize it more easily." | "Feet up", his pick at 11:28 AM, goes everywhere a break shows or starts ([#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082)). | Planned (0.1.10) | No |
+| 11:15 AM | On **A few rules first**: the white space is nice but can be improved, with an illustration or a slightly better layout. Not pressing. | The layout with the drawing on top, his pick at 11:25 AM ([#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083)). | Planned (0.1.10) | No |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |
