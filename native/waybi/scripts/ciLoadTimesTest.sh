@@ -7,8 +7,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 fails=0
 fail() { echo "FAIL: $1"; fails=$((fails + 1)); }
-cat > "$work/limits.json" <<'JSON'
-{ "limitMs": { "first": 16000, "return": 6000 }, "addedMs": { "return": 700 },
+cat > "$work/limits.json" <<JSON
+{ "limitMs": { "first": 16000, "return": 6000 }, "addedMs": { "return": 700 }, "addedFails": ${ADDED_FAILS:-true},
   "slowerThanRelease": { "factor": 1.5, "addedMs": 300 },
   "expect": ["map return", "places first", "places return", "sharing first", "sharing return"],
   "release": { "version": "0.1.8", "loads": { "places return": 200 } } }
@@ -36,6 +36,11 @@ case_ "over the loose limit even as fresh" "$(pass 6400 6500 6600 6700 6800)" "$
 case_ "a tab never measured" "$(pass 3000 3100 3200 | grep -v sharing)" "$fresh" 1 "No load time for sharing first (used phone)"
 case_ "much slower than the last release, under the limits: a warning" "$(OTHERS=900 pass 3000 3100 3200)" "$(OTHERS=880 pass 3000 3100 3200)" 0 "::warning::Much slower than the last release: places, going back: 900 ms, against 200 ms on 0.1.8"
 case_ "no load lines at all" "" "" 1 "logged no screen load times"
+# For 0.1.9 (addedFails false): the same 0.1.8 run only warns, and still fails on the ceiling.
+sed -i 's/"addedFails": true/"addedFails": false/' "$work/limits.json"
+case_ "warn only: 0.1.8's way names the difference without failing" "$(pass 3200 4300 4800 5000 5500)" "$fresh" 0 "::warning::Slower with a used phone's data: map, going back: 1700 ms"
+case_ "warn only: still fails over the ceiling" "$(pass 6400 6500 6600 6700 6800)" "$(pass 6300 6400 6500 6600 6700)" 1 "over the 6000 ms limit"
+sed -i 's/"addedFails": false/"addedFails": true/' "$work/limits.json"
 # The map's own line stands for the map over the second-frame one; the run's middles are written for the release.
 printf '[load] map return 90 ms\n%s\n' "$(pass 3000 3100 3200)" > "$work/used"
 python3 -I "$here/ciLoadTimes.py" check "$work/used" "$work/used" "$work/limits.json" "$work/out.json" > /dev/null
@@ -43,4 +48,4 @@ grep -q '"map return": 3100' "$work/out.json" || fail "the map's own line doesn'
 out="$(printf '[load] account first 900 ms\n[load] account return 400 ms\n' | python3 -I "$here/ciLoadTimes.py" table /dev/stdin)"
 grep -q "| account | first | 1 | 900 ms |" <<< "$out" || fail "the screens table: $out"
 [ "$fails" -eq 0 ] || { echo "$fails case(s) failed"; exit 1; }
-echo "ok: the tabs check fails 0.1.8's Map return with 20,000 spots and passes #2078's, against a fresh phone in the same run (9 cases)"
+echo "ok: the tabs check fails 0.1.8's Map return with 20,000 spots and passes #2078's, against a fresh phone in the same run (11 cases)"

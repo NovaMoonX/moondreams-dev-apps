@@ -66,7 +66,9 @@ def table(found, limits=None, fresh=None):
                 added = mid - middle(base)
                 cells += [f"{middle(base)} ms", f"{added:+d} ms"]
                 if added_max is not None and added > added_max:
-                    problems.append(f"{name}, {going(kind)}: {added} ms slower with a used phone's data than a fresh phone's ({mid} against {middle(base)} ms), over the {added_max} ms allowed")
+                    # "addedFails": false names it in the run and the PR's comment without failing: for 0.1.9 the
+                    # emulator's noise was as big as the gap (mobile-design.md "Screens show fast").
+                    (problems if limits.get("addedFails", True) else notes).append(f"{name}, {going(kind)}: {added} ms slower with a used phone's data than a fresh phone's ({mid} against {middle(base)} ms), over the {added_max} ms allowed")
             else:
                 cells += ["-", "-"]
         if limit is not None and mid > limit:
@@ -103,7 +105,8 @@ def main(argv):
         for line in problems:
             print(f"::error::Too slow to show: {line}.")
         for line in notes:
-            print(f"::warning::Much slower than the last release: {line}.")
+            kind = "Slower with a used phone's data" if "used phone" in line else "Much slower than the last release"
+            print(f"::warning::{kind}: {line}.")
         if len(argv) >= 6:
             json.dump({f"{n} {k}": middle(v) for (n, k), v in sorted(found.items())}, open(argv[5], "w"), indent=2)
         return 1 if problems or missing else 0
