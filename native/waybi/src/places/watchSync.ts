@@ -1,3 +1,4 @@
+import type { ArrivalsAnswer } from '../arrivals/arrivalsModel';
 import type { CirclePlace, OwnPlace } from './placeModel';
 import {
   type CircleSharing,
@@ -7,7 +8,7 @@ import {
 
 // Keeps the phone's watched places (#1605) in step with the database: the person's circles, their own places, each
 // circle's places, their level and break in each circle, and the places they turned "People can hear when I'm here"
-// off for. Each change hands the whole list to the phone, and only when the list changed. Plain data in and out, so
+// off for, and their answer to being asked about arrivals. Each change hands the whole list to the phone, and only when the list changed. Plain data in and out, so
 // `npm run check:waybi-place-watch` runs it against made-up reads, without Firebase.
 
 export type Stop = () => void;
@@ -20,6 +21,7 @@ export type WatchSources = {
   circleIds: (uid: string) => Watch<string[]>;
   myPlaces: (uid: string) => Watch<OwnPlace[]>;
   quiet: (uid: string) => Watch<Record<string, string[]>>;
+  arrivals: (uid: string) => Watch<ArrivalsAnswer>;
   circlePlaces: (cid: string) => Watch<CirclePlace[]>;
   membership: (cid: string, uid: string) => Watch<Membership>;
 };
@@ -59,6 +61,7 @@ export function syncWatchedPlaces(
   let cids: string[] | null = null;
   let own: OwnPlace[] | null = null;
   let quiet: Record<string, string[]> | null = null;
+  let arrivals: ArrivalsAnswer | undefined;
   const circles = new Map<string, Circle>();
   let lastSent: string | null = null;
   let breakTimer: unknown = null;
@@ -71,7 +74,7 @@ export function syncWatchedPlaces(
       timers.clearTimeout(breakTimer);
       breakTimer = null;
     }
-    if (cids === null || own === null || quiet === null) return;
+    if (cids === null || own === null || quiet === null || arrivals === undefined) return;
     const all = [...circles.values()];
     if (all.some((c) => c.places === null || c.membership === undefined)) return;
     const now = timers.now();
@@ -94,6 +97,7 @@ export function syncWatchedPlaces(
       byCircle,
       sharing,
       quiet: quietFailed ? allQuiet() : quiet,
+      arrivals,
       now,
     });
     const key = JSON.stringify(list);
@@ -172,6 +176,17 @@ export function syncWatchedPlaces(
         // Can't tell which places are quiet: every place counts as quiet, so none is reported to anyone.
         quietFailed = true;
         quiet = {};
+        update();
+      },
+    ),
+    sources.arrivals(uid)(
+      (answer) => {
+        arrivals = answer;
+        update();
+      },
+      () => {
+        // Their answer can't be read: it counts as no, so only a circle on Arrive & leave hears.
+        arrivals = null;
         update();
       },
     ),

@@ -101,6 +101,8 @@ import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
 import { YouRow } from '@/map/YouRow';
+import { ArrivalsCard } from '@/arrivals/ArrivalsCard';
+import { useArrivalsCard } from '@/arrivals/ask';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
@@ -795,9 +797,12 @@ export default function MapHome() {
   });
   const [explainingSaving, setExplainingSaving] = useState(false);
   const gapShown = newsFits ? gap.phase : null;
-  const newsShown = useNewsCard(inFront && newsFits && gapShown === null && sheetIndex < TOP_SNAP);
-  const newsWaiting = newsFits && gapShown === null ? newsShown : null;
-  const cardUp = gapShown !== null || newsWaiting !== null;
+  // Then a question about what circles learn of them; What's new waits for another visit (telling-people.md).
+  const cardOnScreen = inFront && newsFits && gapShown === null && sheetIndex < TOP_SNAP;
+  const isAskingArrivals = useArrivalsCard(uid, cardOnScreen, banner !== null);
+  const newsShown = useNewsCard(cardOnScreen && !isAskingArrivals);
+  const cardWaiting = !newsFits || gapShown !== null ? null : isAskingArrivals ? 'arrivals' : newsShown;
+  const cardUp = gapShown !== null || cardWaiting !== null;
   const [newsHeight, setNewsHeight] = useState(NEWS_HEIGHT);
   // The list gives up the room the card takes, so the map, its people and the row above the card stay where they were.
   // RIDE_HEIGHT already holds the row's own gap above the sheet, which the card's takes the place of.
@@ -1856,8 +1861,10 @@ export default function MapHome() {
                 onStartAgain={gap.startAgain}
                 onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))}
               />
-            ) : newsWaiting !== null ? (
-              <NewsCard card={newsWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            ) : cardWaiting === 'arrivals' ? (
+              <ArrivalsCard uid={uid ?? ''} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
+            ) : cardWaiting !== null ? (
+              <NewsCard card={cardWaiting} onLayout={(event) => setNewsHeight(Math.round(event.nativeEvent.layout.height))} />
             ) : null}
           </Animated.View>
         ) : null}

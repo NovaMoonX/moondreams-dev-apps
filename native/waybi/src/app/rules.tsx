@@ -11,7 +11,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { signOut } from '@/auth/signIn';
 import { BreakFromAll } from '@/circles/BreakFromAll';
 import { useShowError } from '@/debug/DebugDetails';
-import { news } from '@/news/news';
+import { holdCards } from '@/news/holdCards';
 import { RULE_POINTS, type RulesIcon } from '@/rules/rulesModel';
 import { agreeToRules } from '@/rules/rulesOk';
 
@@ -30,8 +30,8 @@ export default function Rules() {
   const [isLeaving, setIsLeaving] = useState(false);
   const ink = String(useCSSVariable('--color-secondary-foreground') ?? '');
 
-  // One thing at a time: What's new waits for the next time they open Waybi, as it does after a missing permission.
-  useEffect(() => news.hold(), []);
+  // One thing at a time: the map's cards wait for the next time they open Waybi, as it does after a missing permission.
+  useEffect(() => holdCards(), []);
 
   const agree = () => {
     if (user) agreeToRules(user.uid);

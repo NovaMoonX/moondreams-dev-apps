@@ -17,6 +17,9 @@
           "quietAlerts": {
             ".validate": "newData.isBoolean()"
           },
+          "arrivals": {
+            ".validate": "newData.isBoolean()"
+          },
           "stopAlerts": {
             ".validate": "newData.isBoolean()"
           },
@@ -560,6 +563,12 @@
               ".validate": false
             }
           }
+        }
+      },
+      "arrivalsOn": {
+        "$cid": {
+          ".read": "auth != null && root.child('waybi/circles/' + $cid + '/members/' + auth.uid).exists()",
+          ".write": false
         }
       },
       "circlePicture": {

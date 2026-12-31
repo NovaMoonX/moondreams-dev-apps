@@ -35,6 +35,8 @@ type World = {
   >;
   places: Record<string, Record<string, { name: string }>>;
   quiet?: string[];
+  /** Each person's answer to being asked about arrivals; missing, they haven't answered. */
+  arrivals?: Record<string, boolean>;
   alerts?: Record<string, { arrive?: boolean; leave?: boolean }>;
   /** `owner/person` for each block. */
   blocks?: string[];
@@ -56,6 +58,7 @@ function store(w: World): VisitAlertStore {
     circlePlace: async (cid, pid) => w.places[cid]?.[pid] ?? null,
     isQuiet: async (uid, cid, pid) =>
       (w.quiet ?? []).includes(`${uid}/${cid}/${pid}`),
+    arrivalsAnswer: async (uid) => w.arrivals?.[uid] ?? null,
     alertChoice: async (viewer, owner, pid) =>
       w.alerts?.[`${viewer}/${owner}/${pid}`] ?? null,
     unblocked: (owner, viewers) =>
@@ -692,6 +695,7 @@ const twoCircles = (kaiIn: ('fam' | 'friends')[]): World => ({
       ...(kaiIn.includes('friends') ? { kai: { level: 'live' } } : {}),
     },
   },
+  arrivals: { kai: true },
   places: { friends: { [GYM]: { name: 'Gym' } } },
   alerts: Object.fromEntries(
     ['mom', 'sam', 'alex'].map((viewer) => [

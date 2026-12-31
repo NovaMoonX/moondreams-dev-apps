@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Copy, goBack, PageHeader, useAndroidBack } from '@/circles/parts';
 import { useMinuteClock, useMyCircles, useMyQuietPlaces } from '@/data/alerts';
 import { addedByLine, type AlertsAboutMe, alertsAboutMe, listNames, type MyAlertPlace } from '@/data/alertsModel';
+import { useArrivalsAnswer } from '@/data/arrivals';
 import { useMyBlocks } from '@/data/blocks';
 import { setHeardHere } from '@/data/places';
 import { useShowError } from '@/debug/DebugDetails';
@@ -25,13 +26,14 @@ export default function AlertsAboutYouScreen() {
   const showError = useShowError();
   const { circles, error: circlesError } = useMyCircles(uid);
   const { quiet, error: quietError } = useMyQuietPlaces(uid);
+  const { answer, error: answerError } = useArrivalsAnswer(uid || null);
   const { blocks, error: blocksError } = useMyBlocks(uid || null);
   const [tab, setTab] = useState<Tab>('person');
   const muted = String(useCSSVariable('--color-muted-foreground') ?? '');
   const nowMs = useMinuteClock();
   useAndroidBack(goBack);
 
-  const error = circlesError ?? quietError ?? blocksError;
+  const error = circlesError ?? quietError ?? answerError ?? blocksError;
   useEffect(() => {
     if (error) showError("Couldn't load who hears about you. Try again.", error);
   }, [error, showError]);
@@ -42,8 +44,11 @@ export default function AlertsAboutYouScreen() {
     [blocks, blocksError],
   );
   const view = useMemo(
-    () => (circles && quiet && blockedUids ? alertsAboutMe(uid, circles, quiet, nowMs, blockedUids) : null),
-    [circles, quiet, uid, nowMs, blockedUids],
+    () =>
+      circles && quiet && answer !== undefined && blockedUids
+        ? alertsAboutMe(uid, circles, quiet, answer, nowMs, blockedUids)
+        : null,
+    [circles, quiet, answer, uid, nowMs, blockedUids],
   );
 
   const flip = (place: MyAlertPlace) =>
@@ -110,7 +115,9 @@ function QuietCircleLines({ view }: { view: AlertsAboutMe }) {
         text={
           circle.state === 'break'
             ? `You're taking a break from **${circle.name}**, so nobody there hears when you come and go.`
-            : `**${circle.name}** sees nothing of you right now, so nobody there hears when you come and go.`
+            : circle.state === 'off'
+              ? `Arrivals are off, so nobody in **${circle.name}** is notified when you come and go. Turn them on from **Sharing**.`
+              : `**${circle.name}** sees nothing of you right now, so nobody there hears when you come and go.`
         }
       />
     </Text>
@@ -191,7 +198,11 @@ function ByPlace({ view, myUid, onFlip }: { view: AlertsAboutMe; myUid: string; 
                       </Text>
                     ) : null}
                     <Text className='text-muted-foreground font-sans text-[13px]'>
-                      {place.isHeard ? "People can hear when I'm here" : "Nobody hears when I'm here"}
+                      {place.circleState === 'off'
+                        ? 'Nobody hears while arrivals are off'
+                        : place.isHeard
+                          ? "People can hear when I'm here"
+                          : "Nobody hears when I'm here"}
                     </Text>
                   </View>
                   <Toggle

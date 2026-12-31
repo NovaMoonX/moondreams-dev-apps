@@ -1,0 +1,156 @@
+# The question about arrivals (owner, Dec 28): the card on the map where What's new sits, the screen it opens, a no and
+# its row on Sharing, a yes from that row, then the card closed with ×, which is a no too. Each answer is checked in
+# the database. The seed has already said yes, so no other flow meets the card. 01: the card. 02: the question, and 03
+# its end. 04: the row, off. 05: the same screen once it's on. 06: Alerts about you while it's off. 07: what someone
+# else reads about Kai with his arrivals off.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+# Someone who has answered isn't asked.
+- assertNotVisible:
+    id: arrivals-card
+- runScript:
+    file: lib/arrivals.js
+    env:
+      ANSWER: none
+- extendedWaitUntil:
+    visible:
+      id: arrivals-card
+    timeout: 20000
+- assertNotVisible:
+    id: news-card
+- assertVisible: Center on me
+- waitForAnimationToEnd
+- takeScreenshot: 01-card
+- tapOn:
+    id: arrivals-card-see
+- extendedWaitUntil:
+    visible:
+      id: arrivals-yes
+    timeout: 10000
+- extendedWaitUntil:
+    visible: .*Family has places saved.*
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 02-question
+- scrollUntilVisible:
+    element: .*turn off any one place.*
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: arrivals-no
+- waitForAnimationToEnd
+- takeScreenshot: 03-question-end
+- tapOn:
+    id: arrivals-no
+- runScript:
+    file: lib/arrivals.js
+    env:
+      WANT: 'false'
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 15000
+- assertNotVisible:
+    id: arrivals-card
+- tapOn:
+    id: tab-sharing
+# Under the circles and the one-to-one shares, so on a small screen it starts below the fold.
+- extendedWaitUntil:
+    visible:
+      id: sharing-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: arrivals-row
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- assertVisible: 'When you arrive or leave: Off'
+# The line that said it was saved is gone before the picture.
+- extendedWaitUntil:
+    notVisible: Family won't be notified.*
+    timeout: 10000
+- takeScreenshot: 04-sharing-off
+- tapOn:
+    id: open-alerts-about-you
+- extendedWaitUntil:
+    visible: Arrivals are off, so nobody in Family.*
+    timeout: 15000
+- takeScreenshot: 06-alerts-about-you-off
+- back
+- extendedWaitUntil:
+    visible:
+      id: arrivals-row
+    timeout: 10000
+- tapOn:
+    id: arrivals-row
+- extendedWaitUntil:
+    visible:
+      id: arrivals-yes
+    timeout: 10000
+- tapOn:
+    id: arrivals-yes
+- runScript:
+    file: lib/arrivals.js
+    env:
+      WANT: 'true'
+- extendedWaitUntil:
+    visible: 'When you arrive or leave: On'
+    timeout: 15000
+- tapOn:
+    id: arrivals-row
+- extendedWaitUntil:
+    visible:
+      id: arrivals-off
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible: Your circles can be notified now.*
+    timeout: 10000
+- takeScreenshot: 05-on
+- back
+# Someone else's side: Kai's arrivals are off, in the same words for a no and for no answer.
+- runScript:
+    file: lib/arrivals.js
+    env:
+      KAI: 'off'
+- openLink: waybi://alerts/seed-kai
+- extendedWaitUntil:
+    visible:
+      id: alerts-for-screen
+    timeout: 20000
+- extendedWaitUntil:
+    visible: Kai isn't sharing arrivals right now
+    timeout: 15000
+- takeScreenshot: 07-kai-off
+# × on the card is a no.
+- openLink: waybi://map
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 20000
+- runScript:
+    file: lib/arrivals.js
+    env:
+      ANSWER: none
+- extendedWaitUntil:
+    visible:
+      id: arrivals-card
+    timeout: 20000
+- tapOn:
+    id: arrivals-card-close
+- extendedWaitUntil:
+    notVisible:
+      id: arrivals-card
+    timeout: 5000
+- runScript:
+    file: lib/arrivals.js
+    env:
+      WANT: 'false'

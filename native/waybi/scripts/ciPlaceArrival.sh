@@ -117,6 +117,9 @@ for prov in gps network; do
   timeout 15 adb shell cmd location providers set-test-provider-enabled "$prov" true < /dev/null || true
 done
 
+# They have said yes to being asked about arrivals: on Live and On the map nothing is saved without it (Dec 28).
+curl -sf "${owner[@]}" -X PUT -d true "$DB/waybi/settings/$ME/arrivals.json?ns=$NS" > /dev/null \
+  || fail "couldn't save the test person's yes about arrivals."
 # 1. Heard: a real arrival at Home is saved.
 set_level live
 PLACE=A

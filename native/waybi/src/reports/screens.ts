@@ -17,6 +17,7 @@ export const REPORT_SCREENS: Record<string, ReportScreen> = {
   'add-phone': screen('Add your phone number', 'account'),
   'alerts/[uid]': screen('Alerts about someone', 'people', 'places', 'where'),
   'alerts/index': screen('Alerts about you', 'people', 'places'),
+  arrivals: screen('When you arrive or leave', 'people', 'places'),
   blocked: screen('People you blocked', 'people'),
   'check-in/[uid]': screen('Answer a check-in', 'people', 'where'),
   'circles/[cid]': screen('A circle', 'people', 'places', 'code'),

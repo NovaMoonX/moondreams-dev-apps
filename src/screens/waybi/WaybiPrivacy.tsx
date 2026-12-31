@@ -75,7 +75,10 @@ export default function WaybiPrivacy() {
             place, the time, and which circles could hear. Only you and
             Waybi&apos;s server can read it, and it holds no spot on the map.
             Nothing is saved when none of your circles can hear, like when
-            you&apos;re hidden or on a break.
+            you&apos;re hidden or on a break. Waybi asks you once before a
+            circle that sees you on the map can be notified, and saves your yes
+            or no with your account. Until you say yes, nobody there is
+            notified. Only you and Waybi&apos;s server can read your answer.
           </li>
           <li>
             <strong>Your circles:</strong> who is in them, each circle&apos;s
@@ -127,7 +130,9 @@ export default function WaybiPrivacy() {
           can see where you are now can add a place there to that circle, and
           Waybi notifies you when they do. Your photo,
           if you added one, shows on your pin for everyone in your circles,
-          whatever they see of you. Everyone in a circle sees its picture, and
+          whatever they see of you. They can also see whether you share when
+          you arrive and leave, on or off. If it&apos;s off, Waybi doesn&apos;t
+          tell them if you said no or haven&apos;t answered. Everyone in a circle sees its picture, and
           only the person who made the circle can change it. Someone who only
           has an invite doesn&apos;t see it until they join. Nobody but you sees the path you took. A
           share with one person ends at the time you set, at most 7 days later.

@@ -83,6 +83,7 @@ const cases = [
       'app/circles/[cid]/sees.tsx',
       'app/onboarding/ready.tsx',
       'app/places/[key].tsx',
+      'arrivals/ask.ts',
       'circles/useCircleSees.ts',
       'live/useLiveDriver.ts',
       'sharing/useSharing.ts',

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { ArrivalsRow } from '@/arrivals/ArrivalsRow';
 import { useAuth } from '@/auth/AuthProvider';
 import { useMyBlocks } from '@/data/blocks';
 import { memberShows } from '@/data/breakTimes';
@@ -220,6 +221,7 @@ export default function Sharing() {
             {onePerson}
 
             <RowGroup title='Alerts about you'>
+              {uid ? <ArrivalsRow uid={uid} /> : null}
               <Row
                 testID='open-alerts-about-you'
                 mark={<IconMark icon={Bell} />}

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import { alertRecord, type AlertChoice, type CircleRead, readAlertChoices } from '@/data/alertsModel';
+import { watchArrivalsOn } from '@/data/arrivals';
 import { useMyCircleIds } from '@/data/circles';
 import { watchMyQuietPlaces, watchCirclePlaces } from '@/data/places';
 import { type CircleMember, watchCircleMembers, watchCircleMeta } from '@/data/sharing';
@@ -45,11 +46,16 @@ export function setAlertChoice(viewerUid: string, ownerUid: string, pid: string,
   return record ? set(at, record) : remove(at);
 }
 
-type CirclePart = { name?: string; members?: CircleMember[]; places?: CircleRead['places'] };
+type CirclePart = {
+  name?: string;
+  members?: CircleMember[];
+  places?: CircleRead['places'];
+  arrivalsOn?: CircleRead['arrivalsOn'];
+};
 
 /**
  * Every circle the signed-in person is in, with its name, members and places, as they may read them. Null until each
- * circle's three reads are in. A circle whose reads are refused (left a moment ago) drops out rather than failing.
+ * circle's four reads are in. A circle whose reads are refused (left a moment ago) drops out rather than failing.
  */
 export function useMyCircles(uid: string): { circles: CircleRead[] | null; error: Error | null } {
   const { cids, error: idsError } = useMyCircleIds(uid || null);
@@ -96,6 +102,11 @@ export function useMyCircles(uid: string): { circles: CircleRead[] | null; error
           }),
         failed(cid),
       ),
+      // Not readable counts as off for everyone, never as a circle to leave out.
+      watchArrivalsOn(cid, (arrivalsOn) => change(cid, { arrivalsOn }), (failure) => {
+        console.warn('Waybi could not read whose arrivals are on', failure);
+        change(cid, { arrivalsOn: {} });
+      }),
     ]);
     return () => stops.forEach((stop) => stop());
   }, [cidsKey]);
@@ -105,7 +116,12 @@ export function useMyCircles(uid: string): { circles: CircleRead[] | null; error
   const open = cids.filter((cid) => !refused[cid]);
   const ready = open.every((cid) => {
     const part = parts[cid];
-    return part?.name !== undefined && part.members !== undefined && part.places !== undefined;
+    return (
+      part?.name !== undefined &&
+      part.members !== undefined &&
+      part.places !== undefined &&
+      part.arrivalsOn !== undefined
+    );
   });
   if (!ready) return { circles: null, error };
   return {
@@ -114,6 +130,7 @@ export function useMyCircles(uid: string): { circles: CircleRead[] | null; error
       name: parts[cid].name ?? '',
       members: parts[cid].members ?? [],
       places: parts[cid].places ?? [],
+      arrivalsOn: parts[cid].arrivalsOn ?? {},
     })),
     error,
   };

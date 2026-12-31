@@ -7,5 +7,6 @@ its update number instead (people already have those, so the next What's new lea
 boils "Next version" down into that version's entry in src/constants/whatsNew.ts, then clears both lists.
 
 Next version (0.1.9):
+- Waybi asks you once if your circles can be notified when you arrive or leave. Nobody is until you say yes. Change it any time on Sharing.
 
 Shipped over the air:

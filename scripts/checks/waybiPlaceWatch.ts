@@ -67,12 +67,12 @@ const sharing = (
 check(
   'a circle hears arriving and leaving unless it sees Nothing or is on a break',
   () => {
-    assert.equal(circleHears(sharing('a', 'stream'), NOW), true);
-    assert.equal(circleHears(sharing('a', 'live'), NOW), true);
-    assert.equal(circleHears(sharing('a', 'places'), NOW), true);
-    assert.equal(circleHears(sharing('a', 'nothing'), NOW), false);
-    assert.equal(circleHears(sharing('a', 'places', NOW + 1), NOW), false);
-    assert.equal(circleHears(sharing('a', 'places', NOW), NOW), true);
+    assert.equal(circleHears(sharing('a', 'stream'), true, NOW), true);
+    assert.equal(circleHears(sharing('a', 'live'), true, NOW), true);
+    assert.equal(circleHears(sharing('a', 'places'), true, NOW), true);
+    assert.equal(circleHears(sharing('a', 'nothing'), true, NOW), false);
+    assert.equal(circleHears(sharing('a', 'places', NOW + 1), true, NOW), false);
+    assert.equal(circleHears(sharing('a', 'places', NOW), true, NOW), true);
   },
 );
 
@@ -93,6 +93,7 @@ check(
         sharing('quiet', 'live'),
       ],
       quiet: { quiet: ['home'] },
+      arrivals: true,
       now: NOW,
     });
     assert.deepEqual(
@@ -111,6 +112,7 @@ check(
       byCircle: {},
       sharing: [],
       quiet: {},
+      arrivals: true,
       now: NOW,
     });
     assert.deepEqual(watched[0].reportTo, []);
@@ -134,6 +136,7 @@ check(
         sharing('paused', 'places', NOW + 60_000),
       ],
       quiet: { fam: ['park'] },
+      arrivals: true,
       now: NOW,
     });
     assert.deepEqual(
@@ -152,6 +155,7 @@ check(
       byCircle: { fam: [shared('fam', 'home', 'me')] },
       sharing: [sharing('fam', 'places')],
       quiet: {},
+      arrivals: true,
       now: NOW,
     });
     assert.deepEqual(
@@ -173,6 +177,7 @@ check(
       },
       sharing: [sharing('fam', 'places'), sharing('us', 'places')],
       quiet: {},
+      arrivals: true,
       now: NOW,
     });
     assert.deepEqual(
@@ -214,6 +219,7 @@ function fakeDb() {
     circleIds: (uid) => watch(`userCircles/${uid}`),
     myPlaces: (uid) => watch(`userPlaces/${uid}`),
     quiet: (uid) => watch(`placeQuiet/${uid}`),
+    arrivals: (uid) => watch(`settings/${uid}/arrivals`),
     circlePlaces: (cid) => watch(`circlePlaces/${cid}`),
     membership: (cid, uid) => watch(`members/${cid}/${uid}`),
   };
@@ -260,6 +266,7 @@ function startedSync() {
   fake.set('userCircles/me', ['fam']);
   fake.set('userPlaces/me', [own('home', ['fam'])]);
   fake.set('placeQuiet/me', {});
+  fake.set('settings/me/arrivals', true);
   fake.set('circlePlaces/fam', [shared('fam', 'home', 'me'), shared('fam', 'school', 'kai')]);
   const stop = syncWatchedPlaces(
     'me',
@@ -321,6 +328,32 @@ check("A place's switch off: that place stops being reported, the rest stay", ()
   assert.deepEqual(sent.at(-1), [['own/home', []]]);
 });
 
+check('Arrivals off or not answered: only a circle on Arrive & leave hears, and a yes brings the rest at once', () => {
+  assert.equal(circleHears(sharing('a', 'stream'), false, NOW), false);
+  assert.equal(circleHears(sharing('a', 'live'), null, NOW), false);
+  assert.equal(circleHears(sharing('a', 'places'), false, NOW), true);
+  const { fake, sent } = startedSync();
+  fake.set('settings/me/arrivals', null);
+  fake.set('members/fam/me', member('live'));
+  assert.deepEqual(sent, [[['own/home', []]]], 'reported before they said yes');
+  fake.set('settings/me/arrivals', false);
+  assert.equal(sent.length, 1, 'a no changes nothing on the phone');
+  fake.set('members/fam/me', member('places'));
+  assert.deepEqual(sent.at(-1), [
+    ['own/home', ['fam']],
+    ['fam/kai/school', ['fam']],
+  ]);
+  fake.set('members/fam/me', member('stream'));
+  assert.deepEqual(sent.at(-1), [['own/home', []]]);
+  fake.set('settings/me/arrivals', true);
+  assert.deepEqual(sent.at(-1), [
+    ['own/home', ['fam']],
+    ['fam/kai/school', ['fam']],
+  ]);
+  fake.fail('settings/me/arrivals');
+  assert.deepEqual(sent.at(-1), [['own/home', []]], 'an answer that cannot be read counts as no');
+});
+
 check('Places added and removed, own and in the circle, reach the phone', () => {
   const { fake, sent } = startedSync();
   fake.set('members/fam/me', member('live'));
@@ -341,7 +374,7 @@ check('Leaving a circle drops its places and its reads; joining one adds them on
   fake.set('userCircles/me', []);
   fake.set('userPlaces/me', [own('home', [])]);
   assert.deepEqual(sent.at(-1), [['own/home', []]]);
-  assert.deepEqual(fake.open(), ['placeQuiet/me', 'userCircles/me', 'userPlaces/me']);
+  assert.deepEqual(fake.open(), ['placeQuiet/me', 'settings/me/arrivals', 'userCircles/me', 'userPlaces/me']);
   fake.set('circlePlaces/pals', [shared('pals', 'park', 'ana')]);
   fake.set('userCircles/me', ['pals']);
   const before = sent.length;
@@ -387,6 +420,7 @@ check("a place counts only in the circle it was added to: Friends' Gym is watche
       byCircle: Object.fromEntries(cids.map((cid) => [cid, byCircle[cid as keyof typeof byCircle]])),
       sharing: cids.map((cid) => sharing(cid, 'live')),
       quiet: {},
+      arrivals: true,
       now: NOW,
     });
   assert.deepEqual(watched(['family']), []);

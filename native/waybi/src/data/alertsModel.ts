@@ -14,8 +14,13 @@ export type AlertKind = keyof AlertChoice;
 
 const OFF: AlertChoice = { arrive: false, leave: false };
 
-/** Levels that let a circle hear when someone comes and goes; the server's list (`visitAlerts.ts` HEARS_VISITS). */
-const HEARS_VISITS: ReadonlySet<SharingLevel> = new Set<SharingLevel>(['stream', 'live', 'places']);
+/**
+ * Whether a circle at this level hears when someone comes and goes, by whether their arrivals are on there. The same
+ * rule as `sharesArrivals` in src/arrivals/arrivalsModel.ts and on the server (arrivalsShared.ts), spelled out so plain
+ * Node can load this file; the check compares them.
+ */
+export const hearsAtLevel = (level: SharingLevel, arrivalsOn: boolean): boolean =>
+  level === 'places' || (level !== 'nothing' && arrivalsOn);
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
@@ -62,14 +67,20 @@ export type CircleRead = {
     lng?: number;
     radiusM?: number;
   }[];
+  /** Who has arrivals on here, by uid (`waybi/arrivalsOn/{cid}`): on, or nothing for a no and no answer alike. */
+  arrivalsOn: Record<string, true>;
 };
 
-/** Whether a member's circle hears when they come and go now: why not, if it doesn't. */
-export type HearsState = 'hears' | 'break' | 'nothing';
+/**
+ * Whether a member's circle hears when they come and go now: why not, if it doesn't. `off`: the circle sees them on
+ * the map, and their arrivals are off.
+ */
+export type HearsState = 'hears' | 'break' | 'off' | 'nothing';
 
-export function hearsState(member: CircleMember, nowMs: number): HearsState {
+export function hearsState(member: CircleMember, arrivalsOn: boolean, nowMs: number): HearsState {
   if (member.breakUntil !== null && member.breakUntil > nowMs) return 'break';
-  return HEARS_VISITS.has(member.level) ? 'hears' : 'nothing';
+  if (member.level === 'nothing') return 'nothing';
+  return hearsAtLevel(member.level, arrivalsOn) ? 'hears' : 'off';
 }
 
 /** One shared circle on "Alerts for you": its name and whether the person's comings and goings reach it now. */
@@ -88,9 +99,10 @@ export type AlertPlace = {
   heard: boolean;
   /**
    * Why nothing is sent now, when `heard` is false: `break` when every circle holding it that would hear the person
-   * is on a break (so the alerts start again when it ends), else `nothing`. Null while it's heard.
+   * is on a break (so the alerts start again when it ends), `off` when a circle holding it sees them on the map but
+   * their arrivals are off, else `nothing`. Null while it's heard.
    */
-  quietBecause: 'break' | 'nothing' | null;
+  quietBecause: Exclude<HearsState, 'hears'> | null;
   choice: AlertChoice;
 };
 
@@ -110,12 +122,15 @@ export function alertsFor(
   const shared = circles
     .flatMap((circle) => {
       const owner = circle.members.find((member) => member.uid === ownerUid);
+      if (!owner) return [];
+      const isOn = circle.arrivalsOn[ownerUid] === true;
       // A break hides the level; whether the circle hears again once it ends is the level's own answer.
-      return owner ? [{ circle, state: hearsState(owner, nowMs), afterBreak: HEARS_VISITS.has(owner.level) }] : [];
+      const afterBreak = hearsAtLevel(owner.level, isOn);
+      return [{ circle, state: hearsState(owner, isOn, nowMs), afterBreak, isOff: owner.level !== 'nothing' && !afterBreak }];
     })
     .sort((a, b) => a.circle.name.localeCompare(b.circle.name));
-  const byPid = new Map<string, AlertPlace & { resting: boolean }>();
-  shared.forEach(({ circle, state, afterBreak }) =>
+  const byPid = new Map<string, AlertPlace & { resting: boolean; isOff: boolean }>();
+  shared.forEach(({ circle, state, afterBreak, isOff }) =>
     circle.places.forEach((place) => {
       const resting = state === 'break' && afterBreak;
       const known = byPid.get(place.pid);
@@ -123,6 +138,7 @@ export function alertsFor(
         known.circleNames.push(circle.name);
         known.heard = known.heard || state === 'hears';
         known.resting = known.resting || resting;
+        known.isOff = known.isOff || isOff;
         return;
       }
       byPid.set(place.pid, {
@@ -136,12 +152,13 @@ export function alertsFor(
         quietBecause: null,
         choice: choices[place.pid] ?? OFF,
         resting,
+        isOff,
       });
     }),
   );
-  const places = [...byPid.values()].map(({ resting, ...row }): AlertPlace => {
+  const places = [...byPid.values()].map(({ resting, isOff, ...row }): AlertPlace => {
     if (row.heard) return row;
-    return { ...row, quietBecause: resting ? 'break' : 'nothing' };
+    return { ...row, quietBecause: resting ? 'break' : isOff ? 'off' : 'nothing' };
   });
   return {
     circles: shared.map(({ circle, state }) => ({ cid: circle.cid, name: circle.name, state })),
@@ -285,6 +302,9 @@ export function listNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** The same words whether they said no or haven't answered (owner, Dec 28): the circle learns only on or off. */
+export const arrivalsOffLine = (name: string) => `${name} isn't sharing arrivals right now`;
+
 /**
  * The line under "Alerts about Kai": which circles hear when Kai comes and goes, with **bold** circle names (they
  * name other parts of the app). Never names the sharing setting.
@@ -296,6 +316,7 @@ export function ownerLine(name: string, circles: SharedCircle[]): string {
   if (circles.length === 0) return `You're not in a circle with ${name} anymore.`;
   if (hearing.length > 0) return `${name} lets ${bold(hearing)} know when they come and go`;
   if (resting.length > 0) return `${name} is taking a break from ${bold(resting)}`;
+  if (circles.some((circle) => circle.state === 'off')) return arrivalsOffLine(name);
   return `${name} shares nothing with ${bold(circles)} right now`;
 }
 
@@ -316,10 +337,12 @@ export const quietSaidAtTop = ({ circles, places }: AlertsFor) =>
   places.every(({ quietBecause }) => quietBecause === circles[0]?.state);
 
 /** The line under a place that sends nothing now, from `AlertPlace.quietBecause`. */
-export const quietLine = (name: string, because: 'break' | 'nothing') =>
+export const quietLine = (name: string, because: Exclude<HearsState, 'hears'>) =>
   because === 'break'
     ? `Nothing reaches you until ${name}'s break ends`
-    : `Nothing reaches you until ${name} shares again`;
+    : because === 'off'
+      ? arrivalsOffLine(name)
+      : `Nothing reaches you until ${name} shares again`;
 
 /** "Get an alert when Kai gets to Home" / "... leaves Home": what one chip does, for screen readers. */
 export const chipLabel = (name: string, kind: AlertKind, place: string) =>
@@ -337,7 +360,7 @@ export type MyAlertPlace = {
   addedByName: string | null;
   /** The person's own "People can hear when I'm here" switch for it (on unless `waybi/placeQuiet` holds it). */
   isHeard: boolean;
-  /** The circle hears when they come and go now (not on a break, not at Nothing). */
+  /** The circle hears when they come and go now (not on a break, not at Nothing, and arrivals on). */
   circleState: HearsState;
 };
 
@@ -355,7 +378,7 @@ export type Listener = {
 export type AlertsAboutMe = {
   places: MyAlertPlace[];
   listeners: Listener[];
-  /** Circles that hear nothing now, and why: a break or Nothing. */
+  /** Circles that hear nothing now, and why: a break, arrivals off, or Nothing. */
   quietCircles: { cid: string; name: string; state: Exclude<HearsState, 'hears'> }[];
 };
 
@@ -369,6 +392,8 @@ export function alertsAboutMe(
   myUid: string,
   circles: CircleRead[],
   quiet: Record<string, string[]>,
+  /** Your own answer, read from your settings: it counts at once, before the server has told the circles. */
+  arrivals: boolean | null,
   nowMs: number,
   blocked: ReadonlySet<string>,
 ): AlertsAboutMe {
@@ -379,7 +404,7 @@ export function alertsAboutMe(
   sorted.forEach((circle) => {
     const me = circle.members.find((member) => member.uid === myUid);
     if (!me) return;
-    const circleState = hearsState(me, nowMs);
+    const circleState = hearsState(me, arrivals === true, nowMs);
     if (circleState !== 'hears') quietCircles.push({ cid: circle.cid, name: circle.name, state: circleState });
     const quietHere = new Set(quiet[circle.cid] ?? []);
     const rows = circle.places.map((place) => ({
