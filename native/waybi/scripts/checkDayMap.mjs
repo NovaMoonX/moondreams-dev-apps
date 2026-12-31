@@ -8,6 +8,9 @@ import {
   routeFeatures,
   stopDots,
   tripLines,
+  metresPerPoint,
+  TAP_REACH_PT,
+  tripNearTap,
 } from '../src/history/dayMap.ts';
 
 const route = (...pts) =>
@@ -96,6 +99,87 @@ const cases = [
         ['3', 'faded'],
         ['1', 'picked'],
       ]);
+    },
+  ],
+  [
+    'a tap picks the nearest route within a fingertip, the next on a second tap where they overlap, and none far off',
+    () => {
+      // Made-up routes near 40.7 N: trip 1 east along a street, trip 2 on the same street, trip 3 a block north.
+      const line = (id, coords) => ({
+        id,
+        fromMs: 0,
+        toMs: 1,
+        distanceM: 1,
+        ongoing: false,
+        coords,
+        color: 0,
+      });
+      const lines = [
+        line('1', [
+          [-74.0, 40.7],
+          [-73.99, 40.7],
+        ]),
+        line('2', [
+          [-74.0, 40.70002],
+          [-73.99, 40.70002],
+        ]),
+        line('3', [
+          [-74.0, 40.702],
+          [-73.99, 40.702],
+        ]),
+      ];
+      const reach = TAP_REACH_PT * metresPerPoint(16, 40.7);
+      assert.ok(
+        reach > 5 && reach < 40,
+        `a fingertip at street zoom is a few metres: ${reach}`,
+      );
+      const onStreet = [-73.995, 40.70001];
+      assert.equal(
+        tripNearTap(lines, [-73.995, 40.700005], reach, null),
+        '1',
+        'the nearest first',
+      );
+      assert.equal(
+        tripNearTap(lines, onStreet, reach, '1'),
+        '2',
+        'a second tap where two overlap picks the next',
+      );
+      assert.equal(
+        tripNearTap(lines, onStreet, reach, '2'),
+        '1',
+        'and round again',
+      );
+      assert.equal(
+        tripNearTap(lines, [-73.995, 40.702], reach, '1'),
+        '3',
+        'a route on its own, whatever was picked',
+      );
+      assert.equal(
+        tripNearTap(lines, [-73.995, 40.701], reach, '1'),
+        null,
+        'between streets: every trip again',
+      );
+      // Zoomed out, the same finger reaches much further on the ground: trip 2 is a little nearer than 1 or 3.
+      assert.equal(
+        tripNearTap(
+          lines,
+          [-73.995, 40.701],
+          TAP_REACH_PT * metresPerPoint(11, 40.7),
+          null,
+        ),
+        '2',
+      );
+      assert.equal(tripNearTap([], onStreet, reach, null), null);
+      assert.equal(
+        tripNearTap(
+          [line('9', [[-73.995, 40.7]])],
+          [-73.995, 40.7],
+          reach,
+          null,
+        ),
+        '9',
+        'a one-point route',
+      );
     },
   ],
 ];
