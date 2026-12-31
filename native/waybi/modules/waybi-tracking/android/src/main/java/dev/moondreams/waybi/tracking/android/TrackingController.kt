@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.PowerManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -451,6 +452,37 @@ internal object TrackingController {
         }.get()
     }
 
+    /** The reasons a sample was turned away in the gap window now running, each logged once per window. */
+    private val gapTurnedAway = mutableSetOf<String>()
+
+    /**
+     * Rows in the battery log for each fresh-spot window asked after a gap with Waybi closed (TrackingEngine.afterGap):
+     * when it was asked, each reason a sample was turned away in it (once per window), and how it ended, a good fix
+     * or nothing. Each row keeps the battery reading, the mode and the profile, and adds `:saver` while power saving is
+     * on. No coordinates. The battery log is capped (PointStore.trimBattery) and only leaves the phone in the run log a
+     * debug user exports (Dec 31: a night with no spots from 2:45 to 6:36 AM, and nothing in the log to say why).
+     */
+    private fun logGapWindow(before: State, next: State, commands: List<Command>) {
+        val started = next.gapWindowUntilMs != null && next.gapWindowUntilMs != before.gapWindowUntilMs
+        if (started) {
+            gapTurnedAway.clear()
+            logGap("gap.asked")
+        }
+        val running = before.gapWindowUntilMs != null || started
+        if (!running) return
+        for (c in commands) {
+            if (c is Command.DiscardSample && gapTurnedAway.add(c.reason.name)) logGap("gap.turnedAway.${c.reason.name.lowercase()}")
+        }
+        if (before.gapWindowUntilMs != null && next.gapWindowUntilMs == null) {
+            logGap(if (next.gapWindows == 0) "gap.fix" else "gap.nothing")
+        }
+    }
+
+    private fun logGap(reason: String) {
+        val saver = runCatching { context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }.getOrDefault(false)
+        logBattery(if (saver) "$reason:saver" else reason)
+    }
+
     /** Called on the controller's thread. Never throws: the log is for the test screen only. */
     private fun logBattery(reason: String): BatteryReading? = try {
         Battery.read(context, now())?.also {
@@ -479,6 +511,7 @@ internal object TrackingController {
             before.profile != next.profile -> logBattery("profile")
             next.mode != Mode.STOPPED && now() - lastBatteryLogMs >= BATTERY_EVERY_MS -> logBattery("interval")
         }
+        logGapWindow(before, next, commands)
         for (c in commands) {
             try {
                 run(c)

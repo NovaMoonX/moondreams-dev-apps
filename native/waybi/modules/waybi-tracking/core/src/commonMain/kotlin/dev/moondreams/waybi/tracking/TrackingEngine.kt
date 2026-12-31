@@ -73,10 +73,14 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         if (!opened && tried > 0 && lastAt != null && nowMs - lastAt < wait) return reset
         val counted = reset.copy(gapWindows = tried + 1, gapWindowAtMs = nowMs)
         // Asked for straight away, not through a viewer's allowance: this is the phone's own spot, and it may be hours old.
-        val until = nowMs + config.freshAfterGapMs
+        val until = nowMs + if (opened) config.freshAfterGapMs else config.gapWindowMs
         if (counted.demandUntilMs != null && counted.demandUntilMs >= until) return counted
         out += Command.ApplyDemandWindow(until)
-        return counted.copy(demandStartedMs = counted.demandStartedMs ?: nowMs, demandUntilMs = until)
+        return counted.copy(
+            demandStartedMs = counted.demandStartedMs ?: nowMs,
+            demandUntilMs = until,
+            gapWindowUntilMs = if (opened) null else until,
+        )
     }
 
     private fun start(state: State, out: MutableList<Command>): State {
@@ -160,7 +164,11 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             return state
         }
         var s = state.copy(lastAccepted = p)
-        if (p.accuracyM <= config.maxAccuracyM && s.gapWindows != 0) s = s.copy(gapWindows = 0, gapWindowAtMs = null)
+        if (p.accuracyM <= config.maxAccuracyM && s.gapWindows != 0) {
+            // The window asked for this spot has done its job: end it rather than run GPS for the rest of it.
+            if (s.gapWindowUntilMs != null && s.demandUntilMs == s.gapWindowUntilMs) s = endDemand(s.copy(demandUntilMs = event.nowMs), event.nowMs, out)
+            s = s.copy(gapWindows = 0, gapWindowAtMs = null, gapWindowUntilMs = null)
+        }
 
         if (s.anchor == null) {
             // First fix since starting: it becomes the anchor and goes up straight away.
@@ -341,6 +349,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             stillSinceMs = state.stillSinceMs?.back(),
             demandStartedMs = state.demandStartedMs?.back(),
             demandUntilMs = state.demandUntilMs?.back(),
+            gapWindowUntilMs = state.gapWindowUntilMs?.back(),
+            gapWindowAtMs = state.gapWindowAtMs?.back(),
             liveUntilMs = state.liveUntilMs?.back(),
             demandLastEndMs = state.demandLastEndMs?.back(),
             demandCooldownUntilMs = state.demandCooldownUntilMs?.back(),
@@ -408,12 +418,16 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
         val used = s.demandUsedMs + (end - (s.demandStartedMs ?: end)).coerceAtLeast(0)
         out += Command.ApplyDemandWindow(null)
         return s.copy(
-            demandStartedMs = null, demandUntilMs = null, demandUsedMs = used, demandLastEndMs = end,
+            demandStartedMs = null, demandUntilMs = null, demandUsedMs = used, demandLastEndMs = end, gapWindowUntilMs = null,
             demandCooldownUntilMs = if (used >= config.demandMaxMs) end + config.demandCooldownMs else s.demandCooldownUntilMs,
         )
     }
 
     private fun inDemand(s: State, nowMs: Long) = s.demandUntilMs != null && nowMs < s.demandUntilMs
+
+    /** The window is the one asked after a gap (not a viewer's, nor one that outlasts it) and still in its cheap part. */
+    private fun gapCheapPart(s: State, nowMs: Long) =
+        s.gapWindowUntilMs != null && s.demandUntilMs == s.gapWindowUntilMs && nowMs < s.gapWindowUntilMs - config.gapGpsMs
 
     private fun persist(
         s: State,
@@ -449,6 +463,8 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
             // Live's 1 s high accuracy only on a confirmed trip, or a departure that reports a speed; drift doesn't buy it.
             s.liveMode == LiveMode.ON && (s.mode == Mode.MOVING || s.mode == Mode.CONFIRMING && s.lastAccepted?.let { reportsSpeed(it) } == true) ->
                 Profile.HIGH_ACCURACY to config.liveSampleIntervalMs
+            // A window after a gap tries the cheap way first, and GPS only for its last part (TrackingConfig.gapWindowMs).
+            inDemand(s, nowMs) && gapCheapPart(s, nowMs) -> Profile.BALANCED to config.demandIntervalMs
             inDemand(s, nowMs) -> Profile.HIGH_ACCURACY to config.demandIntervalMs
             // Still but reporting a speed: look sooner, so walking out of a cafe reaches the Live pace quickly.
             s.liveMode == LiveMode.ON && s.mode == Mode.STATIONARY && s.lastAccepted?.let { reportsSpeed(it) } == true ->
@@ -489,6 +505,7 @@ class TrackingEngine(val config: TrackingConfig = TrackingConfig()) {
                 next.lastAccepted?.let { add(it.atMs + config.movingSilenceMs) }
             }
             next.demandUntilMs?.let { add(it) }
+            if (gapCheapPart(next, nowMs)) next.gapWindowUntilMs?.let { add(it - config.gapGpsMs) }
             if (next.liveMode != LiveMode.OFF && next.mode == Mode.STATIONARY) next.liveSentMs?.let { add(it + liveGapMs(next, false)) }
             next.liveUntilMs?.let { add(it) }
             if (next.freshness != Freshness.STALE) next.lastAccepted?.let { add(it.atMs + config.staleAfterMs) }
