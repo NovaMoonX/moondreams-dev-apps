@@ -32,7 +32,14 @@ def loads(text):
     drawn = MAP_LINE.findall(text)
     if drawn:
         out = {key: v for key, v in out.items() if key[0] != "map"}
+        returns = 0
         for kind, ms in drawn:
+            # The first return comes straight after the open, before the map has been hidden long, and takes about
+            # 0.3 s whatever the phone holds (#2078's runs, Dec 31): it says nothing, so it's left out.
+            if kind == "return":
+                returns += 1
+                if returns == 1:
+                    continue
             out.setdefault(("map", "first" if kind == "open" else "return"), []).append(int(ms))
     return out
 
