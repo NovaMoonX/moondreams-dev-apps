@@ -38,6 +38,18 @@ internal object FirebaseSetup {
     }
 
     /**
+     * The app's own database, when a development build has it as a second instance next to [instance] (#2059). Pointing
+     * the service's instance at the emulator changes the key the SDK files it under, so the app's JavaScript, which
+     * asks for the default instance, holds another one with its own connection. Null in a release build, where both are
+     * the same, and until the app's JavaScript has set Firebase up, so this never makes an instance nobody uses.
+     */
+    fun appsOwn(context: Context, appConfigured: Boolean): FirebaseDatabase? {
+        if (!appConfigured || !usesEmulator(context)) return null
+        val own = instance ?: return null
+        return runCatching { FirebaseDatabase.getInstance() }.getOrNull()?.takeIf { it !== own }
+    }
+
+    /**
      * A development build pointed at the test database: the only place test-only timings (LiveCheck's short lease)
      * apply. A release build is never debuggable, so this is false there whatever was saved.
      */
