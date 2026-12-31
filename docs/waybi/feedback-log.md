@@ -20,6 +20,12 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 | 11:15 AM | On **Take a break from all circles**: "We need to give taking a break an icon, make sure it's used consistently so people can recognize it more easily." | "Feet up", his pick at 11:28 AM, goes everywhere a break shows or starts ([#2082](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2082)). | Planned (0.1.10) | No |
 | 11:15 AM | On **A few rules first**: the white space is nice but can be improved, with an illustration or a slightly better layout. Not pressing. | The layout with the drawing on top, his pick at 11:25 AM ([#2083](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2083)). | Planned (0.1.10) | No |
 
+## Dec 30
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 9:08 AM | Waiting on "the place edits, like being able to set like a photo icon or something for a place." | An **Icon** row on Name this place and on changing a place: Waybi picks the icon from the name or the search, **Change** opens every icon, the small map shows it live, and a picked icon stays when the name changes. Icons only, no photos (Dec 25). Uses the place's existing saved icon, so no new data and no rule change. | In progress (after 0.1.8) | Yes: "How do I change a place's icon?" |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |

@@ -17,7 +17,8 @@ import {
   useMapStyle,
 } from '@/map/style';
 
-import type { Spot } from './placeModel';
+import { PlaceIcon } from './parts';
+import type { PlaceKind, Spot } from './placeModel';
 
 // A place on the map: its circle, and in edit mode a pin fixed in the middle that the map moves under (the
 // walkthrough's step 5). The map zooms so the whole circle stays in view as the size changes.
@@ -87,6 +88,7 @@ export function PlaceMap({
   height,
   onCenterChange,
   startZoomedOut = false,
+  kind,
   testID,
 }: {
   center: Spot;
@@ -96,6 +98,8 @@ export function PlaceMap({
   onCenterChange?: (spot: Spot) => void;
   /** Waybi has no spot for the person, so the map starts on the whole country until they search or zoom in. */
   startZoomedOut?: boolean;
+  /** Given, the place's icon sits in the middle in place of the pin, centred on the spot, as it will on the map. */
+  kind?: PlaceKind;
   testID?: string;
 }) {
   const style = useMapStyle();
@@ -191,9 +195,18 @@ export function PlaceMap({
         pointerEvents='none'
         className='absolute inset-0 items-center justify-center'
       >
-        <View style={{ marginBottom: 36 }}>
-          <CenterPin />
-        </View>
+        {kind ? (
+          <View
+            testID='place-map-icon'
+            className='bg-popover rounded-[12px] p-1 shadow-sm'
+          >
+            <PlaceIcon kind={kind} size={36} />
+          </View>
+        ) : (
+          <View style={{ marginBottom: 36 }}>
+            <CenterPin />
+          </View>
+        )}
       </View>
       <Pressable
         accessibilityRole='link'
