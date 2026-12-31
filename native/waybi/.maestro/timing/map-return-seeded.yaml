@@ -1,0 +1,47 @@
+# map-return.yaml's taps, on a phone that keeps 20,000 made-up spots (scripts/ciMapReturn.sh fills them and starts
+# Waybi again without clearing it, so it is still signed in with the made-up data). PLACES picks how place ideas read
+# the spots: all (0.1.8's way) or paged (the new way), so both are timed in one build. Made-up people only.
+appId: dev.moondreams.waybi
+---
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 60000
+- openLink: waybi://dev/look?places=${PLACES}
+- extendedWaitUntil:
+    visible:
+      id: tab-map
+    timeout: 15000
+- tapOn:
+    id: tab-map
+- extendedWaitUntil:
+    visible:
+      id: map-timing
+      text: map open .*
+    timeout: 30000
+- copyTextFrom:
+    id: map-timing
+- evalScript: ${console.log('[MapTiming] ' + maestro.copiedText)}
+- takeScreenshot: 11-map-open-${PLACES}
+# Three trips to Sharing and back: the first return can differ from the later ones.
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          file: ../screens/lib/to-tab.yaml
+          env:
+            TAB: tab-sharing
+            SCREEN: sharing-screen
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn:
+          id: tab-map
+      - extendedWaitUntil:
+          visible:
+            id: map-timing
+            text: map return .*
+          timeout: 15000
+      - copyTextFrom:
+          id: map-timing
+      - evalScript: ${console.log('[MapTiming] ' + maestro.copiedText)}
+- takeScreenshot: 12-map-returned-${PLACES}
