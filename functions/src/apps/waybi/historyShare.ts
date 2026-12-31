@@ -558,12 +558,37 @@ async function writeCopies(
 }
 
 /** After the owner's days changed: every viewer's copy of those days, written again. */
+/**
+ * One upload's run reads each path once: every viewer's facts need the owner's records, places and circles again, and
+ * each read is downloaded (the database bill Nova had cut on Dec 29). A write drops what it touches.
+ */
+export function readOnce(store: ShareStore): ShareStore {
+  const memo = new Map<string, Promise<unknown>>();
+  return {
+    ...store,
+    read: (path) => {
+      let got = memo.get(path);
+      if (!got) {
+        got = store.read(path);
+        memo.set(path, got);
+      }
+      return got.then((v) => (v === null || typeof v !== 'object' ? v : structuredClone(v)));
+    },
+    write: async (path, value) => {
+      for (const key of [...memo.keys()])
+        if (key === path || key.startsWith(`${path}/`) || path.startsWith(`${key}/`)) memo.delete(key);
+      return store.write(path, value);
+    },
+  };
+}
+
 export async function shareDays(
   store: ShareStore,
   owner: string,
   days: Array<[string, StoredDay]>,
 ): Promise<{ viewers: number; copies: number }> {
   if (days.length === 0) return { viewers: 0, copies: 0 };
+  store = readOnce(store);
   // No first yes: nobody has a copy, and the run reads nothing more.
   if (dayOf(await store.read(`waybi/historyStart/${owner}`)) === null) return { viewers: 0, copies: 0 };
   let copies = 0;
