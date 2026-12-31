@@ -353,6 +353,9 @@ internal object TrackingController {
 
     fun pointsBetween(fromMs: Long, toMs: Long, limit: Int) = store.between(fromMs, toMs, limit)
 
+    /** See PointStore.times. */
+    fun spotTimes(fromMs: Long, toMs: Long, thinMs: Long) = store.times(fromMs, toMs, thinMs)
+
     fun waitingPoints(uid: String, limit: Int) = store.waiting(uid, limit)
 
     /** See PointStore.newestUploadedAt: a minute of slack, the core's clockBackSlackMs. */

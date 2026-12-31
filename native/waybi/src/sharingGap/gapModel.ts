@@ -87,11 +87,31 @@ export type GapPhase =
   | { kind: 'back'; gap: Gap & { toMs: number } };
 
 /**
+ * True when this stop was already told. `toldToMs` is when the last stop they were told about ended, and a later one
+ * always starts from a spot at or after that. Without it, opening Waybi again soon after a stop told it twice (Nova,
+ * Dec 31): its end is newer than the last opening, so it looked new.
+ */
+export const alreadyTold = (gap: Pick<Gap, 'fromMs'>, toldToMs: number | null): boolean =>
+  toldToMs !== null && gap.fromMs < toldToMs;
+
+/**
+ * What stays up when Waybi comes to the front again. "You're sharing again" goes once they've been away, closed or not:
+ * it used to stay for as long as Waybi was kept in memory, so every return showed the same stop (Nova, Dec 31). A stop
+ * that isn't over keeps its card.
+ */
+export const keptOnReturn = (phase: GapPhase | null): GapPhase | null => (phase?.kind === 'back' ? null : phase);
+
+/**
  * What to show as Waybi opens. A stop still going starts sharing again at once (opening Waybi does that by itself); one
  * that already ended is told once, unless they closed this card before: a nightly routine would show it every morning.
  */
-export function phaseAtOpen(gap: Gap | null, closedBefore: boolean, nowMs: number): GapPhase | null {
-  if (gap === null) return null;
+export function phaseAtOpen(
+  gap: Gap | null,
+  closedBefore: boolean,
+  nowMs: number,
+  toldToMs: number | null,
+): GapPhase | null {
+  if (gap === null || alreadyTold(gap, toldToMs)) return null;
   if (gap.toMs === null || nowMs - gap.toMs < JUST_NOW_MS)
     return { kind: 'starting', gap: { ...gap, toMs: null }, sinceMs: nowMs };
   return closedBefore ? null : { kind: 'back', gap: { ...gap, toMs: gap.toMs } };
@@ -108,6 +128,15 @@ export function nextPhase(phase: GapPhase, sentMs: number | null, nowMs: number)
   if (phase.kind === 'starting' && nowMs - phase.sinceMs >= GIVE_UP_MS) return { kind: 'failed', gap: phase.gap };
   return phase;
 }
+
+/**
+ * One line for the phone's own log of why a card or message came up, never where the phone was: how long the stop was, how
+ * long ago it ended (`now` while it goes on), and how many times it was read from. 32 characters at most.
+ */
+export const gapLogLine = (kind: GapPhase['kind'], { fromMs, toMs }: Gap, nowMs: number, times: number): string => {
+  const min = (ms: number) => Math.round(ms / MIN);
+  return `gap ${kind} ${min((toMs ?? nowMs) - fromMs)}m ${toMs === null ? 'now' : `ago ${min(nowMs - toMs)}m`} n${times}`;
+};
 
 /** The words of each card, with `clock` writing a moment in the phone's own time. */
 export function gapWords(phase: GapPhase, clock: (ms: number) => string): { title: string; body: string } {

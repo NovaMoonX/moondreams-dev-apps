@@ -109,6 +109,7 @@ interface NativeTracking {
   ): Promise<void>;
   /** Android only so far. */
   getPointsBetween?(fromMs: number, toMs: number, limit: number): TrackedPoint[];
+  getSpotTimes?(fromMs: number, toMs: number, thinMs: number): number[];
   getBatteryLog?(sinceMs: number, limit: number): BatteryReading[];
   markBattery?(reason: string): Promise<BatteryReading | null>;
   clearData(): Promise<void>;
@@ -281,6 +282,17 @@ export const getPointsBetween = (fromMs: number, toMs: number): TrackedPoint[] =
         .getRecentPoints(500)
         .filter((p) => p.atMs >= fromMs && p.atMs <= toMs)
         .reverse();
+
+/** One time for each this long is plenty to see a stop of over an hour. */
+const THIN_MS = 10 * 60_000;
+/**
+ * When spots were kept between two times, thinned, with both ends of every hole over 10 minutes. `getPointsBetween` gives
+ * up to 20,000 whole points, which is slow to hand over each time Waybi opens (Dec 31).
+ */
+export const getSpotTimes = (fromMs: number, toMs: number): number[] =>
+  native?.getSpotTimes
+    ? native.getSpotTimes(fromMs, toMs, THIN_MS)
+    : getPointsBetween(fromMs, toMs).map((point) => point.atMs);
 
 /** The battery log since `sinceMs`, newest first; empty where the phone doesn't keep one (iOS for now). */
 export const getBatteryLog = (

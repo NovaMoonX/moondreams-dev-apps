@@ -35,7 +35,19 @@ env:
 
 # Sign out from Your account; the stack lands on sign-in.
 - runFlow: to-account.yaml
-- tapOn: Sign out
+# Sign out is a row at the end of the list (Dec 31). Centred, so the row stays above the question that opens over it.
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: sign-out
+- extendedWaitUntil:
+    visible: Sign out\?
+    timeout: 5000
 - tapOn:
     text: Sign out
     index: 1

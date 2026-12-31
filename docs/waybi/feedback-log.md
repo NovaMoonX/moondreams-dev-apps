@@ -8,6 +8,14 @@ Everything the owner reports about Waybi, newest first: what he saw, where, what
 
 Help answer: **Yes** when a person could meet the same thing (with its draft in `help/` once written), **No** when only the build could.
 
+## Dec 31
+
+| When (ET) | What he saw or said | What changed | Status | Help answer |
+| --------- | -------------------- | ------------ | ------ | ----------- |
+| 11:21 AM | On "You're sharing again": it shows each time he opens Waybi and goes back to the map, sometimes twice or more, "rather than just once". It went away by itself. | Each stop is told once, and the phone remembers which. Three ways it repeated are closed: a stop read from only the oldest 20,000 spots after a long drive, so the newest looked missing; opening Waybi again within two minutes; and the card, which stayed until it was closed. The phone's log now says why each one shows, to confirm which it was. `sharing-gap:check` replays them. | In progress (0.1.9) | No |
+| 11:15 AM | On **Your account**: with **Sign out** and **Done** at the bottom, "it's not really clear that there's more content". | **Sign out** is a row at the end of the list, above **Delete account**, and Back at the top takes the place of **Done**, so nothing sits over the list. | In progress (0.1.9) | No |
+| 11:15 AM | "our scroll areas, they should have like a fade at the bottom. I actually would like that for our apps." | Every scroll area in Waybi fades at the bottom while there's more below. A design rule for every app, and `bars:check` fails a scroll area without it. | In progress (0.1.9), then a rule | No |
+
 ## Dec 29
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |

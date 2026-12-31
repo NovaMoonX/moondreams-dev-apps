@@ -5,9 +5,18 @@
 appId: dev.moondreams.waybi
 ---
 - runFlow: to-account.yaml
+# Sign out is a row at the end of the list (Dec 31). Centred, so the row stays above the question that opens over it.
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd
 
 # Closed by dragging it down.
-- tapOn: Sign out
+- tapOn:
+    id: sign-out
 - extendedWaitUntil:
     visible: Sign out\?
     timeout: 5000
@@ -21,7 +30,8 @@ appId: dev.moondreams.waybi
     timeout: 5000
 
 # Closed by Back.
-- tapOn: Sign out
+- tapOn:
+    id: sign-out
 - extendedWaitUntil:
     visible: Sign out\?
     timeout: 5000
@@ -31,7 +41,8 @@ appId: dev.moondreams.waybi
     timeout: 5000
 
 # Closed by a tap outside.
-- tapOn: Sign out
+- tapOn:
+    id: sign-out
 - extendedWaitUntil:
     visible: Sign out\?
     timeout: 5000
@@ -42,10 +53,12 @@ appId: dev.moondreams.waybi
     timeout: 5000
 
 # Back pressed before it has finished sliding up, then asked again.
-- tapOn: Sign out
+- tapOn:
+    id: sign-out
 - back
 - waitForAnimationToEnd
-- tapOn: Sign out
+- tapOn:
+    id: sign-out
 - extendedWaitUntil:
     visible: Sign out\?
     timeout: 5000
@@ -55,7 +68,8 @@ appId: dev.moondreams.waybi
 - extendedWaitUntil:
     notVisible: Sign out\?
     timeout: 5000
-- assertVisible: Your account
+- assertVisible:
+    id: sign-out
 - back
 
 # Two questions at once: the second opens after the first is dragged away.

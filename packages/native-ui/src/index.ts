@@ -20,6 +20,7 @@ export { Input, type InputProps, type InputType } from './Input';
 export { Label, type LabelProps } from './Label';
 export { NativeUIProvider } from './NativeUIProvider';
 export { READABLE_WIDTH, Screen, type ScreenLink, type ScreenProps, useBringToTop } from './Screen';
+export { ScrollFade, type ScrollFadeProps, useScrollFade } from './ScrollFade';
 export { Sheet, type SheetProps, useIsInSheet } from './Sheet';
 export { FOOTER_GAP, StickyFooter, type StickyFooterProps } from './StickyFooter';
 export { Textarea, type TextareaProps } from './Textarea';

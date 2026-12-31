@@ -15,6 +15,7 @@ import { WAYBI_URLS } from '@shared/waybi/copy';
 import {
   ChevronRight,
   ExternalLink,
+  LogOut,
   Mail,
   Phone,
   ScrollText,
@@ -45,6 +46,7 @@ import {
 import { useAuth } from '@/auth/AuthProvider';
 import { AppleLogo, GoogleLogo } from '@/auth/ProviderButtons';
 import { configureGoogle, signOut } from '@/auth/signIn';
+import { PageHeader } from '@/circles/parts';
 import { BottomBarsRows } from '@/debug/BottomBarsRows';
 import { DebugBlock } from '@/debug/DebugBlock';
 import { PlaceIdeasDebug } from '@/places/PlaceIdeasDebug';
@@ -160,6 +162,18 @@ export default function Account() {
     } else if (!result.cancelled) showError(result.message, result.error);
   };
 
+  const askToSignOut = async () => {
+    const isSure = await confirm({
+      title: 'Sign out?',
+      message: 'You can sign in again any way you set up here.',
+      confirmText: 'Sign out',
+    });
+    if (!isSure) return;
+    await signOut().catch((error) =>
+      showError("Couldn't sign out. Try again.", error),
+    );
+  };
+
   const addLink = (label: string, onPress: () => void, loading = false) => (
     <Button
       size='sm'
@@ -175,42 +189,14 @@ export default function Account() {
   return (
     <Screen
       link={screenLink}
-      className='gap-5 pt-6'
-      footer={
-        <View className='gap-2'>
-          <Button
-            size='full'
-            variant='outline'
-            onPress={async () => {
-              if (
-                !(await confirm({
-                  title: 'Sign out?',
-                  message: 'You can sign in again any way you set up here.',
-                  confirmText: 'Sign out',
-                }))
-              )
-                return;
-              await signOut().catch((error) =>
-                showError("Couldn't sign out. Try again.", error),
-              );
-            }}
-          >
-            Sign out
-          </Button>
-          <Button size='full' variant='tertiary' onPress={() => router.back()}>
-            Done
-          </Button>
-        </View>
-      }
+      className='gap-5 pt-3'
     >
       <View className='gap-1'>
+        <PageHeader title='Your account' />
         <Text
-          accessibilityRole='header'
-          className='font-title text-foreground text-3xl'
+          testID='account-name'
+          className='text-muted-foreground font-sans text-base'
         >
-          Your account
-        </Text>
-        <Text className='text-muted-foreground font-sans text-base'>
           {user.displayName ?? user.email ?? 'Signed in'}
         </Text>
       </View>
@@ -445,6 +431,20 @@ export default function Account() {
         <ScrollText size={20} color={foreground} strokeWidth={2} />
         <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>Waybi’s rules</Text>
         <ExternalLink size={16} color={muted} strokeWidth={2.5} />
+      </Pressable>
+
+      {/* Rarely used, so it's a row at the end and not a button over the list, which hid that there was more (owner,
+          Dec 31). It asks first. */}
+      <Pressable
+        testID='sign-out'
+        accessibilityRole='button'
+        onPress={() => void askToSignOut()}
+        className='bg-muted min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-3 active:opacity-80'
+      >
+        <LogOut size={20} color={foreground} strokeWidth={2} />
+        <Text className='font-sans-bold text-foreground min-w-0 flex-1 text-base'>
+          Sign out
+        </Text>
       </Pressable>
 
       {deletion.loaded && !deletion.pending ? (
