@@ -1,17 +1,14 @@
-// Waybi: people come first where things overlap on the map (Nova, Dec 25). Android draws map pins in the order they
-// were added and can't put one above another, so a place's icon that would touch a person's pin isn't drawn.
+// Waybi: people come first where things overlap on the map (Nova, Dec 25), and nothing people care about hides (Nova,
+// Dec 31). Android draws map pins in the order they were added and can't put one above another, so a place's icon in the
+// way of a person, a group or another place moves just clear of it, and every place keeps its icon.
 // Run: npx tsx scripts/checks/waybiPlaceOverlap.ts
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { PLACES_MIN_ZOOM } from '../../native/waybi/src/map/bearings';
-import {
-  ICON_CLEAR_PT,
-  iconsToDraw,
-  PLACE_ICON_PT,
-  touchesPerson,
-  worldPoint,
-} from '../../native/waybi/src/places/placeOverlap';
+import { covers, PIN_REACH, reachOf } from '../../native/waybi/src/map/groupShape';
+import { worldPoint } from '../../native/waybi/src/map/pinPiles';
+import { PLACE_REACH, placeIcons } from '../../native/waybi/src/places/placeOverlap';
 
 let passed = 0;
 function check(name: string, run: () => void) {
@@ -22,40 +19,26 @@ function check(name: string, run: () => void) {
 
 const home = { lat: 40.6782, lng: -73.9442 };
 
-check(
-  'a place where someone stands is never drawn over them, at every zoom places show',
-  () => {
+const pointOf = ([lng, lat]: [number, number], zoom: number) => worldPoint(lng, lat, zoom);
+
+check('an icon with nobody in its way sits on its place', () => {
+  assert.deepEqual(placeIcons([home], [], 15)[0].lngLat, [home.lng, home.lat]);
+  const far = { lat: home.lat + 0.002, lon: home.lng, reach: PIN_REACH }; // about 220 m north
+  assert.deepEqual(placeIcons([home], [far], 16)[0].lngLat, [home.lng, home.lat]);
+});
+
+check('someone close by moves the icon just clear of them, and never makes it go away, at every zoom', () => {
+  for (const count of [1, 2, 5, 12, 20, 50]) {
     for (let zoom = PLACES_MIN_ZOOM; zoom <= 20; zoom += 0.5) {
-      assert.ok(
-        touchesPerson(home, [{ lat: home.lat, lon: home.lng }], zoom),
-        `zoom ${zoom}`,
-      );
+      const people = { lat: home.lat + 0.00005, lon: home.lng, reach: reachOf(count, true) };
+      const [icon] = placeIcons([home], [people], zoom);
+      const at = pointOf(icon.lngLat, zoom);
+      const them = worldPoint(people.lon, people.lat, zoom);
+      assert.ok(!covers(at, PLACE_REACH, them, people.reach), `${count} people at zoom ${zoom}`);
+      const away = Math.hypot(at[0] - worldPoint(home.lng, home.lat, zoom)[0], at[1] - worldPoint(home.lng, home.lat, zoom)[1]);
+      assert.ok(away <= people.reach.down + PLACE_REACH.up + 8, `${count} people at zoom ${zoom}: just clear, not ${Math.round(away)} away`);
     }
-  },
-);
-
-check('a place a street away keeps its icon once zoomed in', () => {
-  const twoBlocks = { lat: home.lat + 0.002, lon: home.lng }; // about 220 m north
-  assert.equal(touchesPerson(home, [twoBlocks], 16), false);
-  assert.equal(
-    touchesPerson(home, [twoBlocks], 12),
-    true,
-    'at the city step they sit on top of each other',
-  );
-});
-
-check('the touch distance follows the two pictures, not a guess', () => {
-  const [x] = worldPoint(home.lng, home.lat, 15);
-  const step = 360 / (512 * 2 ** 15); // one point of longitude at zoom 15
-  const just = { lat: home.lat, lon: home.lng + (ICON_CLEAR_PT - 1) * step };
-  const clear = { lat: home.lat, lon: home.lng + (ICON_CLEAR_PT + 1) * step };
-  assert.ok(touchesPerson(home, [just], 15));
-  assert.equal(touchesPerson(home, [clear], 15), false);
-  assert.ok(x > 0);
-});
-
-check('with nobody on the map, every place shows', () => {
-  assert.equal(touchesPerson(home, [], 15), false);
+  }
 });
 
 // The Family circle's test places (native/waybi/.maestro/screens/lib/20-places.js). Home and the corner store, 25 m
@@ -86,7 +69,7 @@ check(
           spots[i][1] - spots[j][1],
         );
         assert.ok(
-          apart >= PLACE_ICON_PT,
+          apart >= PLACE_REACH.side * 2,
           `${Object.keys(family)[i]} and ${Object.keys(family)[j]}: ${Math.round(apart)}`,
         );
       }
@@ -94,38 +77,26 @@ check(
   },
 );
 
-check(
-  'two places closer than an icon: one icon drawn whole, yours first, then the oldest',
-  () => {
-    const home = {
-      key: 'home',
-      lat: 40.6829,
-      lng: -73.9406,
-      isMine: true,
-      createdAt: 20,
-    };
-    const corner = {
-      key: 'corner',
-      lat: 40.68305,
-      lng: -73.94042,
-      isMine: false,
-      createdAt: 1,
-    };
-    assert.deepEqual(
-      iconsToDraw([corner, home], 14).map((p) => p.key),
-      ['home'],
-    );
-    assert.deepEqual(
-      iconsToDraw([corner, home], 18).map((p) => p.key),
-      ['corner', 'home'],
-    );
-    const a = { key: 'a', lat: 40.6829, lng: -73.9406, createdAt: 5 };
-    const b = { key: 'b', lat: 40.68305, lng: -73.94042, createdAt: 2 };
-    assert.deepEqual(
-      iconsToDraw([a, b], 14).map((p) => p.key),
-      ['b'],
-    );
-  },
-);
+check('two places closer than an icon both keep one: yours on its spot, the other just clear', () => {
+  const mine = { key: 'home', lat: 40.6829, lng: -73.9406, isMine: true, createdAt: 20 };
+  const corner = { key: 'corner', lat: 40.68305, lng: -73.94042, isMine: false, createdAt: 1 };
+  const icons = placeIcons([corner, mine], [], 14);
+  assert.deepEqual(icons.map(({ place }) => place.key), ['corner', 'home']);
+  assert.deepEqual(icons[1].lngLat, [mine.lng, mine.lat], 'your own stays put');
+  assert.ok(!covers(pointOf(icons[0].lngLat, 14), PLACE_REACH, pointOf(icons[1].lngLat, 14), PLACE_REACH));
+  assert.deepEqual(placeIcons([corner, mine], [], 18)[0].lngLat, [corner.lng, corner.lat], 'closer in, both on their spots');
+});
+
+check('eight places on one block and a crowd: every place has a whole icon', () => {
+  const places = Array.from({ length: 8 }, (_, i) => ({ key: `p${i}`, lat: home.lat + i * 0.00003, lng: home.lng - i * 0.00002, createdAt: i }));
+  const crowd = [{ lat: home.lat, lon: home.lng, reach: reachOf(12, true) }, { lat: home.lat + 0.0006, lon: home.lng, reach: PIN_REACH }];
+  const icons = placeIcons(places, crowd, 15);
+  assert.equal(icons.length, 8);
+  const at = icons.map(({ lngLat }) => pointOf(lngLat, 15));
+  at.forEach((one, i) => {
+    at.slice(i + 1).forEach((two) => assert.ok(!covers(one, PLACE_REACH, two, PLACE_REACH), `icon ${i}`));
+    crowd.forEach(({ lat, lon, reach }) => assert.ok(!covers(one, PLACE_REACH, worldPoint(lon, lat, 15), reach), `icon ${i} and people`));
+  });
+});
 
 console.log(`${passed} checks passed`);

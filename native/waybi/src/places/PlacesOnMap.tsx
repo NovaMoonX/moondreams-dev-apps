@@ -3,7 +3,6 @@ import {
   Layer,
   ViewAnnotation,
 } from '@maplibre/maplibre-react-native';
-import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -11,7 +10,7 @@ import { useCSSVariable } from 'uniwind';
 import { FIRST_LABEL_LAYER } from '@/map/style';
 
 import { PlaceIcon } from './parts';
-import { iconsToDraw, touchesPerson } from './placeOverlap';
+import { type InTheWay, placeIcons } from './placeOverlap';
 import { circlePolygon } from './PlaceMap';
 import { mapPlacesFor, type VisiblePlace } from './placeModel';
 
@@ -25,7 +24,8 @@ export function PlacesOnMap({
   cid,
   pinsKey,
   taken = new Set<string>(),
-  people,
+  inTheWay,
+  onOpen,
   zoom,
 }: {
   places: VisiblePlace[];
@@ -35,8 +35,9 @@ export function PlacesOnMap({
   cid: string | null;
   /** The map's key suffix that redraws pins after a style reload on Android, where they are pictures in the style. */
   pinsKey: string;
-  /** Where people's pins are (your own too). People come first: a place's icon that would touch one isn't drawn. */
-  people: { lat: number; lon: number }[];
+  /** Everyone's pins and groups (your own too). People come first: a place's icon in their way moves just clear. */
+  inTheWay: InTheWay[];
+  onOpen: (place: VisiblePlace) => void;
   /** The map's zoom, to tell what touches on screen. */
   zoom: number;
 }) {
@@ -71,23 +72,12 @@ export function PlacesOnMap({
           }}
         />
       </GeoJSONSource>
-      {iconsToDraw(
-        shown.filter(
-          (place) =>
-            !taken.has(place.key) && !touchesPerson(place, people, zoom),
-        ),
-        zoom,
-      ).map((place) => (
+      {placeIcons(shown.filter((place) => !taken.has(place.key)), inTheWay, zoom).map(({ place, lngLat }) => (
         <ViewAnnotation
           key={`place:${place.key}${pinsKey}`}
           id={`place:${place.key}`}
-          lngLat={[place.lng, place.lat]}
-          onPress={() =>
-            router.push({
-              pathname: '/places/[key]',
-              params: { key: place.key },
-            })
-          }
+          lngLat={lngLat}
+          onPress={() => onOpen(place)}
         >
           <View
             // The map draws rings as a layer, which flows can't see: the picture carries the place's name for them.

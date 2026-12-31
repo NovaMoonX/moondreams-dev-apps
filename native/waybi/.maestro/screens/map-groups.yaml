@@ -1,0 +1,110 @@
+# Nobody and no place hides behind another on the map (Nova, Dec 31, #2102): eight people at Home sit side by side, every
+# picture whole, with Home's icon under them and the Corner store's just clear of them. A tap opens them around Home and
+# the list becomes Home. A tap on Home there opens its page, and Back brings the same group back, still open. Android
+# draws pins as pictures outside what Maestro can read, so the pictures are looked at. Made-up people only.
+appId: dev.moondreams.waybi
+---
+- setLocation:
+    latitude: 40.6829
+    longitude: -73.9406
+- runFlow:
+    file: lib/start.yaml
+    env:
+      PHONE_SET: 'yes'
+- runScript:
+    file: lib/groups.js
+    env:
+      COUNT: '7'
+- runFlow:
+    file: lib/to-tab.yaml
+    env:
+      TAB: tab-map
+      SCREEN: map-screen
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+      text: '.*8 people.*'
+    timeout: 20000
+    optional: true
+- openLink: waybi://dev/look?lat=40.6829&lon=-73.9406&zoom=15.5
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-eight-at-home
+- tapOn:
+    id: dev-tap-pile
+- extendedWaitUntil:
+    visible:
+      id: group-page-title
+      text: Home
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: group-place
+    timeout: 10000
+# Every one of them is there to tap, you too.
+- assertVisible:
+    id: pile-person-me
+- assertVisible:
+    id: pile-person-seed-kai
+- assertVisible:
+    id: pile-person-seed-mom
+- assertVisible:
+    id: pile-person-seed-group-6
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-around-home
+# Home opens Home, and Back brings the map back as it was.
+- tapOn:
+    id: group-place
+- extendedWaitUntil:
+    visible:
+      id: place-address
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-home-page
+- back
+- extendedWaitUntil:
+    visible:
+      id: group-page-title
+      text: Home
+    timeout: 10000
+- assertVisible:
+    id: map-pile-open
+    text: 'pile open:yes'
+# Someone from the list, then back to the group, then to everyone.
+- tapOn:
+    id: person-row-seed-kai
+- extendedWaitUntil:
+    visible:
+      id: person-page-name
+      text: Kai
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: group-page-title
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible:
+      id: people-sheet-header
+    timeout: 10000
+- assertVisible:
+    id: map-pile-open
+    text: 'pile open:no'
+# More than one shape draws: it says how many people, and the list has everyone.
+- runScript:
+    file: lib/groups.js
+    env:
+      COUNT: '25'
+- openLink: waybi://dev/look?lat=40.6829&lon=-73.9406&zoom=15
+- extendedWaitUntil:
+    visible: tiles drawn
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 04-twenty-six-people

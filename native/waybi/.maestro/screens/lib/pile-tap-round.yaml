@@ -1,5 +1,5 @@
-# One round of real taps on an opened pile (pin-piles.yaml): Kai's button opens Kai's page and closes the pile, then,
-# with the pile opened again, your own button leaves it open.
+# One round of real taps on an opened pile (pin-piles.yaml): Kai's button opens Kai's page, Back
+# returns to the group and Back again closes it; then, with it opened again, your own button leaves it open.
 appId: dev.moondreams.waybi
 ---
 - runFlow: open-pile-real-tap.yaml
@@ -12,8 +12,13 @@ appId: dev.moondreams.waybi
     timeout: 10000
 - back
 - extendedWaitUntil:
+    visible:
+      id: group-page
+    timeout: 5000
+- back
+- extendedWaitUntil:
     notVisible:
-      id: person-page
+      id: group-page
     timeout: 5000
 - waitForAnimationToEnd
 - runFlow: open-pile-real-tap.yaml

@@ -14,20 +14,18 @@ import {
   HOLD_PT,
   openByZoom,
   OPEN_FROM_ZOOM,
-  PILL_FACE_PT,
-  PILL_STEP_PT,
-  pileFaces,
-  pileWords,
-  shortName,
   pilesAt,
   pinsClear,
   pileTap,
+  intoView,
+  PLACE_RING_PT,
   ringSpots,
   stillOpen,
   worldPoint,
   worldSpot,
   zoomToSeparate,
 } from '../src/map/pinPiles.ts';
+import { covers, FACE_PT, groupShape, groupTitle, MOST_FACES, PIN_REACH, reachOf, rowsOf } from '../src/map/groupShape.ts';
 import { edgeMarkers, pillCenter, visibleArea } from '../src/map/edgeMarkers.ts';
 
 const home = { lon: -73.9442, lat: 40.6782 };
@@ -228,15 +226,99 @@ const cases = [
     },
   ],
   [
-    'a pile shows up to four faces, and from five three faces and +N, never +1 (Nova, Dec 28)',
+    'a group draws everyone whole, side by side, for 1 to 50 people (Nova, Dec 31: "we\'re never trying to hide information")',
     () => {
-      assert.deepEqual(pileFaces(2), { faces: 2, more: 0 });
-      assert.deepEqual(pileFaces(4), { faces: 4, more: 0 });
-      assert.deepEqual(pileFaces(5), { faces: 3, more: 2 });
-      assert.deepEqual(pileFaces(6), { faces: 3, more: 3 });
-      for (let n = 2; n <= 20; n += 1) assert.notEqual(pileFaces(n).more, 1);
-      // Faces overlap by at most 10pt, so an initial next to a Live ring isn't half covered.
-      assert.ok(PILL_FACE_PT - PILL_STEP_PT <= 10);
+      for (let n = 1; n <= 50; n += 1) {
+        const people = Array.from({ length: n }, (_, i) => `p${i}`);
+        const shape = groupShape(n);
+        const rows = rowsOf(people);
+        assert.deepEqual(rows.flat(), people.slice(0, MOST_FACES), `${n}: nobody is left out or drawn twice`);
+        assert.equal(rows.length, shape.rows, `${n}: rows`);
+        for (const row of rows) assert.ok(row.length > 0 && row.length <= shape.columns, `${n}: a row fits`);
+        assert.ok(shape.width >= shape.columns * shape.face && shape.height >= shape.rows * shape.face, `${n}: no picture on another`);
+        assert.ok(shape.width <= 200 && shape.height <= 200, `${n}: small enough to leave the map in view`);
+        // More than fit: the shape says how many people, so nobody is missing without a word.
+        assert.equal(shape.count, n > MOST_FACES ? `${n} people` : null);
+      }
+      assert.deepEqual([2, 3, 4, 5, 8, 12, 20].map((n) => groupShape(n).columns), [2, 3, 2, 3, 4, 4, 5]);
+      assert.equal(groupShape(12).face, FACE_PT, 'full size up to 12');
+    },
+  ],
+  [
+    'no pin or group covers any of another, for 1 to 50 people at every zoom',
+    () => {
+      // Made-up people around home, the same ones every run: some at one spot, some down the street, some across town.
+      let seed = 7;
+      const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (const n of [1, 2, 3, 5, 8, 13, 21, 34, 50]) {
+        const people = Array.from({ length: n }, (_, i) => {
+          const far = [0, 0.0004, 0.004, 0.05][i % 4];
+          return { id: `p${i}`, lon: home.lon + (next() - 0.5) * far, lat: home.lat + (next() - 0.5) * far };
+        });
+        for (let zoom = 9; zoom <= PILE_MAX_ZOOM; zoom += 0.5) {
+          const piles = pilesAt(people, zoom);
+          assert.deepEqual(piles.flatMap((pile) => pile.ids).sort(), people.map((one) => one.id).sort(), `${n} at ${zoom}: everyone once`);
+          const on = piles.map((pile) => ({ at: worldPoint(...pile.center, zoom), n: pile.ids.length }));
+          on.forEach((one, i) =>
+            on.slice(i + 1).forEach((two) => {
+              const apart =
+                one.n === 1 && two.n === 1
+                  ? Math.hypot(one.at[0] - two.at[0], one.at[1] - two.at[1]) >= PIN_TOUCH_PT
+                  : !covers(one.at, reachOf(one.n, one.n > 1), two.at, reachOf(two.n, two.n > 1));
+              assert.ok(apart, `${n} people at zoom ${zoom}: ${one.n} and ${two.n} cover each other`);
+            }),
+          );
+        }
+      }
+    },
+  ],
+  [
+    'someone down the street is pulled apart from two people at one spot, not opened out beside them',
+    () => {
+      const pins = [kai, sam, ash];
+      const tap = pileTap(pilesAt(pins, 12)[0], pins, 12);
+      assert.equal(tap.kind, 'zoom');
+      assert.deepEqual(pilesAt(pins, tap.zoom).map((pile) => pile.ids.length).sort(), [1, 2]);
+    },
+  ],
+  [
+    'people opened around a place leave room for its icon and name, and nobody covers anybody',
+    () => {
+      for (const n of [2, 3, 4, 8, 9, 20, 50]) {
+        const many = Array.from({ length: n }, (_, i) => ({ id: `p${String(i).padStart(2, '0')}`, ...home }));
+        const pile = pilesAt(many, 15)[0];
+        for (const atPlace of [true, false]) {
+          const ring = Object.values(ringSpots(pile, 15, atPlace)).map(([lon, lat]) => worldPoint(lon, lat, 15));
+          assert.equal(ring.length, n);
+          const middle = worldPoint(...pile.center, 15);
+          ring.forEach((one, i) => {
+            ring.slice(i + 1).forEach((two) => assert.ok(Math.hypot(one[0] - two[0], one[1] - two[1]) >= PIN_TOUCH_PT, `${n} ${atPlace}: two people touch`));
+            const name = { side: (n === 2 ? 110 : 128) / 2, up: 18, down: 46 };
+            if (atPlace) assert.ok(!covers(middle, name, one, PIN_REACH), `${n}: someone covers the place's name`);
+          });
+        }
+      }
+      assert.ok(PLACE_RING_PT.across > PLACE_RING_PT.down);
+    },
+  ],
+  [
+    'a group opened near the side or the drawer moves in, all together, so everyone is in view',
+    () => {
+      const area = { left: 0, top: 80, right: 400, bottom: 500 };
+      const pair = [[-20, 490], [80, 490]];
+      const [dx, dy] = intoView(pair, area);
+      for (const [x, y] of pair) assert.ok(x + dx - 22 >= 0 && y + dy + 22 <= 500, `${x + dx},${y + dy}`);
+      assert.deepEqual(intoView([[150, 300], [250, 300]], area), [0, 0], 'already in view: unmoved');
+      const wide = [[-200, 300], [600, 300]];
+      assert.equal(intoView(wide, area)[0], 0, 'too wide for the map: in the middle of it');
+    },
+  ],
+  [
+    'an opened group with no place says who it is',
+    () => {
+      assert.equal(groupTitle(['Kai', 'Mom']), 'Kai and Mom');
+      assert.equal(groupTitle(['you', 'Kai']), 'Kai and you');
+      assert.equal(groupTitle(['Kai', 'Mom', 'you']), '3 people');
     },
   ],
   [
@@ -259,20 +341,9 @@ const cases = [
     "a pile's whole pill must be clear, not only its middle",
     () => {
       const width = 150;
+      assert.equal(pinsClear([{ label: 'pile', x: 200, y: 80, width, height: 124 }], { width: 400, height: 700 }, [{ name: 'top-controls', box: { left: 0, top: 0, right: 400, bottom: 40 } }]), 'clear:no pile under top-controls', 'its rows count too');
       assert.equal(pinsClear([{ label: 'pile', x: 390 - width / 2, y: 300, width }], { width: 400, height: 700 }, []), 'clear:yes');
       assert.equal(pinsClear([{ label: 'pile', x: 410 - width / 2, y: 300, width }], { width: 400, height: 700 }, []), 'clear:no pile off-screen');
-    },
-  ],
-  [
-    'the pill says who is there, with long names cut short (Nova, Dec 28)',
-    () => {
-      assert.equal(pileWords(['Mom', 'you']), 'Mom and you');
-      assert.equal(pileWords(['Kai', 'Mom']), 'Kai and Mom');
-      assert.equal(pileWords(['Kai', 'Mom', 'Sam']), 'Kai and 2 more');
-      assert.equal(pileWords(['Kai', 'Mom', 'Sam', 'Ana', 'Leo', 'you']), 'Kai and 5 more');
-      assert.equal(shortName('Christopher Montgomery-Alexander'), 'Christopher…');
-      assert.ok(shortName('Christopher Montgomery-Alexander').length <= 12);
-      assert.equal(shortName('  Kai  '), 'Kai');
     },
   ],
   [
@@ -378,6 +449,18 @@ const cases = [
       const area = { left: 0, top: 0, right: 400, bottom: 400 };
       const [m] = edgeMarkers([{ id: 'kai', x: 800, y: -400 }], area);
       assert.ok(Math.cos(m.angle) > 0 && Math.sin(m.angle) < 0, String(m.angle));
+    },
+  ],
+  [
+    "two groups at the map's edge never cover each other: they become one",
+    () => {
+      const area = { left: 0, top: 0, right: 400, bottom: 600 };
+      const people = [900, 950, 980].flatMap((x, i) => [0, 1, 2].map((k) => ({ id: `p${i}${k}`, x, y: 60 + i * 190 + k * 25 })));
+      const marks = edgeMarkers(people, area);
+      assert.equal(marks.flatMap((m) => m.ids).length, 9);
+      marks.forEach((one, i) =>
+        marks.slice(i + 1).forEach((two) => assert.ok(!covers([one.x, one.y], reachOf(one.ids.length), [two.x, two.y], reachOf(two.ids.length)), `${one.key} and ${two.key}`)),
+      );
     },
   ],
   [

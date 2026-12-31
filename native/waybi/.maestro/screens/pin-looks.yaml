@@ -1,8 +1,8 @@
 # Pins drawn as they should be (Nova, Dec 25: her pin was an empty circle though she had set a photo; the Mac's
 # emulator then showed pins as blank white discs; dots must never cover each other). CI's emulator draws pins, so
-# scripts/checkPinPixels.py reads these pictures after the run and fails the run on a blank pin, a pin with no
-# count where two share a spot, or a photo that never shows. Made-up people and the made-up face only.
-#   01: you at Kai's spot, no photos: one pile with your initials and a 2.
+# scripts/checkPinPixels.py reads these pictures after the run and fails the run on a blank pin, no
+# initials where two share a spot, or a photo that never shows. Made-up people and the made-up face only.
+#   01: you at Kai's spot, no photos: both initials side by side in one shape.
 #   02: both photos arrive with the map open: the pile shows a photo.
 #   03: the pile tapped open: two pins side by side.
 #   04: you 25 m from Kai: one pile; 05: tapped, the map zooms until both show.

@@ -11,7 +11,7 @@ import {
   PLACES_MIN_ZOOM,
   TOWN_NAME_MIN_ZOOM,
 } from '../../native/waybi/src/map/bearings';
-import { worldPoint } from '../../native/waybi/src/places/placeOverlap';
+import { worldPoint } from '../../native/waybi/src/map/pinPiles';
 
 const OPEN = {
   left: 0,

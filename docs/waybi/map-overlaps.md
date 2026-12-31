@@ -6,7 +6,7 @@ Two owner rules (Dec 31) come before the drawing order below. Design review chec
 
 "We should always account for stacking of things on our map, what your user cares about. So those being people, pictures, or places. So that's always natural, and we're never trying to hide information."
 
-- **People at one spot sit side by side in one white shape**, each picture whole. No picture covers part of another, and no number stands in for people who aren't drawn.
+- **People at one spot sit side by side in one white shape**, each picture whole. No picture covers part of another. One shape draws 20 people at most (a circle can hold 50); past that it says how many there are, and a tap lists everyone.
 - **A place keeps its icon.** One that would sit under a person or another place moves just clear of it; its circle stays where the place is.
 - **Opening someone's page keeps everyone else at that spot in view.**
 - **When there isn't room, make things smaller before leaving anything out.** Anything a picture this size can't show is one tap away in the list, and the shape says how many.
@@ -35,10 +35,10 @@ Owner, Dec 25: "we should always evaluate what's, I guess, a priority when it co
 
 1. **The map:** streets, parks and their names.
 2. **Place circles:** the ring and light fill around each place. They only mark the area, so anything else may cover them.
-3. **Places with nobody there:** the place's icon in the middle of its circle.
-4. **People:** each person's pin at full size. Someone inside a place has that place's icon tucked under their pin, and the place's own icon is hidden so it isn't drawn twice (the owner's pick D, Dec 25). Someone inside two places shows with the smaller one. A pile of people at a place keeps that place's icon tucked under the pile in the same way, so the place never disappears under it. How fast someone moves sits in a small white mark beside that icon, under the picture (Dec 31); it goes above the picture when another person's pin is right below, so it never covers anyone.
+3. **Places with nobody there:** the place's icon in the middle of its circle, or just clear of any person, group or other icon in its way.
+4. **People:** each person's pin at full size. Someone inside a place has that place's icon tucked under their pin, and the place's own icon is hidden so it isn't drawn twice (the owner's pick D, Dec 25). Someone inside two places shows with the smaller one. A group keeps the icon of every place its people are in, side by side under its shape, so no place disappears under it. Once opened, the place takes the middle with its name. How fast someone moves sits in a small white mark beside that icon, under the picture (Dec 31); it goes above the picture when another person's pin is right below, so it never covers anyone.
 5. **What's tapped:** the tapped person's pin and the label with the place they're at. Their pin is added to the map last, so it is drawn over everyone. The label goes above the pin, or below it when another person's pin would sit under it above.
 
-**How it's built:** `src/map/drawOrder.ts` (`DRAW_RANK`, `drawOrder`, `labelBelow`) and the map screen, which adds places before people and the tapped person last; `npm run check:waybi-places` checks the order and the label's side. MapLibre draws a pin added later over one added earlier on both platforms, and style layers (the circles) always sit under pins.
+**How it's built:** people are grouped by the size of the shape they'd make, so no shape covers anyone (`src/map/groupShape.ts`, `pilesAt` in `src/map/pinPiles.ts`), and icons find the nearest clear spot (`src/places/placeOverlap.ts`). `npm run pin-piles:check` tries 1 to 50 people at every zoom, and `npm run check:waybi-place-overlap` tries places on one block. The order is `src/map/drawOrder.ts` (`DRAW_RANK`, `drawOrder`, `labelBelow`) and the map screen, which adds places before people and the tapped person last; `npm run check:waybi-places` checks the order and the label's side. MapLibre draws a pin added later over one added earlier on both platforms, and style layers (the circles) always sit under pins.
 
 **Places only from zoom 14:** farther out, a place's icon would sit over a block or more and crowd out people, so only people show (`PLACES_MIN_ZOOM`).

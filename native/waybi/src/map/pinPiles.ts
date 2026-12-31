@@ -7,6 +7,8 @@
 // - They don't (two people at home, or apart only past the map's closest zoom): the pile opens out into a small ring
 //   around the spot, one pin each, and each can be tapped.
 
+import { covers, reachOf } from './groupShape.ts';
+
 export type PilePin = { id: string; lon: number; lat: number };
 export type Pile = {
   /** Sorted and joined ids: the same people make the same key whatever the order. */
@@ -28,8 +30,18 @@ export const APART_GAP_PT = 12;
 export const PILE_MAX_ZOOM = 18;
 /** How far from the spot each pin of an opened pile sits, in points. */
 export const RING_PT = 52;
-/** At most this many pins open out in one ring; past it the ring grows, so no pin sits on another. */
+/** The same around a place's icon and name: wider than tall, since a name is. */
+export const PLACE_RING_PT = { across: 104, down: 84 } as const;
+/** Two people beside a place's name. */
+export const PLACE_PAIR_PT = 84;
+/** The widest a place's name is drawn between them. */
+export const PLACE_NAME_PT = { pair: 110, ring: 128 } as const;
+/** At most this many pins open out in the first ring; the next ones go around it, so no pin sits on another. */
 const RING_FIRST = 8;
+/** Fewer around a place, so nobody sits on the ends of its name. */
+const PLACE_RING_FIRST = 6;
+/** From one opened pin's middle to the next. */
+const RING_STEP_PT = 50;
 
 /** Where a spot is on the whole world's picture at `zoom`, in points. */
 export function worldPoint(lon: number, lat: number, zoom: number): [number, number] {
@@ -48,31 +60,41 @@ export function worldSpot(x: number, y: number, zoom: number): [number, number] 
 }
 
 /**
- * The piles at `zoom`: pins that touch, or that touch a pin that touches, share a pile. A pin alone is a pile of one.
- * Piles come in the order of their first pin, so a pile keeps its place as pins move.
+ * The piles at `zoom`: pins that touch share a pile, and so does anyone the pile's own white shape would cover, since
+ * a shape is bigger than a pin and nobody may end up behind it (docs/waybi/map-overlaps.md). A pin alone is a pile of
+ * one. Piles come in the order of their first pin, so a pile keeps its place as pins move. Two piles become one until
+ * no two cover each other, so it always ends.
  */
 export function pilesAt(pins: PilePin[], zoom: number, touchPt = PIN_TOUCH_PT, held: readonly string[] = []): Pile[] {
   // Which pile each pin was in last time, so pins that were together hold together a little longer (HOLD_PT).
   const heldIn = new Map<string, number>();
   held.forEach((key, n) => key.split(',').forEach((id) => heldIn.set(id, n)));
+  type Group = { members: number[]; at: [number, number]; held: number | null };
   const points = pins.map((pin) => worldPoint(pin.lon, pin.lat, zoom));
-  const parent = pins.map((_, i) => i);
-  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
-  for (let i = 0; i < pins.length; i++) {
-    for (let j = i + 1; j < pins.length; j++) {
-      const dx = points[i][0] - points[j][0];
-      const dy = points[i][1] - points[j][1];
-      const together = heldIn.has(pins[i].id) && heldIn.get(pins[i].id) === heldIn.get(pins[j].id);
-      const reach = together ? touchPt + HOLD_PT : touchPt;
-      if (dx * dx + dy * dy < reach * reach) parent[root(j)] = root(i);
+  const groups: Group[] = pins.map((pin, i) => ({ members: [i], at: points[i], held: heldIn.get(pin.id) ?? null }));
+  const together = (a: Group, b: Group): boolean => {
+    const hold = a.held !== null && a.held === b.held ? HOLD_PT : 0;
+    if (a.members.length === 1 && b.members.length === 1)
+      return Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < touchPt + hold;
+    const reach = (group: Group) => reachOf(group.members.length, group.members.length > 1);
+    return covers(a.at, reach(a), b.at, reach(b), hold + touchPt - PIN_TOUCH_PT);
+  };
+  const join = (a: Group, b: Group): Group => {
+    const members = [...a.members, ...b.members].sort((x, y) => x - y);
+    const middle = (axis: 0 | 1) => members.reduce((sum, i) => sum + points[i][axis], 0) / members.length;
+    return { members, at: [middle(0), middle(1)], held: a.held === b.held ? a.held : null };
+  };
+  for (let i = 0; i < groups.length; i++) {
+    for (let j = i + 1; j < groups.length; j++) {
+      if (!together(groups[i], groups[j])) continue;
+      groups[i] = join(groups[i], groups[j]);
+      groups.splice(j, 1);
+      // The new shape can reach someone the smaller one didn't, so look at everyone again.
+      i = -1;
+      break;
     }
   }
-  const groups = new Map<number, number[]>();
-  pins.forEach((_, i) => {
-    const r = root(i);
-    groups.set(r, [...(groups.get(r) ?? []), i]);
-  });
-  return [...groups.values()].map((members) => {
+  return groups.map(({ members }) => {
     const ids = members.map((i) => pins[i].id);
     const lon = members.reduce((sum, i) => sum + pins[i].lon, 0) / members.length;
     const lat = members.reduce((sum, i) => sum + pins[i].lat, 0) / members.length;
@@ -81,13 +103,17 @@ export function pilesAt(pins: PilePin[], zoom: number, touchPt = PIN_TOUCH_PT, h
 }
 
 /**
- * The zoom where a pile's pins first stop touching, or null when even the closest zoom keeps some together: then the
- * pile opens out instead. Whole steps of a quarter, from just past `fromZoom`.
+ * The zoom where a pile comes apart as far as the map can pull it, or null when even the closest zoom keeps everyone
+ * together: then the pile opens out instead. People at one spot stay a pile of their own there, so someone down the
+ * street is never drawn beside them. Whole steps of a quarter, from just past `fromZoom`.
  */
 export function zoomToSeparate(pins: PilePin[], fromZoom: number, maxZoom = PILE_MAX_ZOOM): number | null {
   if (pins.length < 2) return null;
+  const parts = (zoom: number) => pilesAt(pins, zoom, PIN_TOUCH_PT + APART_GAP_PT).length;
+  const most = parts(maxZoom);
+  if (most < 2) return null;
   for (let zoom = Math.ceil(fromZoom * 4) / 4 + 0.25; zoom <= maxZoom + 1e-9; zoom += 0.25) {
-    if (pilesAt(pins, zoom, PIN_TOUCH_PT + APART_GAP_PT).every((pile) => pile.ids.length === 1)) return zoom;
+    if (parts(zoom) >= most) return zoom;
   }
   return null;
 }
@@ -103,15 +129,17 @@ export function pileTap(pile: Pile, pins: PilePin[], zoom: number): PileTap {
 
 /**
  * Where each pin of an opened pile sits: a ring around the pile's spot, in the pile's own order. Two people sit side by
- * side, left then right (what Nova was shown); three or more start at the top and go clockwise. Eight to a ring; a ninth starts a wider ring, so pins never cover each other.
+ * side, left then right (what Nova was shown); three or more start at the top and go clockwise. Eight in the first ring
+ * (six around a place), and as many as fit in each one around it, so pins never cover each other. With a place in the middle the ring leaves
+ * room for its icon and name.
  */
-export function ringSpots(pile: Pile, zoom: number, ringPt = RING_PT, bottom = 'me'): Record<string, [number, number]> {
+export function ringSpots(pile: Pile, zoom: number, atPlace = false, bottom = 'me'): Record<string, [number, number]> {
   const [cx, cy] = worldPoint(pile.center[0], pile.center[1], zoom);
   const spots: Record<string, [number, number]> = {};
   // Your own pin takes the lowest place on the first ring, so its "You" tag sits under nobody's face (the coordinator,
   // Dec 28). With two people side by side nothing is above either.
   const ids = [...pile.ids];
-  const first = Math.min(RING_FIRST, ids.length);
+  const first = Math.min(atPlace ? PLACE_RING_FIRST : RING_FIRST, ids.length);
   const mine = ids.indexOf(bottom);
   if (first >= 3 && mine >= 0 && mine < first) {
     const lowest = Array.from({ length: first }, (_, i) => i).reduce((best, i) =>
@@ -119,20 +147,39 @@ export function ringSpots(pile: Pile, zoom: number, ringPt = RING_PT, bottom = '
     );
     [ids[mine], ids[lowest]] = [ids[lowest], ids[mine]];
   }
-  ids.forEach((id, i) => {
-    const ring = Math.floor(i / RING_FIRST);
-    const inRing = Math.min(RING_FIRST, ids.length - ring * RING_FIRST);
-    const start = inRing === 2 ? Math.PI : -Math.PI / 2;
-    const angle = start + ((i % RING_FIRST) * 2 * Math.PI) / inRing;
-    // Wide enough that neighbors on a full ring don't touch, and each ring a pin's width past the one inside it.
-    const inner = Math.max(ringPt, (PIN_TOUCH_PT + 6) / (2 * Math.sin(Math.PI / Math.max(2, RING_FIRST))));
-    const radius =
-      ring === 0
-        ? Math.max(ringPt, (PIN_TOUCH_PT + 6) / (2 * Math.sin(Math.PI / Math.max(2, inRing))))
-        : inner + ring * (PIN_TOUCH_PT + 6);
-    spots[id] = worldSpot(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle), zoom);
-  });
+  const round = Math.max(RING_PT, RING_STEP_PT / (2 * Math.sin(Math.PI / Math.max(2, first))));
+  let across = !atPlace ? round : first === 2 ? PLACE_PAIR_PT : PLACE_RING_PT.across;
+  let down = atPlace ? PLACE_RING_PT.down : round;
+  let from = 0;
+  let room = first;
+  while (from < ids.length) {
+    const ring = ids.slice(from, from + room);
+    const start = ring.length === 2 ? Math.PI : -Math.PI / 2;
+    ring.forEach((id, i) => {
+      const angle = start + (i * 2 * Math.PI) / ring.length;
+      spots[id] = worldSpot(cx + across * Math.cos(angle), cy + down * Math.sin(angle), zoom);
+    });
+    from += ring.length;
+    across += RING_STEP_PT;
+    down += RING_STEP_PT;
+    room = Math.floor((2 * Math.PI * down) / (RING_STEP_PT + 4));
+  }
   return spots;
+}
+
+/**
+ * How far to move an opened pile's pins, all together, so every one is in the part of the map on show: a pile near the
+ * side would otherwise open past it. Too big for the space, it sits in the middle of it.
+ */
+export function intoView(points: readonly (readonly [number, number])[], area: Box, half = PIN_DRAWN_PT / 2 + 8): [number, number] {
+  const shift = (axis: 0 | 1, low: number, high: number) => {
+    const values = points.map((point) => point[axis]);
+    const from = Math.min(...values) - half;
+    const to = Math.max(...values) + half;
+    if (to - from > high - low) return (low + high) / 2 - (from + to) / 2;
+    return from < low ? low - from : to > high ? high - to : 0;
+  };
+  return points.length === 0 ? [0, 0] : [shift(0, area.left, area.right), shift(1, area.top, area.bottom)];
 }
 
 /**
@@ -150,36 +197,6 @@ export function stillOpen(open: string | null, piles: Pile[]): Pile | null {
 
 /** A pin's drawn size: the 44pt picture and its 3pt border. Its whole circle must be in reach, not only its middle. */
 export const PIN_DRAWN_PT = PIN_TOUCH_PT + 6;
-
-/**
- * A pile is a white pill holding its people's faces (Nova, Dec 28: D with a mix of B, "I like the white pill because it
- * contains it"): up to four faces, and from five, three faces and "+N", so it never reads "+1". Faces are 36pt and
- * overlap by 10, so an initial beside a Live ring stays readable. From WORDS_FROM_ZOOM the pill also says who is there
- * ("Kai and 2 more"), with long names cut short; further out it shows faces only, to keep the map clear.
- */
-export const PILL_FACE_PT = 36;
-export const PILL_STEP_PT = 26;
-/** The pill's own height: a face and 4pt around it. Its touch area is 48 (the map adds the rest). */
-export const PILL_HEIGHT_PT = PILL_FACE_PT + 8;
-export const WORDS_FROM_ZOOM = 13;
-/** The longest a name runs in a pill before it is cut short with "…". */
-export const PILL_NAME_CHARS = 12;
-export function pileFaces(count: number): { faces: number; more: number } {
-  return count <= 4 ? { faces: count, more: 0 } : { faces: 3, more: count - 3 };
-}
-/** A name cut short for the pill: whole when it fits, else its start and "…". */
-export function shortName(name: string, max = PILL_NAME_CHARS): string {
-  const clean = name.trim().replace(/\s+/g, ' ');
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
-}
-/** What the pill says, in face order (Live first, you last): "Kai and you", "Kai and Mom", "Kai and 2 more". */
-export function pileWords(names: string[]): string {
-  if (names.length === 0) return '';
-  const first = names[0] === 'you' ? 'You' : shortName(names[0]);
-  if (names.length === 1) return first;
-  if (names.length === 2) return `${first} and ${names[1] === 'you' ? 'you' : shortName(names[1])}`;
-  return `${first} and ${names.length - 1} more`;
-}
 
 /**
  * Groups open into separate people by themselves once the map is zoomed in this far, and close again below the
@@ -212,13 +229,13 @@ export type Box = { left: number; top: number; right: number; bottom: number };
  * it, for a screens flow to read (the coordinator, Dec 28: a framed pin sat at the right edge on three phone sizes).
  */
 export function pinsClear(
-  points: { label: string; x: number; y: number; width?: number }[],
+  points: { label: string; x: number; y: number; width?: number; height?: number }[],
   map: { width: number; height: number },
   covers: { name: string; box: Box }[],
 ): string {
-  const half = PIN_DRAWN_PT / 2;
-  for (const { label, x, y, width } of points) {
-    // A pile is wider than one pin: its whole row of faces must be clear.
+  for (const { label, x, y, width, height } of points) {
+    // A pile is bigger than one pin: its whole shape must be clear.
+    const half = (height ?? PIN_DRAWN_PT) / 2;
     const halfWide = (width ?? PIN_DRAWN_PT) / 2;
     const pin = { left: x - halfWide, top: y - half, right: x + halfWide, bottom: y + half };
     if (pin.left < 0 || pin.top < 0 || pin.right > map.width || pin.bottom > map.height) return `clear:no ${label} off-screen`;

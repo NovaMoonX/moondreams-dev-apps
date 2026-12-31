@@ -45,6 +45,7 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
 - `person-pictures.yaml`: the same people, with and without a photo, on every screen that shows them.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
+- `map-groups.yaml`: eight people at Home side by side, opened around Home, Home's page and Back, and a crowd of 26.
 - `map-moving.yaml`: how fast people go on their pictures, two people in one car, **See everyone**, and a page with a long name.
 - `reports.yaml`: **Report a problem** from the map and from **Your account**, the form with its picture in and out, **What’s sent**, **Your reports**, a
   question and a fix.
