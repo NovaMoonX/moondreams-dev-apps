@@ -428,7 +428,7 @@ export const formatSourceDay = (dayKey: string, todayKey: string) => {
   const text =
     dayKey >= todayKey && dayKey <= addDaysToKey(todayKey, 6)
       ? weekdayFormatter.format(getDateOfDayKey(dayKey))
-      : formatDayShort(dayKey);
+      : formatDayShort(dayKey, new Date(`${todayKey}T12:00`).getTime());
   sourceDays.set(key, text);
   return text;
 };
