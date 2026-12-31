@@ -24,6 +24,12 @@ If you're in two circles with someone, they see the most either circle could see
 
 Only people you said yes to, and only for times they could see you on the map at Live or On the map. People at Arrive & leave never see routes. Waybi deletes your days, routes included, after 30 days.
 
+## If I block someone, can they see my day?
+
+No. Someone you block can't see any of your days, even days from before you blocked them. If you unblock them later, the time you had them blocked shows only as "Hidden".
+
+Blocking works the same way as on the map: it changes what you share, not what you see. So if the person you blocked shares their day with you, you still see it, just as you still see them on the map.
+
 ## How does Waybi keep my day private for each person?
 
 Our server makes a separate copy of your day for each person you share it with. Each copy is cut to what that person could see of you at the time. Nobody can read anyone else's copy, and you can't read theirs.

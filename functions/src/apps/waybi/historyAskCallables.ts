@@ -4,6 +4,7 @@ import { getDatabase, type Reference } from 'firebase-admin/database';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
+import { askDelivery } from './blocks.js';
 import { dayKey, zoneOrDefault } from './historyDays.js';
 import { mayHaveCopies, readFacts } from './historyShare.js';
 import { shareStore } from './syncDaySharing.js';
@@ -152,11 +153,19 @@ export const askWaybiDay = onCall(OPTIONS, async (request) => {
   if (typeof to !== 'string' || !UID.test(to))
     throw new HttpsError('invalid-argument', 'Who to ask is missing.');
   const root = getDatabase().ref();
+  // Blocks both ways, as a check-in ask goes (blocks.ts): the asker can't ask someone they blocked.
+  const delivery = await askDelivery(
+    { read: async (path) => (await root.child(path).get()).val() },
+    asker,
+    to,
+  );
+  if (delivery === 'refuse')
+    throw new HttpsError('failed-precondition', 'Not asked.');
   const result = await askForDay(store(root), asker, to, Date.now());
   if (!result.ok) refuse(result.reason, 'Not asked.');
   // Someone the person blocked: the ask looks sent to them and goes unanswered, and nobody is notified (#1911's rule,
   // the owner's yes Dec 31). It's kept answered Not now, so it never shows in the person's own list of asks.
-  if ((await root.child(`waybi/blocks/${to}/${asker}`).get()).exists()) {
+  if (delivery === 'rehearse') {
     await store(root).claimAnswer(to, asker, 'notNow', Date.now());
     logger.info('waybi.dayAsk.asked', { sent: 0 });
     return { asked: true };

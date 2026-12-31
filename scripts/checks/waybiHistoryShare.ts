@@ -48,7 +48,6 @@ const NY = 'America/New_York';
 const DAY = '2026-12-30';
 const [START] = dayBounds(DAY, NY);
 const H = 3_600_000;
-const M = 60_000;
 const at = (hours: number) => START + hours * H;
 
 const HOME = { lat: 40.6782, lon: -73.9442 };
@@ -160,6 +159,7 @@ await check('a break from Friends leaves Family seeing what Family saw: the real
     viewer: [mark(at(-48), 'live')],
     places: [],
     sharesDay: true,
+    stretches: [],
   });
   const copy = viewerDay(KAI_DAY, DAY, facts);
   assert.ok(!kinds(copy).includes('break'));
