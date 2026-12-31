@@ -397,7 +397,7 @@ await check(
   async () => {
     const yeses = { kai: { maya: yesOn, ana: yesOn }, maya: { kai: yesOn } };
     // Maya just left Book club; Ana is still in Family with Kai.
-    const circles = {
+    const circles: Record<string, string[]> = {
       kai: ['book', 'family'],
       maya: [],
       ana: ['family', 'book'],
