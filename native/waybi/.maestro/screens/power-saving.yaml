@@ -1,7 +1,7 @@
 # Sharing that stopped, and power saving (Nova, Dec 29): each card on the map, put there by the dev screen
 # (waybi://dev/gap, src/sharingGap/trialGap.ts), since a real stop takes hours. scripts/checkSharingGap.mjs checks when
-# each one shows. 01: starting again. 02: not back yet, with its button. 03: back, with its times. 04: where Learn more
-# goes. 05: power saving on now. 06: the map again. 07: what others see: Kai's old spot with the saving mark in place of
+# each one shows. 01: starting again. 02: not back yet, with its button. 03: back, with its times. 04: where a tap on
+# the card goes, since a card that only tells has no button (Nova, Dec 31). 05: power saving on now. 06: the map again. 07: what others see: Kai's old spot with the saving mark in place of
 # the clock. 08: Kai's page, which says it. 09: 11 hours on, the clock is back and the page suggests asking Kai to
 # open Waybi. 10: power saving on with spots still coming in. 11: the pins, from the components screen.
 appId: dev.moondreams.waybi
@@ -42,11 +42,11 @@ appId: dev.moondreams.waybi
 - assertVisible:
     id: person-row-.*
 - assertVisible:
-    id: sharing-card-close
+    id: tell-card-close
 - waitForAnimationToEnd
 - takeScreenshot: 03-sharing-again
 - tapOn:
-    id: sharing-gap-learn
+    id: sharing-gap-back-open
 - extendedWaitUntil:
     visible:
       id: power-saving-sheet
@@ -63,6 +63,15 @@ appId: dev.moondreams.waybi
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 05-power-saving-on
+- tapOn:
+    id: power-saving-card-open
+- extendedWaitUntil:
+    visible:
+      id: power-saving-sheet
+    timeout: 10000
+- tapOn:
+    id: power-saving-close
+- waitForAnimationToEnd
 - openLink: waybi://dev/gap?show=end
 - extendedWaitUntil:
     notVisible:

@@ -30,6 +30,7 @@ import {
 } from './accountLinks';
 import { forgetCheckInExplained } from '@/checkIn/introStore';
 import { forgetThisDevice } from '@/lib/notifications/deviceToken';
+import { forgetMyLive } from '@/live/myLiveStore';
 import { forgetRules } from '@/rules/rulesOk';
 import { forgetSuggestionMemory } from '@/places/suggestionsStore';
 import { forgetGapMemory } from '@/sharingGap/gapStore';
@@ -162,6 +163,7 @@ export async function signOut(): Promise<void> {
   await forgetSuggestionMemory();
   await forgetGapMemory();
   await forgetCheckInExplained();
+  await forgetMyLive();
   // While still signed in, so the rules let it remove this phone's push row; never waits long when offline.
   await forgetThisDevice();
   await firebaseSignOut(getAuth(getApp()));

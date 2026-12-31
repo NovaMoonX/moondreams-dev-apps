@@ -7,6 +7,8 @@ import { MyLevelBadge, useMyBadge } from '@/circles/MyLevelBadge';
 import { peopleCount } from '@/data/peopleLine';
 import type { CircleMember } from '@/data/sharing';
 import type { LivePause } from '@/live/liveDot';
+import type { MyLive } from '@/live/myLive';
+import { MyLiveCard } from '@/live/LiveSlowed';
 
 // The map's circle button and the list it opens. Both carry a badge saying what that circle sees of you now
 // (src/circles/myBadge.ts), since the level differs by circle and the map is where people look first.
@@ -118,11 +120,16 @@ export function CirclePicker({
   circles,
   selectedCid,
   isOpen,
+  myLive,
+  onExplainMyLive,
   onClose,
   onPick,
   ...shared
 }: Shared & {
   circles: SwitcherCircle[];
+  /** Their own Live, while something slows it: said here too, since the card on the map can be closed. */
+  myLive: MyLive | null;
+  onExplainMyLive: () => void;
   selectedCid: string | null;
   isOpen: boolean;
   onClose: () => void;
@@ -137,6 +144,7 @@ export function CirclePicker({
       scroll
     >
       <View className='pb-2'>
+        {myLive ? <MyLiveCard testID='picker-my-live' live={myLive} className='mb-2' onOpen={onExplainMyLive} /> : null}
         {circles.map((circle) => (
           <CircleRow
             key={circle.cid}

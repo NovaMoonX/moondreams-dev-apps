@@ -13,6 +13,9 @@ export const LOW_BATTERY_PCT = 20;
 /** Live comes back once the battery is above this again, so a phone hovering at 20% doesn't switch every minute. */
 export const RESUME_BATTERY_PCT = 25;
 
+/** At or under this, Live slows whatever the person picked, so the phone has some battery left (Nova, Dec 31). */
+export const FLOOR_BATTERY_PCT = 5;
+
 export type PauseReason = 'battery' | 'saver';
 
 /**
@@ -25,7 +28,7 @@ export type PauseReason = 'battery' | 'saver';
  */
 export type LiveState =
   | { kind: 'off'; batteryLow: boolean }
-  | { kind: 'on'; batteryLow: false }
+  | { kind: 'on'; batteryLow: boolean }
   | { kind: 'slowed'; reason: PauseReason; batteryLow: boolean };
 
 export type LiveInputs = {
@@ -38,6 +41,13 @@ export type LiveInputs = {
   powerSaver: boolean;
   /** The last pass's `batteryLow`, which keeps the battery counted as low until it passes the resume level. */
   wasBatteryLow: boolean;
+  /** They chose **Keep normal speed** for this slowdown (#2088). */
+  keepNormalSpeed?: boolean;
+  /**
+   * What the phone does to location while its power saving is on, as Android's PowerManager.getLocationPowerSaveMode
+   * answers: 0 is nothing. Null when the phone doesn't say, which counts as limited, so normal speed is never promised.
+   */
+  locationSaveMode?: number | null;
   nowMs: number;
 };
 
@@ -62,14 +72,43 @@ function isBatteryLow({ batteryPct, wasBatteryLow }: LiveInputs): boolean {
   return batteryPct <= (wasBatteryLow ? RESUME_BATTERY_PCT : LOW_BATTERY_PCT);
 }
 
-/** Live on, off, or slowed with its reason; Battery Saver is named first, since turning it off is the quicker fix. */
+/** What slows Live now, before the person's own choice: a low battery, power saving, or both. */
+export type Slowdown = {
+  battery: boolean;
+  saver: boolean;
+  /** Whether **Keep normal speed** can be true: not at the floor, and not while the phone itself limits location. */
+  canKeep: boolean;
+};
+
+/** Null when nothing slows Live. The card and its drawer name exactly these, and nothing about the phone's maker. */
+export function readSlowdown(inputs: LiveInputs): Slowdown | null {
+  const battery = isBatteryLow(inputs);
+  const saver = inputs.powerSaver;
+  if (!battery && !saver) return null;
+  const atFloor = inputs.batteryPct !== null && inputs.batteryPct <= FLOOR_BATTERY_PCT;
+  return { battery, saver, canKeep: !atFloor && (!saver || inputs.locationSaveMode === 0) };
+}
+
+/**
+ * Live on, off, or slowed with its reason; Battery Saver is named first, since turning it off is the quicker fix.
+ * **Keep normal speed** holds only while it can be true, so 5% or a phone that limits location slows Live anyway.
+ */
 export function readLiveState(inputs: LiveInputs): LiveState {
   const batteryLow = isBatteryLow(inputs);
   if (!isLiveWanted(inputs)) return { kind: 'off', batteryLow };
-  if (inputs.powerSaver) return { kind: 'slowed', reason: 'saver', batteryLow };
-  if (batteryLow) return { kind: 'slowed', reason: 'battery', batteryLow };
-  return { kind: 'on', batteryLow: false };
+  const slowdown = readSlowdown(inputs);
+  if (slowdown === null) return { kind: 'on', batteryLow: false };
+  // `batteryLow` stays true at normal speed, so the choice still belongs to this slowdown until it's over.
+  if (inputs.keepNormalSpeed === true && slowdown.canKeep) return { kind: 'on', batteryLow };
+  return { kind: 'slowed', reason: slowdown.saver ? 'saver' : 'battery', batteryLow };
 }
+
+/**
+ * The choice ends with its slowdown or at the floor, so it never carries to the next one. A break or turning Live off
+ * doesn't end it: back on Live with the same low battery, what they chose still stands.
+ */
+export const keepsNormalSpeed = (inputs: LiveInputs): boolean =>
+  inputs.keepNormalSpeed === true && readSlowdown(inputs)?.canKeep === true;
 
 /**
  * The next time Live may switch on or off by itself (a break, a Go Live or a one-to-one share ending), so the phone
@@ -150,10 +189,14 @@ export const callChanged = (before: LiveCall | null, after: LiveCall) =>
  * there. A phone that's charging isn't counted as low, whatever its level: it's gaining charge, not running out.
  */
 export function batteryInputs(
-  reading: { levelPct: number; charging?: boolean; powerSaver?: boolean } | null | undefined,
-): Pick<LiveInputs, 'batteryPct' | 'powerSaver'> {
-  if (!reading || !Number.isFinite(reading.levelPct)) return { batteryPct: null, powerSaver: false };
+  reading:
+    | { levelPct: number; charging?: boolean; powerSaver?: boolean; locationSaveMode?: number | null }
+    | null
+    | undefined,
+): Pick<LiveInputs, 'batteryPct' | 'powerSaver' | 'locationSaveMode'> {
+  if (!reading || !Number.isFinite(reading.levelPct)) return { batteryPct: null, powerSaver: false, locationSaveMode: null };
   const powerSaver = reading.powerSaver === true;
-  if (reading.charging === true) return { batteryPct: null, powerSaver };
-  return { batteryPct: Math.round(reading.levelPct), powerSaver };
+  const locationSaveMode = reading.locationSaveMode ?? null;
+  if (reading.charging === true) return { batteryPct: null, powerSaver, locationSaveMode };
+  return { batteryPct: Math.round(reading.levelPct), powerSaver, locationSaveMode };
 }

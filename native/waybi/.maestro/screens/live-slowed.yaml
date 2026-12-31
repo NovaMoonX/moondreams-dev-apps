@@ -1,0 +1,110 @@
+# Your own Live is slowed (#2088; Nova's pick, Dec 31), each state put there by the dev screen (waybi://dev/slowed,
+# src/app/dev/slowed.tsx), since a real one needs a battery under 20%. scripts/checkLiveState.mjs checks when each
+# shows and what it says. 01: the card, low battery. 02: what a tap opens, with the 5% line. 03: after Keep normal
+# speed. 04: power saving, where the phone limits location. 05: the longest card, both reasons. 06: closed, the circle
+# list still says it. 07: a build that can't keep normal speed yet, which offers nothing.
+appId: dev.moondreams.waybi
+---
+- runFlow: lib/start.yaml
+- extendedWaitUntil:
+    visible:
+      id: map-screen
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Kai
+    timeout: 20000
+- openLink: waybi://dev/slowed?show=battery
+- extendedWaitUntil:
+    visible:
+      id: my-live-card
+    timeout: 20000
+# Someone still shows under the card, at larger text too.
+- assertVisible:
+    id: person-row-.*
+- waitForAnimationToEnd
+- takeScreenshot: 01-low-battery
+- tapOn:
+    id: my-live-card-open
+- extendedWaitUntil:
+    visible:
+      id: my-live-floor
+    timeout: 10000
+- assertVisible:
+    id: my-live-okay
+- waitForAnimationToEnd
+- takeScreenshot: 02-your-options
+- tapOn:
+    id: my-live-keep
+- extendedWaitUntil:
+    visible: Live is at normal speed.*
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 03-normal-speed
+- openLink: waybi://dev/slowed?show=saver
+- extendedWaitUntil:
+    visible: .*Power saving is on.*
+    timeout: 15000
+- tapOn:
+    id: my-live-card-open
+- extendedWaitUntil:
+    visible:
+      id: my-live-settings
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 04-power-saving
+- tapOn:
+    id: my-live-okay
+- waitForAnimationToEnd
+- openLink: waybi://dev/slowed?show=both
+- extendedWaitUntil:
+    visible: .*Your battery is low and power saving is on.*
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 05-both
+- tapOn:
+    id: tell-card-close
+- extendedWaitUntil:
+    notVisible:
+      id: my-live-card
+    timeout: 10000
+- tapOn:
+    id: circle-switcher
+- extendedWaitUntil:
+    visible:
+      id: picker-my-live-open
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 06-in-the-circle-list
+- tapOn:
+    id: picker-my-live-open
+- extendedWaitUntil:
+    visible:
+      id: my-live-sheet
+    timeout: 10000
+- tapOn:
+    id: my-live-okay
+- waitForAnimationToEnd
+- openLink: waybi://dev/slowed?show=plain
+- extendedWaitUntil:
+    visible:
+      id: my-live-card
+    timeout: 15000
+- tapOn:
+    id: my-live-card-open
+- extendedWaitUntil:
+    visible:
+      id: my-live-sheet
+    timeout: 10000
+- assertNotVisible:
+    id: my-live-keep
+- assertNotVisible:
+    id: my-live-floor
+- waitForAnimationToEnd
+- takeScreenshot: 07-nothing-to-choose
+- tapOn:
+    id: my-live-okay
+- openLink: waybi://dev/slowed?show=end
+- extendedWaitUntil:
+    notVisible:
+      id: my-live-card
+    timeout: 10000
