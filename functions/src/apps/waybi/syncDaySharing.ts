@@ -7,6 +7,8 @@ import { dayKey, HISTORY_DAYS_KEPT, type StoredDay } from './historyDays.js';
 import {
   recordBlock,
   recordLevel,
+  keepStretch,
+  picksPath,
   refreshBoth,
   refreshPair,
   removeOldShared,
@@ -77,6 +79,8 @@ export async function onMemberChanged(
     await recordLevel(store, cid, uid, after, nowMs);
     const joinedOrLeft = (before === null) !== (after === null);
     if (!joinedOrLeft) return;
+    // Leaving: the phone's newest stretch for this circle goes; any kept ones go with the 31-day cleanup.
+    if (after === null) await store.write(picksPath(uid, cid), null);
     for (const other of await store.keys(`waybi/circles/${cid}/members`))
       if (other !== uid) await refreshBoth(store, uid, other);
   } catch (error) {
@@ -127,6 +131,25 @@ export const syncWaybiDayYes = onValueWritten(
   },
 );
 
+/**
+ * The phone sent an offline stretch (Nova's yes, Dec 31). The one it replaces is kept in the server-only record first,
+ * and every copy of the owner's is written again, so a copy made before it arrived holds nothing from its time.
+ */
+export async function onStretchChanged(root: Reference, owner: string, cid: string, before: unknown): Promise<void> {
+  try {
+    await keepStretch(shareStore(root), owner, cid, before);
+  } catch (error) {
+    warn('waybi.history.stretchKeepFailed', error);
+  }
+  await refreshAll(root, owner, 'stretch');
+}
+
+export const syncWaybiDayStretch = onValueWritten(
+  { ...TRIGGER_OPTIONS, ref: '/waybi/historyPicks/{owner}/{cid}' },
+  async (event) =>
+    onStretchChanged(event.data.after.ref.root, event.params.owner, event.params.cid, event.data.before.val()),
+);
+
 async function refreshAll(root: Reference, owner: string, why: string): Promise<void> {
   try {
     const store = shareStore(root);
@@ -154,6 +177,7 @@ export async function pruneDaySharing(
     ...(await shallowKeys(root, 'waybi/historyShared')),
     ...(await shallowKeys(root, 'waybi/historyTimes')),
     ...(await shallowKeys(root, 'waybi/historyBlocks')),
+    ...(await shallowKeys(root, 'waybi/historyPicks')),
   ]);
   // In UTC here: a day kept a few hours longer in someone's own zone is removed by their next upload or the next run.
   const oldest = dayKey(nowMs - HISTORY_DAYS_KEPT * 86_400_000, 'UTC');

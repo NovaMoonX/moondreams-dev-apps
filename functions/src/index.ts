@@ -36,7 +36,7 @@ export { updateWaybiHistoryOnUpload } from './apps/waybi/syncHistory.js';
 export { updateWaybiHistoryOnZone } from './apps/waybi/syncHistory.js';
 export { syncWaybiDayChoices } from './apps/waybi/syncDaySharing.js';
 export { syncWaybiDayStart } from './apps/waybi/syncDaySharing.js';
-export { syncWaybiDayYes } from './apps/waybi/syncDaySharing.js';
+export { syncWaybiDayYes, syncWaybiDayStretch } from './apps/waybi/syncDaySharing.js';
 export { askWaybiDay } from './apps/waybi/historyAskCallables.js';
 export { answerWaybiDay } from './apps/waybi/historyAskCallables.js';
 export { sendWaybiReport } from './apps/waybi/reportCallables.js';

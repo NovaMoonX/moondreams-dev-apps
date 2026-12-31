@@ -52,6 +52,12 @@ export type SharedCircle = {
   /** The viewer's own record in it over time: only whether they were in it counts. */
   viewer: LevelMark[];
   places: CirclePlace[];
+  /**
+   * Offline stretches in which the owner showed this circle less than the server had (Nova's yes, Dec 31): a level or
+   * break picked with no signal reaches the server late, so the server's own marks start too late. Hidden for their
+   * whole time.
+   */
+  stretches: BlockSpan[];
   /** The owner shares their day with this circle (their first yes, and not turned off for it). */
   sharesDay: boolean;
 };
@@ -119,6 +125,7 @@ function sightIn(circle: SharedCircle, t: number): Sight {
   const own = markAt(circle.owner, t);
   const theirs = markAt(circle.viewer, t);
   if (own?.level == null || theirs?.level == null) return { kind: 'none' };
+  if (blockedAt(circle.stretches ?? [], t)) return { kind: 'hidden' };
   if (own.breakUntil !== null && own.breakUntil > t) return { kind: 'break' };
   if (own.level === 'nothing') return { kind: 'hidden' };
   if (own.level === 'stream' || own.level === 'live') return { kind: 'full' };
@@ -163,7 +170,7 @@ function changeTimes(facts: ViewerFacts, from: number, to: number): number[] {
       add(m.breakUntil);
       add(m.goLiveUntil);
     }
-  for (const b of facts.blocks) {
+  for (const b of [...facts.blocks, ...facts.circles.flatMap((c) => c.stretches ?? [])]) {
     add(b.fromMs);
     add(b.toMs);
   }
@@ -340,6 +347,53 @@ export type ShareStore = {
 export const timesPath = (uid: string, cid: string) => `waybi/historyTimes/${uid}/${cid}`;
 export const blocksPath = (owner: string, person: string) => `waybi/historyBlocks/${owner}/${person}`;
 export const copyPath = (owner: string, viewer: string) => `waybi/historyShared/${owner}/${viewer}`;
+/** The phone's newest offline stretch in a circle: written by the owner, read only by the server. */
+export const picksPath = (uid: string, cid: string) => `waybi/historyPicks/${uid}/${cid}`;
+/** An older stretch, kept in the server-only record once the phone sends a newer one: `s{fromMs}` = {stretchTo}. */
+export const STRETCH_KEY = 's';
+
+/** The longest a stretch may reach back: nothing older is kept anyway. */
+const STRETCH_MAX_MS = (HISTORY_DAYS_KEPT + 1) * 86_400_000;
+
+/**
+ * A stretch as the phone writes it: how long before sending it began and ended, by the phone's own clock, and the
+ * server's time of the write. Working back from the server's time keeps a phone clock that is set wrong from moving
+ * the stretch; only a clock changed during the stretch can, and then never past the time it reached the server.
+ */
+export function readStretch(value: unknown): BlockSpan | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  const sentAt = num(v.sentAt);
+  const fromAgo = num(v.fromAgoMs);
+  if (sentAt === null || fromAgo === null) return null;
+  const toAgo = num(v.toAgoMs);
+  const fromMs = sentAt - Math.min(Math.max(fromAgo, 0), STRETCH_MAX_MS);
+  // Still showing less when sent: the member record carries it on from the server's own time.
+  const toMs = toAgo === null ? sentAt : Math.min(sentAt, Math.max(fromMs, sentAt - Math.max(toAgo, 0)));
+  return toMs > fromMs ? { fromMs, toMs } : null;
+}
+
+function readStretches(times: unknown, current: unknown): BlockSpan[] {
+  const out: BlockSpan[] = [];
+  if (typeof times === 'object' && times !== null)
+    for (const [k, v] of Object.entries(times as Record<string, unknown>)) {
+      if (!k.startsWith(STRETCH_KEY)) continue;
+      const fromMs = Number(k.slice(STRETCH_KEY.length));
+      const toMs = num((v as Record<string, unknown> | null)?.stretchTo);
+      if (Number.isFinite(fromMs) && toMs !== null && toMs > fromMs) out.push({ fromMs, toMs });
+    }
+  const now = readStretch(current);
+  if (now) out.push(now);
+  return out.sort((a, b) => a.fromMs - b.fromMs);
+}
+
+/** Keeps a stretch the phone has replaced, so a copy rebuilt later still hides its time. */
+export async function keepStretch(store: ShareStore, uid: string, cid: string, old: unknown): Promise<boolean> {
+  const span = readStretch(old);
+  if (!span) return false;
+  await store.write(`${timesPath(uid, cid)}/${STRETCH_KEY}${span.fromMs}`, { stretchTo: span.toMs });
+  return true;
+}
 
 /**
  * Keeps a level or break change in the server-only record: only when it differs from the last one kept, so a write to
@@ -448,11 +502,13 @@ export async function readFacts(
   const shared = mine.filter((cid) => theirs.includes(cid));
   const circles = await Promise.all(
     shared.map(async (cid): Promise<SharedCircle> => {
-      const [ownerMarks, viewerMarks, metaName, places] = await Promise.all([
+      const [ownerMarks, viewerMarks, metaName, places, ownTimes, ownPick] = await Promise.all([
         marksFor(store, owner, cid, nowMs),
         marksFor(store, viewer, cid, nowMs),
         store.read(`waybi/circles/${cid}/meta/name`),
         readPlaces(store, owner, cid),
+        store.read(timesPath(owner, cid)),
+        store.read(picksPath(owner, cid)),
       ]);
       return {
         cid,
@@ -460,6 +516,7 @@ export async function readFacts(
         owner: ownerMarks,
         viewer: viewerMarks,
         places,
+        stretches: readStretches(ownTimes, ownPick),
         sharesDay: off.circles?.[cid] !== true,
       };
     }),
@@ -567,6 +624,21 @@ export async function removeOldShared(
     const old = atKeys.filter((t) => t < cutoff);
     for (const t of old.slice(0, -1)) {
       await store.write(`${timesPath(owner, cid)}/${t}`, null);
+      removed += 1;
+    }
+    // A kept stretch goes once it has ended before the cutoff.
+    const times = (await store.read(timesPath(owner, cid))) as Record<string, unknown> | null;
+    for (const [k, v] of Object.entries(times ?? {}))
+      if (k.startsWith(STRETCH_KEY) && (num((v as Record<string, unknown> | null)?.stretchTo) ?? 0) < cutoff) {
+        await store.write(`${timesPath(owner, cid)}/${k}`, null);
+        removed += 1;
+      }
+  }
+  // The phone's newest stretch in each circle goes too once it reached the server before the cutoff.
+  for (const cid of await store.keys(`waybi/historyPicks/${owner}`)) {
+    const v = (await store.read(picksPath(owner, cid))) as Record<string, unknown> | null;
+    if ((num(v?.sentAt) ?? 0) < cutoff) {
+      await store.write(picksPath(owner, cid), null);
       removed += 1;
     }
   }

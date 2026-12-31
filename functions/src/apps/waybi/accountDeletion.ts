@@ -93,6 +93,7 @@ export const PERSON_NODES = [
   'historyStart', // when they first said yes to sharing their day
   'historyTimes', // their level and break in each circle over time, for cutting copies of their day (server-only)
   'historyBlocks', // when their blocks started and ended, for cutting copies of their day (server-only)
+  'historyPicks', // their phone's newest offline stretch in each circle, for cutting copies of their day (server-only)
   'rulesOk', // which rules they agreed to, and when
   'blocks', // whom they blocked; who blocked them is `settleBlocksOf`
   'myReports', // their own list of the problems they reported; the reports go first, by `deleteReports`

@@ -4,6 +4,7 @@
 // - Arrive & leave gets only times at its circle's places: no coordinates, streets, trips or routes;
 // - a break from one circle leaves another circle's view as it was;
 // - copies go when sharing is turned off, when two people no longer share a circle, after 30 days, and with the account;
+// - a level or break picked with no signal hides its whole offline stretch, however late it reached the server;
 // - only the one viewer can read a copy (the rule here, and live in scripts/checks/rtdbRules.py).
 // Run: npm run check:waybi-history-share
 import assert from 'node:assert/strict';
@@ -13,7 +14,10 @@ import type { DayEntry, RoutePoint } from '../../functions/src/apps/waybi/dayHis
 import { dayBounds, type StoredDay } from '../../functions/src/apps/waybi/historyDays.ts';
 import {
   copyPath,
+  keepStretch,
   markOf,
+  picksPath,
+  readStretch,
   readFacts,
   recordBlock,
   recordLevel,
@@ -90,6 +94,7 @@ const base = (over: Partial<ViewerFacts> = {}): ViewerFacts => ({
       owner: [mark(at(-48), 'live')],
       viewer: [mark(at(-48), 'live')],
       places: familyPlaces,
+      stretches: [],
       sharesDay: true,
     },
   ],
@@ -370,8 +375,101 @@ await check('in a circle since before the server kept levels: kept from now, and
   assert.deepEqual(leaks(copy, facts), []);
 });
 
+
+// ---- Offline stretches (Nova's yes, Dec 31): a level or break picked with no signal reaches the server late ----
+
+const sent = (fromAgoH: number, toAgoH: number | null, sentAtH: number) => ({
+  fromAgoMs: fromAgoH * H,
+  ...(toAgoH === null ? {} : { toAgoMs: toAgoH * H }),
+  sentAt: at(sentAtH),
+});
+
+await check('offline stretch: worked back from the server time, never later than it arrived, never older than 31 days', () => {
+  assert.deepEqual(readStretch(sent(6, 1, 18)), { fromMs: at(12), toMs: at(17) });
+  // Still showing less when sent: the member record carries on from the server's time.
+  assert.deepEqual(readStretch(sent(6, null, 18)), { fromMs: at(12), toMs: at(18) });
+  // A phone that says it ended after it was sent (a clock jump) can't push the end past the server's time.
+  assert.deepEqual(readStretch({ fromAgoMs: 6 * H, toAgoMs: -2 * H, sentAt: at(18) }), { fromMs: at(12), toMs: at(18) });
+  assert.equal(readStretch({ fromAgoMs: 40 * 24 * H, sentAt: at(18) })!.fromMs, at(18) - 31 * 24 * H);
+  assert.equal(readStretch({ fromAgoMs: 'x', sentAt: at(18) }), null);
+  assert.equal(readStretch(null), null);
+});
+
+await check('offline stretch: Hidden then back before the signal returned still hides that time', () => {
+  // The server's marks never changed (the picks cancelled out); only the stretch knows.
+  const facts = base();
+  facts.circles[0].stretches = [readStretch(sent(6, 1, 18))!];
+  const copy = viewerDay(KAI_DAY, DAY, facts);
+  assert.deepEqual(leaks(copy, facts), []);
+  const hidden = copy!.entries.filter((e) => e.kind === 'hidden');
+  assert.deepEqual(hidden.map((e) => [e.fromMs, e.toMs]), [[at(12), at(17)]]);
+  for (const e of copy!.entries) {
+    if (e.kind === 'stop') assert.ok(e.toMs !== null && (e.toMs <= at(12) || e.fromMs >= at(17)), 'no stop in the stretch');
+    if (e.kind === 'trip') for (const p of e.route ?? []) assert.ok(p.atMs < at(12) || p.atMs >= at(17));
+  }
+});
+
+await check('offline stretch: Hidden, On the map, Hidden again: the whole run stays hidden', () => {
+  const facts = base();
+  // The server got only the last pick, Hidden, at 6 PM; the stretch covers from the first Hidden at noon.
+  facts.circles[0].owner.push(mark(at(18), 'nothing'));
+  facts.circles[0].stretches = [readStretch(sent(6, null, 18))!];
+  const copy = viewerDay(KAI_DAY, DAY, facts);
+  assert.deepEqual(leaks(copy, facts), []);
+  assert.ok(!copy!.entries.some((e) => e.kind === 'stop' && (e.toMs ?? Infinity) > at(12)));
+});
+
+await check('offline stretch: the spots arrive first and the stretch after: the copies are written again without them', async () => {
+  const { store, get } = world();
+  await shareDays(store, 'kai', [[DAY, KAI_DAY]]);
+  const stopsIn = (viewer: string) =>
+    ((get(`${copyPath('kai', viewer)}/days/${DAY}`) as SharedDay).entries ?? []).filter(
+      (e) => (e.kind === 'stop' || e.kind === 'atPlace') && (e.toMs ?? Infinity) > at(12) && e.fromMs < at(17),
+    );
+  assert.ok(stopsIn('mom').length > 0, 'the fixture shows something in the stretch before it arrives');
+  await store.write(picksPath('kai', 'family'), sent(6, 1, 18));
+  // What syncWaybiDayStretch does on that write: keep the old one (none here), then write every copy again.
+  await keepStretch(store, 'kai', 'family', null);
+  for (const viewer of ['mom', 'sam']) await refreshPair(store, 'kai', viewer);
+  assert.deepEqual(stopsIn('mom'), []);
+  assert.deepEqual(stopsIn('sam'), []);
+});
+
+await check('offline stretch: two in a row: the first is kept when the second replaces it', async () => {
+  const { store, get } = world();
+  const first = sent(10, 9, 15); // 5 AM to 6 AM, sent at 3 PM
+  await store.write(picksPath('kai', 'family'), first);
+  // The second replaces it before any upload used the first: the trigger keeps the old value it was handed.
+  await store.write(picksPath('kai', 'family'), sent(6, 1, 18));
+  assert.equal(await keepStretch(store, 'kai', 'family', first), true);
+  const facts = await readFacts(store, 'kai', 'mom', at(18));
+  assert.deepEqual(
+    facts.circles[0].stretches.map((s) => [s.fromMs, s.toMs]),
+    [
+      [at(5), at(6)],
+      [at(12), at(17)],
+    ],
+  );
+  const copy = viewerDay(KAI_DAY, DAY, facts);
+  assert.deepEqual(leaks(copy, facts), []);
+  assert.ok(copy!.entries.some((e) => e.kind === 'hidden' && e.fromMs === at(5) && e.toMs === at(6)));
+  assert.ok(get(`waybi/historyTimes/kai/family/s${at(5)}`));
+});
+
+await check('offline stretch: gone after 31 days, kept ones and the newest alike', async () => {
+  const { store, get } = world();
+  await store.write(picksPath('kai', 'family'), sent(6, 1, 18));
+  await keepStretch(store, 'kai', 'family', sent(10, 9, 15));
+  await removeOldShared(store, 'kai', '2026-12-01', at(18) + 20 * 24 * H);
+  assert.ok(get(picksPath('kai', 'family')));
+  assert.ok(get(`waybi/historyTimes/kai/family/s${at(5)}`));
+  await removeOldShared(store, 'kai', '2027-01-30', at(18) + 33 * 24 * H);
+  assert.equal(get(picksPath('kai', 'family')), null);
+  assert.equal(get(`waybi/historyTimes/kai/family/s${at(5)}`), null);
+});
+
 await check('account deletion removes every record of day sharing, theirs and theirs under others', () => {
-  for (const node of ['history', 'historyShared', 'historyOff', 'historyAsks', 'historyYes', 'historyStart', 'historyTimes', 'historyBlocks'])
+  for (const node of ['history', 'historyShared', 'historyOff', 'historyAsks', 'historyYes', 'historyStart', 'historyTimes', 'historyBlocks', 'historyPicks'])
     assert.ok((PERSON_NODES as readonly string[]).includes(node), node);
   const under = PERSON_KEYS_UNDER_OTHERS.map((f) => f('OTHER', 'ME'));
   for (const path of ['waybi/historyShared/OTHER/ME', 'waybi/historyYes/OTHER/ME', 'waybi/historyAsks/OTHER/ME', 'waybi/historyBlocks/OTHER/ME'])
@@ -389,6 +487,11 @@ await check('the rules: a copy is read only by its own viewer, never while block
     assert.equal(w[node]['.read'], false);
     assert.equal(w[node]['.write'], false);
   }
+  // The offline stretch: only its owner writes it, while in the circle, with the server's time; nobody reads it.
+  const pick = w.historyPicks.$uid.$cid;
+  assert.equal(pick['.read'], 'false');
+  assert.ok(pick['.write'].startsWith('auth != null && auth.uid === $uid'));
+  assert.ok(pick['.validate'].includes("newData.child('sentAt').val() === now"));
 });
 
 console.log(`\nwaybi history share checks passed (${passed})`);

@@ -146,10 +146,18 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                     level = snap.child("level").getValue(String::class.java) ?: "nothing",
                     breakUntil = snap.child("breakUntil").getValue(Long::class.java),
                 )
+                // The offline stretch (Nova's yes, Dec 31) goes with the pick in one write, or on its own when the picks
+                // cancelled out, before the hold lifts: the server cuts its time out of every shared day.
+                val stretch = if (server == null) null else WaitingChoice.stretchFor(left, pick.cid, now)?.let {
+                    mapOf("waybi/historyPicks/$uid/${pick.cid}" to (mapOf("fromAgoMs" to it.fromAgoMs, "sentAt" to ServerValue.TIMESTAMP) +
+                        (it.toAgoMs?.let { t -> mapOf("toAgoMs" to t) } ?: emptyMap())))
+                } ?: emptyMap()
                 if (pick.decide(server, now) == WaitingChoice.Decision.SEND) {
-                    Tasks.await(member.updateChildren(mapOf(pick.field to pick.value)), 20, TimeUnit.SECONDS)
+                    val write = mapOf("waybi/circles/${pick.cid}/members/$uid/${pick.field}" to pick.value) + stretch
+                    Tasks.await(database.reference.updateChildren(write), 20, TimeUnit.SECONDS)
                     TrackingController.counters.add("choice.sent")
                 } else {
+                    if (stretch.isNotEmpty()) Tasks.await(database.reference.updateChildren(stretch), 20, TimeUnit.SECONDS)
                     TrackingController.counters.add("choice.dropped")
                 }
                 left.remove(pick)

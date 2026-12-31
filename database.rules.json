@@ -671,6 +671,18 @@
       "historyBlocks": {
         ".read": false,
         ".write": false
+      },
+      "historyPicks": {
+        "$uid": {
+          "$cid": {
+            ".read": "false",
+            ".write": "auth != null && auth.uid === $uid && root.child('waybi/circles/' + $cid + '/members/' + $uid).exists()",
+            ".validate": "newData.hasChildren(['fromAgoMs', 'sentAt']) && newData.child('sentAt').val() === now && newData.child('fromAgoMs').isNumber() && newData.child('fromAgoMs').val() >= 0 && newData.child('fromAgoMs').val() <= 2678400000 && (!newData.child('toAgoMs').exists() || (newData.child('toAgoMs').isNumber() && newData.child('toAgoMs').val() >= 0 && newData.child('toAgoMs').val() <= newData.child('fromAgoMs').val()))",
+            "$other": {
+              ".validate": "$other === 'fromAgoMs' || $other === 'toAgoMs' || $other === 'sentAt'"
+            }
+          }
+        }
       }
     }
   }

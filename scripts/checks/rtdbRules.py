@@ -551,7 +551,20 @@ def main():
     call('PUT', f'waybi/historyShared/hs-blocker/{me}/days/2026-12-30', day_copy, 'owner')
     call('PUT', f'waybi/blocks/hs-blocker/{me}', {'at': NOW}, 'owner')
     call('PUT', f'waybi/historyTimes/{me}/c1/{NOW}', {'level': 'live'}, 'owner')
+    # The offline stretch (Nova's yes, Dec 31): only its owner writes it, in a circle they're in, with the server's time.
+    call('PUT', 'waybi/circles/hs-circle', {'meta': {'name': 'Stretch', 'createdBy': me, 'createdAt': NOW},
+                                            'members': {me: {'joinedAt': NOW, 'level': 'live'}}}, 'owner')
+    stretch = {'fromAgoMs': 3600000, 'toAgoMs': 600000, 'sentAt': {'.sv': 'timestamp'}}
     cases = [
+        ('waybi offline stretch: the person writes their own', 'PUT', f'waybi/historyPicks/{me}/hs-circle', stretch, me_tok, 'allow'),
+        ('waybi offline stretch: still showing less (no end)', 'PUT', f'waybi/historyPicks/{me}/hs-circle', {'fromAgoMs': 60000, 'sentAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
+        ('waybi offline stretch: reads their own', 'GET', f'waybi/historyPicks/{me}', None, me_tok, 'deny'),
+        ('waybi offline stretch: writes someone else\'s', 'PUT', f'waybi/historyPicks/{other}/hs-circle', stretch, me_tok, 'deny'),
+        ('waybi offline stretch: a circle they aren\'t in', 'PUT', f'waybi/historyPicks/{me}/hs-elsewhere', stretch, me_tok, 'deny'),
+        ('waybi offline stretch: a time of the phone\'s own', 'PUT', f'waybi/historyPicks/{me}/hs-circle', {'fromAgoMs': 60000, 'sentAt': NOW}, me_tok, 'deny'),
+        ('waybi offline stretch: ending before it began', 'PUT', f'waybi/historyPicks/{me}/hs-circle', {'fromAgoMs': 60000, 'toAgoMs': 120000, 'sentAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi offline stretch: older than 31 days', 'PUT', f'waybi/historyPicks/{me}/hs-circle', {'fromAgoMs': 40 * 86400000, 'sentAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
+        ('waybi offline stretch: anything else in it', 'PUT', f'waybi/historyPicks/{me}/hs-circle', {**stretch, 'lat': 1}, me_tok, 'deny'),
         ('waybi day copies: the viewer reads their own copy', 'GET', f'waybi/historyShared/{other}/{me}/days', None, me_tok, 'allow'),
         ('waybi day copies: reads another viewer\'s copy', 'GET', f'waybi/historyShared/{other}/hs-third/days', None, me_tok, 'deny'),
         ('waybi day copies: reads every copy of a person', 'GET', f'waybi/historyShared/{other}', None, me_tok, 'deny'),
