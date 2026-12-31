@@ -357,12 +357,19 @@ phone_setup() {
   while IFS= read -r line; do
     timeout 20 adb shell $line < /dev/null > /dev/null 2>&1 || echo "::warning::$1: ci-phone-$when step failed: $line"
   done < <(sed -n "s/^# ci-phone-$when: //p" "$file")
-  # And a command run here, from native/waybi, for what adb shell alone can't do, like filling the phone's kept spots
-  # (# ci-host-before: python3 scripts/seedPhonePoints.py, Dec 31). Only scripts in scripts/ are taken.
+  # And a script run here, from native/waybi, for what adb shell alone can't do (Dec 31): only the lines named below,
+  # never one with "..". A failed one fails the flow's run; RUNOUT is the run's folder, for its files.
+  #   # ci-host-after: bash scripts/ciMapReturn.sh   times the Map tab with 20,000 spots kept (map-return.yaml)
+  local rc=0
   while IFS= read -r line; do
-    case "$line" in python3\ scripts/*|bash\ scripts/*) ;; *) echo "::warning::$1: ci-host-$when skipped: $line"; continue ;; esac
-    timeout 120 $line < /dev/null || echo "::warning::$1: ci-host-$when step failed: $line"
+    case "$line" in
+      *..*) echo "::error::$1: ci-host-$when line refused: $line"; rc=1; continue ;;
+      'bash scripts/ciMapReturn.sh') ;;
+      *) echo "::error::$1: ci-host-$when line refused: $line"; rc=1; continue ;;
+    esac
+    RUNOUT="$3" timeout 900 $line < /dev/null || { echo "::error::$1: ci-host-$when step failed: $line"; rc=1; }
   done < <(sed -n "s/^# ci-host-$when: //p" "$file")
+  return "$rc"
 }
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
@@ -424,7 +431,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     since=$(phone_clock)
     screens_mtest "$name" "$runout" "$mode" "$since"
     rc=$?
-    phone_setup "$name" after
+    phone_setup "$name" after "$runout" || { [ "$rc" -eq 0 ] && rc=1; }
     cat "$runout/maestro.log"
     echo "::endgroup::"
     if [ "$rc" -eq 125 ]; then
@@ -508,7 +515,7 @@ if [ ${#screens[@]} -gt 0 ]; then
     since=$(phone_clock)
     screens_mtest "$name" "$runout" "$dev" "$since"
     rc=$?
-    phone_setup "$name" after
+    phone_setup "$name" after "$runout" || { [ "$rc" -eq 0 ] && rc=1; }
     cat "$runout/maestro.log"
     echo "::endgroup::"
     if [ "$rc" -eq 125 ]; then

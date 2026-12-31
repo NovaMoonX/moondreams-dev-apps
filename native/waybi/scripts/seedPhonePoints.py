@@ -5,6 +5,7 @@ test sees what a phone holds after long drives (Nova's OnePlus 12 held 20,070 on
 Usage (from native/waybi, with the emulator on adb and a development or test build installed):
   python3 scripts/seedPhonePoints.py [--count 20000] [--every 3] [--still-minutes 30] [--lat 40.6782 --lon -73.9442]
   python3 scripts/seedPhonePoints.py --clear      # takes the made-up points off again
+  python3 scripts/seedPhonePoints.py --at-least 19000   # fails unless the phone still keeps that many
 
 The points end now and go back `count * every` seconds: driving loops around the start for most of it, then the last
 `--still-minutes` standing still at the start, as at home after a drive. Every point is marked uploaded, so none is
@@ -56,6 +57,8 @@ def main() -> int:
     ap.add_argument('--lon', type=float, default=-73.9442)
     ap.add_argument('--dry-run', action='store_true', help='build the database here and print its count, no phone')
     ap.add_argument('--clear', action='store_true', help='take the made-up points off again, keeping the rest')
+    ap.add_argument('--at-least', type=int, default=0,
+                    help='only count: stop Waybi, read the phone\'s kept spots, fail if fewer made-up ones than this')
     o = ap.parse_args()
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -66,6 +69,14 @@ def main() -> int:
             if pulled.returncode == 0 and pulled.stdout[:16] == b'SQLite format 3\x00':
                 with open(local, 'wb') as f:
                     f.write(pulled.stdout)
+        if o.at_least:
+            have = 0
+            if os.path.exists(local):
+                db = sqlite3.connect(local)
+                have = db.execute("SELECT COUNT(*) FROM points WHERE reason = 'test-seed'").fetchone()[0]
+                db.close()
+            print(f'seedPhonePoints: the phone keeps {have} made-up points')
+            return 0 if have >= o.at_least else 1
         db = sqlite3.connect(local)
         db.execute(SCHEMA)
         if db.execute('PRAGMA user_version').fetchone()[0] == 0:
