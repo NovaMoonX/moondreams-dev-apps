@@ -12,7 +12,6 @@ import {
   quietPush,
   quietReady,
   type QuietState,
-  showsSpot,
   versionAtLeast,
 } from './quietPhones.js';
 import { markJobDone } from './jobRunsDone.js';
@@ -85,7 +84,7 @@ async function checkOne(root: Reference, uid: string, live: unknown, nowMs: numb
     logger.info('waybi.quiet.silent', { priority, sent: answer.successCount, failed: answer.failureCount });
   }
   if (plan.notify) {
-    await pushToWaybi(root, [uid], quietPush(plan.notify, showsSpot(members, directUntils, nowMs)));
+    await pushToWaybi(root, [uid], quietPush(plan.notify, nowMs - (spot?.atMs ?? nowMs)));
     logger.info('waybi.quiet.notified', { kind: plan.notify, count: plan.next?.notified ?? 0 });
   }
   const ref = root.child(`waybi/quietPhones/${uid}`);

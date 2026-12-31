@@ -24,7 +24,7 @@ Two owner rules (Dec 31) come before the drawing order below. Design review chec
 "When users are in motion, we should always consider if we can offer something that's more helpful than just a dot." (Owner, Dec 31)
 
 - Ask it of every mark on the map: what does the person looking want to know here? For people on the move, that's how they travel and how fast.
-- **People moving together, once opened:** how they travel and their speed sit at their real spot, with the people around it. When Waybi isn't sure how they travel, the speed shows alone.
+- **People who are together stay together once opened,** in one place, with how they travel and how fast in one place too. Never spread around a middle point: "I need to look at 4 different corners" (Owner, Dec 31). When Waybi isn't sure how they travel, the speed shows alone. The layout is being picked on [#2102](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2102).
 - **A place is a way in.** A tap on its icon or its name opens that place's page, and Back brings the map back as it was. When people are gathered there, the first tap opens the group.
 
 Where the app doesn't do this yet is on [#2102](https://github.com/NovaMoonX/moondreams-dev-apps/issues/2102).
