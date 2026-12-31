@@ -1,5 +1,5 @@
 # Ask to check in (#1679), both sides.
-# 1. Asking: on Kai's page, Check in sits beside Directions. The phone checks start the Functions emulator,
+# 1. Asking: on Kai's page, Check in sits beside Directions. The first tap explains it before anything is sent. The phone checks start the Functions emulator,
 #    so the ask really goes out; the line under the button then says when it was asked and when they can ask again.
 # 2. Answering: "Kai is asking how you are" opens from its notification's path (waybi://check-in/<uid>) with Go Live
 #    for 1 hour, I'm OK and Not now stacked, and the line that Waybi isn't an emergency service. It answers Go Live.
@@ -33,8 +33,35 @@ appId: dev.moondreams.waybi
       enabled: true
     timeout: 20000
 - takeScreenshot: 01-check-in-button
+# The first tap explains and sends nothing (#2087): Not now leaves the button as it was, and the next tap explains again.
 - tapOn:
     id: person-check-in
+- extendedWaitUntil:
+    visible:
+      id: check-in-intro
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01b-check-in-first-time
+- tapOn:
+    id: check-in-intro-not-now
+- extendedWaitUntil:
+    notVisible:
+      id: check-in-intro
+    timeout: 10000
+- assertVisible:
+    id: person-check-in
+    enabled: true
+- tapOn:
+    id: person-check-in
+- extendedWaitUntil:
+    visible:
+      id: check-in-intro-ask
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: check-in-intro-ask
 # The button says Asked once the ask went (on three-button the tap did go: the line was under the fold, #2022).
 # The label is the button's child, so it's matched by its words alone (whole text, so not "Asked at ...").
 - extendedWaitUntil:

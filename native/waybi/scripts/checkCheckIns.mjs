@@ -1,8 +1,10 @@
 // Ask to check in as the app reads it (src/data/checkIns.ts, #1711). The app has no test runner, so this runs the
 // pure functions with Node's type stripping. Run: npm run -s checkins:check
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { ASK_GAP_MS, ASK_HISTORY_MS, askState, checkInPathOf, readAskReply, readCheckIn, recentAsks } from '../src/data/checkIns.ts';
+import { checkInPoints, checkInTap } from '../src/checkIn/introModel.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 19, 10);
 const HOUR = 3_600_000;
@@ -102,6 +104,30 @@ check("a notification's tap opens only Waybi's own check-in paths", () => {
   assert.equal(checkInPathOf('/check-in/../account'), null);
   assert.equal(checkInPathOf('https://example.com'), null);
   assert.equal(checkInPathOf(undefined), null);
+});
+
+const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+check('the first tap explains and sends nothing, an unread answer included; later taps ask', () => {
+  assert.equal(checkInTap(null), 'explain');
+  assert.equal(checkInTap(false), 'explain');
+  assert.equal(checkInTap(true), 'ask');
+});
+check('the ask goes out from two places only: a later tap, and Ask in the drawer, which is also what remembers it', () => {
+  const button = source('checkIn/CheckInAsk.tsx');
+  assert.equal(button.match(/\bask\(\)/g).length, 2);
+  assert.match(button, /checkInTap\(isCheckInExplained\(\)\) === 'ask' \? void ask\(\) : setExplaining\(true\)/);
+  assert.match(button, /onAsk=\{\(\) => \{\s*markCheckInExplained\(\);\s*setExplaining\(false\);\s*void ask\(\);/);
+  assert.equal(button.match(/markCheckInExplained\(\)/g).length, 1);
+});
+check('the drawer says who is notified, what they can answer, and that asking alone shows nothing more', () => {
+  const points = checkInPoints('Kai');
+  assert.deepEqual(points.map(({ icon }) => icon), ['notified', 'answer', 'same']);
+  assert.match(points[0].text, /^Kai is notified/);
+  assert.match(points[1].text, /OK, or go Live with only you for 1 hour/);
+  assert.match(points[2].text, /you see the same as now/);
+});
+check('signing out forgets that it was explained, so the next person on this phone is told', () => {
+  assert.match(source('auth/signIn.ts'), /await forgetCheckInExplained\(\);/);
 });
 
 console.log(failed ? `${failed} failed, ${passed} passed` : `check-in checks passed (${passed})`);
