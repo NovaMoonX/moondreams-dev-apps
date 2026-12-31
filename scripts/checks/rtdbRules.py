@@ -593,6 +593,9 @@ def main():
         ('waybi writes a Live record that is only a pause, before any fix', 'PUT', f'waybi/stream/{me}', {'paused': 'locationOff', 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'allow'),
         ('waybi writes a Live record with neither a fix nor a pause', 'PUT', f'waybi/stream/{me}', {'batteryPct': 50, 'updatedAt': {'.sv': 'timestamp'}}, me_tok, 'deny'),
         ('waybi writes a Live record paused for a reason that isn\'t one', 'PUT', f'waybi/stream/{me}', {**stream, 'paused': 'tired'}, me_tok, 'deny'),
+        ('waybi writes a Live record with a travel sign', 'PUT', f'waybi/stream/{me}', {**stream, 'travel': 'vehicle'}, me_tok, 'allow'),
+        ('waybi writes a Live record with running as the travel sign', 'PUT', f'waybi/stream/{me}', {**stream, 'travel': 'running'}, me_tok, 'allow'),
+        ('waybi writes a Live record with a travel sign that isn\'t one', 'PUT', f'waybi/stream/{me}', {**stream, 'travel': 'driving'}, me_tok, 'deny'),
         ('waybi writes a Live record with a battery past 100', 'PUT', f'waybi/stream/{me}', {**stream, 'batteryPct': 101}, me_tok, 'deny'),
         ('waybi writes a Live record with an extra field', 'PUT', f'waybi/stream/{me}', {**stream, 'note': 'x'}, me_tok, 'deny'),
         ('waybi writes a Live record with a made-up update time', 'PUT', f'waybi/stream/{me}', {**stream, 'updatedAt': 1}, me_tok, 'deny'),
@@ -616,6 +619,10 @@ def main():
         # Their notification switches (Dec 24, Dec 29): on or off, read and written by their owner only.
         ('waybi settings: turns off being told right away', 'PUT', f'waybi/settings/{me}/stopAlerts', False, me_tok, 'allow'),
         ('waybi settings: turns off the reminders', 'PUT', f'waybi/settings/{me}/quietAlerts', False, me_tok, 'allow'),
+        # Their travel sign switch (Nova's yes, Dec 30, #1786): on or off, their own only.
+        ('waybi settings: turns off the travel sign', 'PUT', f'waybi/settings/{me}/travelSign', False, me_tok, 'allow'),
+        ('waybi settings: travel sign anything but on or off', 'PUT', f'waybi/settings/{me}/travelSign', 'walking', me_tok, 'deny'),
+        ('waybi settings: changes another person\'s travel sign', 'PUT', f'waybi/settings/{other}/travelSign', False, me_tok, 'deny'),
         ('waybi settings: reads their own', 'GET', f'waybi/settings/{me}', None, me_tok, 'allow'),
         ('waybi settings: anything but on or off', 'PUT', f'waybi/settings/{me}/stopAlerts', 'later', me_tok, 'deny'),
         ('waybi settings: a switch there is no such thing as', 'PUT', f'waybi/settings/{me}/otherAlerts', True, me_tok, 'deny'),

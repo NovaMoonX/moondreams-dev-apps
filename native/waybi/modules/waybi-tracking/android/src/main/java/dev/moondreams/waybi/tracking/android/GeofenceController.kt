@@ -108,7 +108,7 @@ internal object GeofenceController {
     /** A confident activity reading, for arrivals by car (#1605): walking after a stop inside counts at once. */
     fun moving(appContext: Context, nowMs: Long, activity: Activity) {
         init(appContext)
-        if (state.places.isEmpty() || !watching() || (activity != Activity.WALKING && activity != Activity.DRIVING)) return
+        if (state.places.isEmpty() || !watching() || (activity != Activity.WALKING && activity != Activity.RUNNING && activity != Activity.DRIVING)) return
         send(PlaceEvent.Moving(nowMs, activity, nowMs))
     }
 

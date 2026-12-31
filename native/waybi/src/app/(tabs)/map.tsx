@@ -52,7 +52,18 @@ import {
 } from '@/data/sharing';
 import { type LiveSpot, SAVER_MARK_MS, saverOn, watchLiveSpot, watchServerTimeOffset } from '@/data/spots';
 import { useShowError } from '@/debug/DebugDetails';
-import { liveDetail, pinLook, readLiveDot, readsFor } from '@/live/liveDot';
+import {
+  liveDetail,
+  pinLook,
+  readLiveDot,
+  readsFor,
+  showsTravel,
+  TRAVEL_LABEL,
+  TRAVEL_MAX_AGE_MS,
+  timeOf,
+  type Travel,
+  travelSign,
+} from '@/live/liveDot';
 import { formatDistance } from '@/lib/units';
 import { useInFront } from '@/lib/useInFront';
 import { useUnits } from '@/lib/useUnits';
@@ -458,11 +469,21 @@ type Person = {
   pace: Pace;
   /** A still iPhone's own word that it sends again only once it moves (src/data/freshness.ts STILL_QUIET_MS). */
   stillQuiet: boolean;
+  /** How they're getting around, only when every check for the sign holds (`travelSign`), and when it next goes. */
+  travel: Travel | null;
+  travelUntilMs: number | null;
 };
 
 /** What a screen reader says for a person's pin: their name, and Live or why it is slowed. */
-const pinLabel = ({ name, freshness, slowed, saving, liveLine }: Person) =>
-  [name ?? UNNAMED, freshness === 'live' ? 'Live' : null, slowed ? liveLine : saving ? 'power saving is on' : null].filter(Boolean).join(', ');
+const pinLabel = ({ name, freshness, slowed, saving, liveLine, travel }: Person) =>
+  [
+    name ?? UNNAMED,
+    freshness === 'live' ? 'Live' : null,
+    slowed ? liveLine : saving ? 'power saving is on' : null,
+    travel ? TRAVEL_LABEL[travel] : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
 const AddPersonIcon = ({ color }: { color: string }) => (
   <Svg width={22} height={22} viewBox='0 0 24 24' fill='none' stroke={color} strokeWidth={2} strokeLinecap='round'>
@@ -607,6 +628,9 @@ export default function MapHome() {
 
   const units = useUnits();
   const circlePlaces = useCirclePlaces(circle?.cid ?? null, inFront);
+  // The travel sign each pin showed last, so a vehicle slowed by traffic keeps its sign for the rest of the trip. Kept
+  // as state, set again below while drawing when a sign changes (React's way to remember the previous render).
+  const [travelBefore, setTravelBefore] = useState<Record<string, Travel | null>>({});
   const unworded: Person[] = others.map((other) => {
     // The rules can shut a person out a moment, or longer, before the server takes the grant away.
     const refused =
@@ -644,6 +668,12 @@ export default function MapHome() {
     // From then on nothing says power saving is on, a slowed Live's own line and badge included.
     const needsOpening = mayNeedOpening({ saverAtMs, saving, freshness, pause: dot?.pause ?? null });
     const pending = (seesSpot(member) && read === undefined) || (seesLive(member) && liveRead === undefined);
+    // Their own switch (Sharing > How you get around) stops their phone sending it, so a record with none shows none.
+    const liveRecord = liveRead?.record ?? null;
+    const travel =
+      !onBreak && !needsOpening && showsTravel(shows)
+        ? travelSign({ live: liveRecord, latest: read?.spot ?? null }, serverNow, travelBefore[member.uid] ?? null)
+        : null;
     return {
       member,
       name: names[member.uid] ?? null,
@@ -665,8 +695,13 @@ export default function MapHome() {
       liveUntilMs: onBreak ? null : (dot?.liveUntilMs ?? null),
       pace,
       stillQuiet,
+      travel,
+      travelUntilMs: travel !== null && liveRecord?.spot ? timeOf(liveRecord.spot) + TRAVEL_MAX_AGE_MS : null,
     };
   });
+  if (unworded.some((person) => (travelBefore[person.member.uid] ?? null) !== person.travel)) {
+    setTravelBefore(Object.fromEntries(unworded.map((person) => [person.member.uid, person.travel])));
+  }
   // Where each person is in words, and the viewer's own town to word it from (#1791).
   const whereAsks: WhereAsk[] = [
     ...(mySpot ? [{ key: VIEWER_KEY, spot: mySpot, moving: false }] : []),
@@ -751,6 +786,7 @@ export default function MapHome() {
     ),
     ...people.flatMap((person) => (person.liveUntilMs === null ? [] : [person.liveUntilMs])),
     ...people.flatMap((person) => (person.savingUntilMs === null ? [] : [person.savingUntilMs])),
+    ...people.flatMap((person) => (person.travelUntilMs === null ? [] : [person.travelUntilMs])),
     ...(openPerson && mySpotMs !== null ? [nextChangeAtMs(mySpotMs, serverNow, myAge)] : []),
     ...others.flatMap(({ breakUntil }) =>
       breakUntil === null ? [] : [breakUntil, breakUntil + BREAK_GRACE_MS].filter((at) => at > serverNow),
@@ -1540,6 +1576,7 @@ export default function MapHome() {
                               freshness={person.freshness}
                               slowed={person.slowed}
                               saving={person.saving}
+                              travel={person.travel}
                               onMap
                             />
                           </View>
@@ -1619,6 +1656,7 @@ export default function MapHome() {
                       freshness={person.freshness}
                       slowed={person.slowed}
                       saving={person.saving}
+                      travel={person.travel}
                       onMap
                     />
                   ) : (

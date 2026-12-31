@@ -12,6 +12,7 @@ Help answer: **Yes** when a person could meet the same thing (with its draft in 
 
 | When (ET) | What he saw or said | What changed | Status | Help answer |
 | --------- | -------------------- | ------------ | ------ | ----------- |
+| 9:10 AM | Asked about signs on a moving person's pin for walking, riding, biking or driving. At 9:13 AM, "Yes, that's fine" to a switch to turn your own sign off, on to start, and "Yes" to what it saves. | The travel sign comes back on main with the switch **Show how I get around** on the Sharing tab, under **On your pin** ([#1786](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1786)). Off, the phone never sends the sign. | In progress | Yes: "What is the small sign on someone's pin?" |
 | 9:08 AM | Waiting on "the place edits, like being able to set like a photo icon or something for a place." | An **Icon** row on Name this place and on changing a place: Waybi picks the icon from the name or the search, **Change** opens every icon, the small map shows it live, and a picked icon stays when the name changes. Icons only, no photos (Dec 25). Uses the place's existing saved icon, so no new data and no rule change. | In progress (after 0.1.8) | Yes: "How do I change a place's icon?" |
 
 ## Dec 29

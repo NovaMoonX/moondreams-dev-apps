@@ -39,6 +39,7 @@ import { reportsAreClosed } from '@/reports/useOpenReport';
 import { useReportNews } from '@/reports/useReportNews';
 import { useRulesStep } from '@/rules/rulesOk';
 import { usePowerSaveNotice } from '@/tracking/usePowerSaveNotice';
+import { useTravelSign } from '@/tracking/useTravelSign';
 import { useResumeOnOpen } from '@/tracking/useResumeOnOpen';
 
 // Pip's splash stays up until the fonts are in and any earlier sign-in is restored, so no screen draws in the
@@ -114,6 +115,7 @@ function Routes() {
   useResumeOnOpen(user != null);
   // When power saving pauses sharing, the phone notifies quietly, but only while the person shares (Dec 29).
   usePowerSaveNotice(user?.uid ?? null);
+  useTravelSign(user?.uid ?? null);
   // Your photo, copied into each circle you join or make (src/data/photos.ts).
   useKeepPhotoInCircles(user?.uid ?? null);
   // Problem reports waiting on the phone go out once there's a signal, and a tap on their news opens the report.

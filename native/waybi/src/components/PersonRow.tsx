@@ -1,5 +1,15 @@
 import { cn } from '@moondreams/native-ui';
-import { BatteryLow, Clock, InfoIcon, MapIcon } from 'lucide-react-native';
+import {
+  BatteryLow,
+  Bike,
+  Car,
+  Clock,
+  InfoIcon,
+  type LucideIcon,
+  MapIcon,
+  PersonRunning,
+  PersonWalking,
+} from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -11,6 +21,7 @@ import { type Freshness, formatAge } from '@/data/freshness';
 import { detailLine, type PersonStatus, whereLines } from '@/person/personLine';
 import { PersonPicture } from '@/components/PersonPicture';
 import { SavingBadge } from '@/components/SavingMark';
+import { TRAVEL_LABEL, type Travel } from '@/live/liveDot';
 import type { StoredPhoto } from '@/photos/photoModel';
 
 /** Shown until the circle has a person's name from their sign-in. */
@@ -23,6 +34,8 @@ type AvatarProps = {
   slowed?: boolean;
   /** Their power saving is on, as far as their phone last said (`saverOn`, src/data/spots.ts). */
   saving?: boolean;
+  /** How they're getting around, when every check for the sign holds (`travelSign`, src/live/liveDot.ts). */
+  travel?: Travel | null;
   onMap?: boolean;
   /** Their photo, shown in place of their initial (src/photos/photoModel.ts). */
   photo: StoredPhoto | null;
@@ -68,7 +81,41 @@ function LastSeenBadge() {
  * old). A recent spot has no ring there, since the time beside it says it's fresh, and someone on a break keeps their own
  * picture, since the row's words say it.
  */
-export function PersonAvatar({ uid, name, freshness, slowed = false, saving = false, onMap = false, photo }: AvatarProps) {
+const TRAVEL_ICON: Record<Travel, LucideIcon> = {
+  walking: PersonWalking,
+  running: PersonRunning,
+  cycling: Bike,
+  vehicle: Car,
+};
+
+/**
+ * How a person is getting around, tucked into the pin's lower left as the other marks are into its lower right, so
+ * both fit and Android's picture of the pin includes it. Only on the map, and only when the phone is sure (#1786).
+ */
+function TravelBadge({ travel }: { travel: Travel }) {
+  const ink = String(useCSSVariable('--color-foreground') ?? '');
+  const Icon = TRAVEL_ICON[travel];
+  return (
+    <View
+      testID={`pin-travel-${travel}`}
+      accessibilityLabel={TRAVEL_LABEL[travel]}
+      className='bg-popover border-border absolute bottom-0 left-0 h-5 w-5 items-center justify-center rounded-full border-2'
+    >
+      <Icon size={12} color={ink} strokeWidth={2.5} />
+    </View>
+  );
+}
+
+export function PersonAvatar({
+  uid,
+  name,
+  freshness,
+  slowed = false,
+  saving = false,
+  travel = null,
+  onMap = false,
+  photo,
+}: AvatarProps) {
   const ring = freshness === 'lastKnown' ? 'border-muted-foreground' : null;
   const avatar = (
     <View className={cn(freshness === 'gettingOld' && 'opacity-70', freshness === 'lastKnown' && 'opacity-60')}>
@@ -87,11 +134,13 @@ export function PersonAvatar({ uid, name, freshness, slowed = false, saving = fa
     );
   }
   const pin = mapRing(freshness, avatar);
-  if (!saving && !slowed && freshness !== 'lastKnown') return pin;
+  const corner = saving || slowed || freshness === 'lastKnown';
+  if (!corner && travel === null) return pin;
   return (
     <View>
       {pin}
-      {saving ? <SavingBadge /> : slowed ? <SlowedBadge /> : <LastSeenBadge />}
+      {corner ? saving ? <SavingBadge /> : slowed ? <SlowedBadge /> : <LastSeenBadge /> : null}
+      {travel !== null ? <TravelBadge travel={travel} /> : null}
     </View>
   );
 }

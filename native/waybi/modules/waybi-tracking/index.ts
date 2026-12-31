@@ -100,6 +100,7 @@ interface NativeTracking {
   /** Android only: the quiet notification when power saving pauses sharing, its setting and when it may show. */
   getPowerSaveNotice?(): boolean;
   setPowerSaveNotice?(on: boolean): void;
+  setTravelSign?(on: boolean): void;
   setSharingWindow?(fromMs: number, untilMs: number): void;
   setDevicePath?(path: string | null): void;
   setLive(
@@ -226,6 +227,8 @@ export const resumeTrackingFromPush = () => {
  */
 export const readPowerSaveNotice = (): boolean | null => native?.getPowerSaveNotice?.() ?? null;
 export const savePowerSaveNotice = (on: boolean) => native?.setPowerSaveNotice?.(on);
+/** The person's own switch for the sign on their pin for how they get around (#1786): off, the phone never sends it. */
+export const setTravelSign = (on: boolean) => native?.setTravelSign?.(on);
 /** When the person shares with someone, from `fromMs` until `untilMs` (Infinity for no end, a start of Infinity for never). */
 export const setSharingWindow = (fromMs: number, untilMs: number) => native?.setSharingWindow?.(fromMs, untilMs);
 /** Where this phone's row in `waybi/devices` is, so tracking can mark there that it already notified its person. */
