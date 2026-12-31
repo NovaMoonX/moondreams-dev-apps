@@ -26,9 +26,16 @@ export function useMapTiming(): MapTiming {
     since: number;
     renders: number;
     focusMs?: number;
-  } | null>(__DEV__ ? { kind: 'open', since: Date.now(), renders: 0 } : null);
+  } | null>(null);
   const [line, setLine] = useState('map timing none');
-  if (waiting.current) waiting.current.renders += 1;
+  // The open is timed from the map screen's first commit; every commit while waiting counts as a render.
+  useEffect(() => {
+    if (__DEV__)
+      waiting.current = { kind: 'open', since: Date.now(), renders: 0 };
+  }, []);
+  useEffect(() => {
+    if (waiting.current) waiting.current.renders += 1;
+  });
 
   useEffect(() => {
     if (!__DEV__) return undefined;
