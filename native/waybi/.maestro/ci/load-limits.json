@@ -1,7 +1,25 @@
 {
-  "about": "Limits for scripts/ciLoadTimes.py check, in ms on the CI emulator's development build, from the tabs check's measured times with room for a slow test phone. release holds the middles of the last release's run (its load-times.json), copied in by each release.",
-  "limitMs": { "first": 2500, "return": 1200 },
-  "slowerThanRelease": { "factor": 1.5, "addedMs": 300 },
-  "expect": ["map return", "places first", "places return", "sharing first", "sharing return"],
-  "release": { "version": "", "loads": {} }
+  "about": "Limits for scripts/ciLoadTimes.py check, in ms on the CI emulator's development build. addedMs: how much slower a tab may be with a used phone's 20,000 kept spots than a fresh phone's, in the same run (the emulator's own speed cancels out). limitMs: a loose ceiling for either. Set from #2078's runs on Dec 31 (tap to map fully drawn): returns 2.5 to 3.6 s fresh, 3.2 to 5.5 s with 20,000 spots on 0.1.8, 3.0 to 3.2 s with #2078's fix. Lower both once the paused map lands. release holds the middles of the last release's run (its load-times.json), copied in by each release.",
+  "limitMs": {
+    "first": 16000,
+    "return": 6000
+  },
+  "addedMs": {
+    "return": 700
+  },
+  "slowerThanRelease": {
+    "factor": 1.5,
+    "addedMs": 300
+  },
+  "expect": [
+    "map return",
+    "places first",
+    "places return",
+    "sharing first",
+    "sharing return"
+  ],
+  "release": {
+    "version": "",
+    "loads": {}
+  }
 }
