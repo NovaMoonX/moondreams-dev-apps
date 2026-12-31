@@ -2,6 +2,10 @@
 # open fine). The map-timing probe (dev builds only, src/debug/mapTiming.ts) says how long the first open took and
 # each return, from the tap on the Map tab to the first frame MapLibre finishes, with the map screen's renders in
 # between. The flow prints both lines into its log for the CI lane's check. Made-up people only.
+# The phone first keeps 20,000 made-up spots, as Nova's did after long drives (20,070 on Dec 31): a fresh test phone has
+# almost none, which hid what reading them all costs. They come off again after.
+# ci-host-before: python3 scripts/seedPhonePoints.py
+# ci-host-after: python3 scripts/seedPhonePoints.py --clear
 appId: dev.moondreams.waybi
 ---
 - setLocation:

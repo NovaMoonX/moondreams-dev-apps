@@ -357,6 +357,12 @@ phone_setup() {
   while IFS= read -r line; do
     timeout 20 adb shell $line < /dev/null > /dev/null 2>&1 || echo "::warning::$1: ci-phone-$when step failed: $line"
   done < <(sed -n "s/^# ci-phone-$when: //p" "$file")
+  # And a command run here, from native/waybi, for what adb shell alone can't do, like filling the phone's kept spots
+  # (# ci-host-before: python3 scripts/seedPhonePoints.py, Dec 31). Only scripts in scripts/ are taken.
+  while IFS= read -r line; do
+    case "$line" in python3\ scripts/*|bash\ scripts/*) ;; *) echo "::warning::$1: ci-host-$when skipped: $line"; continue ;; esac
+    timeout 120 $line < /dev/null || echo "::warning::$1: ci-host-$when step failed: $line"
+  done < <(sed -n "s/^# ci-host-$when: //p" "$file")
 }
 # home runs first in both modes whenever any screens flow runs: light then dark back to back from the same start, so a
 # flow that leaks state into the next shows up there first, named, with what was on screen.
