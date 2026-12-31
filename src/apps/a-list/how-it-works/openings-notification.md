@@ -43,3 +43,8 @@ Tapped days later, it still shows the same movies as they are now: planned, seen
 - The sending itself failed. That week is skipped, so you never get the same note twice.
 
 Debug viewers can see which of these it was: Membership settings, Opening soon, Behind the scenes.
+
+## The code
+
+- [`openingNotice.ts`](../../../../functions/src/apps/a-list/openingNotice.ts): which movies count, and the words.
+- [`sendOpeningNotice.ts`](../../../../functions/src/apps/a-list/sendOpeningNotice.ts): when it runs, and who it goes to.
