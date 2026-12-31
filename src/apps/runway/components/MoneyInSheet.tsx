@@ -33,6 +33,7 @@ import type { OpenPurchase } from '@apps/runway/types';
 import {
   describeEnvelopes,
   getPurchaseTitle,
+  getPaidWithName,
 } from '@apps/runway/utils/purchaseText';
 
 interface MoneyInSheetProps {
@@ -107,9 +108,7 @@ function MoneyInSheet({ purchase, onClose }: MoneyInSheetProps) {
     purchase.merchant?.trim() ||
     NEEDS_HOME_WORDS.moneyIn;
   const sourceName =
-    cards.find((card) => card.id === purchase.paidByCardId)?.name ??
-    accounts.find((account) => account.id === purchase.accountId)?.name ??
-    NEEDS_HOME_WORDS.fromBank;
+    getPaidWithName(purchase, cards, accounts) ?? NEEDS_HOME_WORDS.fromBank;
   const isOnCard = (purchase.paidByCardId ?? null) !== null;
   const isPosted = purchase.status === 'posted';
   const nameOf = (id: string) => looks.get(id)?.name ?? 'An envelope';

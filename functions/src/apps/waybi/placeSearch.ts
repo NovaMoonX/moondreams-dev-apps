@@ -30,6 +30,11 @@ export interface FoundPlace {
    */
   neighborhood?: string;
   area?: string;
+  /**
+   * What kind of place a named result is, as Geoapify words it (`commercial.supermarket`, `leisure.park`), so the app
+   * can pick its picture. Only on named places, never on a plain street address.
+   */
+  category?: string;
 }
 
 /** Why nothing came back: no key, the day's budget used up, or the service failed. Null when it answered. */
@@ -153,6 +158,9 @@ export function readGeoapifyResults(body: string): FoundPlace[] {
         : '';
     const area =
       feature || cleanText(row.district, 120) || cleanText(row.county, 120);
+    const category = /^[a-z_]+(\.[a-z_]+)*$/.test(cleanText(row.category, 80))
+      ? cleanText(row.category, 80)
+      : '';
     return [
       {
         id,
@@ -164,6 +172,7 @@ export function readGeoapifyResults(body: string): FoundPlace[] {
         ...(town ? { town } : {}),
         ...(neighborhood ? { neighborhood } : {}),
         ...(area ? { area } : {}),
+        ...(category ? { category } : {}),
       },
     ];
   });

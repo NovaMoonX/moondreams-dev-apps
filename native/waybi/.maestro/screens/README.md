@@ -41,11 +41,17 @@ Standard flows to reuse when a PR changes these screens (add the `all-screens` l
   drawing changes).
 - `whats-new.yaml`: the What's new card on the map, closed with ×, the page it opens, and its row on **Your account**.
 - `sign-in.yaml`: sign-in before the test person is signed in.
+- `rules.yaml`: Waybi's rules after signing in, Sign out, and I agree.
 - `returning-in-circle.yaml`: someone already in a circle signs in on a fresh install and lands on the map.
 - `person-pictures.yaml`: the same people, with and without a photo, on every screen that shows them.
 - `live-dot.yaml`: Kai's Live dot on the map, moving, then slowed with its explainer open, and the slowed pin's badge.
 - `reports.yaml`: **Report a problem** from the map and from **Your account**, the form with its picture in and out, **What’s sent**, **Your reports**, a
   question and a fix.
-- `person.yaml`: a person's page over the map: Kai on Live, Mom on a break, Kai last seen 50 minutes ago.
+- `report-person.yaml`: **Report Kai** from their page, **What’s sent**, the thanks once the server has it, **Block Kai too**, and
+  the report in **Your reports** with no name.
+- `person.yaml`: a person's page over the map: Kai on Live, Mom on a break, Kai at School with the bell solid and the alerts it
+  opens, Kai last seen 50 minutes ago.
+- `place-from-spot.yaml`: **Add this place** from where Kai is: the alerts on a spot that isn't a place yet, naming it, the last
+  step, and Gym on top with its alerts on.
 - `block.yaml`, `blocked-by-someone.yaml` and `remove-from-circle.yaml`: blocking Kai and undoing it, how it looks
   when Kai blocks you, and taking Mom out of a circle and being taken out of one.

@@ -10,6 +10,7 @@ import { WAYBI_PRIVACY_PROMISE } from '@shared/waybi/copy';
 
 import { ACCOUNT_DELETED_LINE } from '@/account/accountGone';
 import { useAccountDeletedNotice } from '@/account/useAccountGone';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppleLink, GoogleButton } from '@/auth/ProviderButtons';
 import {
   signInAsTestPerson,
@@ -32,6 +33,9 @@ export default function SignIn() {
   const { addToast } = useToast();
   const scheme = useColorScheme();
   const [busy, setBusy] = useState<Busy>(null);
+  // Signed in, with the next screen a moment away (the rules are being checked): a second tap has nothing to do.
+  const isIn = useAuth().user !== null;
+  const isBusy = busy !== null || isIn;
   const foreground = String(useCSSVariable('--color-foreground') ?? '');
   const deleted = useAccountDeletedNotice();
 
@@ -67,26 +71,26 @@ export default function SignIn() {
                   : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
               }
               cornerRadius={26}
-              style={{ height: 52, opacity: busy ? 0.5 : 1 }}
-              onPress={() => (busy ? undefined : run('apple', signInWithApple))}
+              style={{ height: 52, opacity: isBusy ? 0.5 : 1 }}
+              onPress={() => (isBusy ? undefined : run('apple', signInWithApple))}
             />
           ) : null}
           <GoogleButton
             loading={busy === 'google'}
-            disabled={busy !== null}
+            disabled={isBusy}
             onPress={() => run('google', signInWithGoogle)}
           />
           {Platform.OS === 'ios' ? null : (
             <AppleLink
               color={foreground}
               loading={busy === 'apple'}
-              disabled={busy !== null}
+              disabled={isBusy}
               onPress={() => run('apple', signInWithApple)}
             />
           )}
           {USE_FIREBASE_EMULATORS ? (
             // Development builds on the local emulators only (never a release build): the Maestro flows sign in here.
-            <Button size='sm' variant='outline' testID='emulator-sign-in' disabled={busy !== null} onPress={() => run('google', signInAsTestPerson)}>
+            <Button size='sm' variant='outline' testID='emulator-sign-in' disabled={isBusy} onPress={() => run('google', signInAsTestPerson)}>
               Sign in as a test person
             </Button>
           ) : null}
@@ -94,7 +98,7 @@ export default function SignIn() {
             size='sm'
             variant='tertiary'
             icon={<Phone size={18} color={foreground} strokeWidth={2} />}
-            disabled={busy !== null}
+            disabled={isBusy}
             onPress={() => router.push('/sign-in-phone')}
           >
             Use my phone number

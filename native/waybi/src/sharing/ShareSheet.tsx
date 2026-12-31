@@ -5,12 +5,12 @@ import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { GroupHeading } from '@/circles/parts';
+import { clockAt, shortHour } from '@/data/clock';
 import { LATEST_PICK_MS, nextLocalMidnight, type ShareChoice, shareEnd } from '@/data/shareTimes';
 import { startShare } from '@/data/shares';
 import { MAX_GO_LIVE_NOTE_LENGTH } from '@/data/sharing';
 import { useShowError } from '@/debug/DebugDetails';
 
-import { clockAt, shortHour } from './clock';
 import type { Person } from './useSharing';
 
 // The canvas board ScreenSharing ("Share with Sam for a while"): pick a person you share a circle with, then 1 hour,

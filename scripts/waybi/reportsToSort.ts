@@ -1,5 +1,5 @@
 import {
-  isReportNumber,
+  isProblemNumber,
   type ReportStatus,
 } from '../../functions/src/apps/waybi/problemReports.ts';
 import {
@@ -43,7 +43,7 @@ export function reportsToSort(read: unknown): ToSort[] {
   if (HEADINGS.Reports.some((name, at) => text(headings[at]) !== name))
     throw new Error("The Reports tab's first row isn't its headings.");
   return reports.flatMap(([number, status, , , , words, picture]) =>
-    isReportNumber(number) &&
+    isProblemNumber(number) &&
     text(status) === STATUS_WORDS[TO_SORT] &&
     FILE.test(text(words))
       ? [

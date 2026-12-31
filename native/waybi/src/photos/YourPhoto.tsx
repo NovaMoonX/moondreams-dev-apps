@@ -54,7 +54,7 @@ export function usePhotoActions() {
     if (!uid || busy) return;
     const ok = await confirm({
       title: 'Remove your photo?',
-      message: 'Your pin goes back to Pip, and your circles see your initial.',
+      message: 'Your pin goes back to your initial, on your own and your circles\' maps.',
       confirmText: 'Remove photo',
       cancelText: 'Keep it',
       destructive: true,
@@ -73,7 +73,7 @@ export function usePhotoActions() {
   return { photo, loaded, busy, pick, remove };
 }
 
-/** The photo section of Your account: your photo or Pip, and Add, Change or Remove. */
+/** The photo section of Your account: your photo or your initial, and Add, Change or Remove. */
 export function YourPhotoRow() {
   const { photo, loaded, busy, pick, remove } = usePhotoActions();
   return (

@@ -52,6 +52,8 @@ PLAIN_CHECKS = [
     ['bash', 'native/waybi/scripts/ciScreensPlanTest.sh'],
     ['bash', 'native/waybi/scripts/ciTimeBudgetTest.sh'],
     ['node', 'scripts/checks/tsSyntax.cjs'],
+    ['node', '--experimental-strip-types', '--no-warnings', 'scripts/checks/fbDeployOutput.ts'],
+    ['node', 'scripts/checks/mergeMarkers.cjs'],
 ]
 
 

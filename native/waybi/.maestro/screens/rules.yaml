@@ -1,0 +1,89 @@
+# Waybi's rules, once after signing in and before anything else: the screen, Sign out as the way back, I agree, and not
+# asked again when Waybi is opened again. The emulator's rules take the real write.
+appId: dev.moondreams.waybi
+---
+- runScript: ../ci/scripts/rulesNotYet.js
+- runFlow: ../ci/open.yaml
+- tapOn: I already have an account
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+- tapOn:
+    id: emulator-sign-in
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: read-full-rules
+- takeScreenshot: 01-rules
+- tapOn:
+    id: rules-sign-out
+- extendedWaitUntil:
+    visible:
+      id: emulator-sign-in
+    timeout: 20000
+
+# In again, and this time they agree.
+- tapOn:
+    id: emulator-sign-in
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 30000
+- tapOn:
+    id: agree-to-rules
+- extendedWaitUntil:
+    notVisible: A few rules first
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-after-agreeing
+- stopApp
+- openLink: exp+waybi://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1
+- runFlow:
+    when:
+      visible: Connect
+    commands:
+      - tapOn: http://
+      - inputText: 10.0.2.2:8081
+      - tapOn: Connect
+- extendedWaitUntil:
+    visible: Start a circle or join one|Your circles|Map|Not now|A few rules first
+    timeout: 120000
+- assertNotVisible: A few rules first
+
+# Someone already in circles is asked too, after an update. Their phone may be sharing meanwhile, so they can stop that,
+# or delete their account, without agreeing to anything. The next flow's seed puts their circle records back.
+- runFlow: lib/start.yaml
+- runScript: ../ci/scripts/rulesNotYet.js
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: rules-break
+    timeout: 15000
+- takeScreenshot: 03-already-in-circles
+- tapOn:
+    id: rules-delete-account
+- extendedWaitUntil:
+    visible: Delete your account
+    timeout: 15000
+- tapOn: Keep my account
+- extendedWaitUntil:
+    visible: A few rules first
+    timeout: 15000
+- tapOn:
+    id: rules-break
+- extendedWaitUntil:
+    visible:
+      id: rules-break-done
+    timeout: 15000
+- takeScreenshot: 04-on-a-break
+- tapOn:
+    id: agree-to-rules
+- extendedWaitUntil:
+    notVisible: A few rules first
+    timeout: 15000

@@ -84,6 +84,12 @@ check('moving with no road name yet: "On the move", never a road they aren\'t on
   assert.equal(line({ freshness: 'live', moving: true, speedMps: null, names: null }), 'On the move');
 });
 
+check('moving with a rough spot names no road: it can be a street away (Nova, Dec 29: no exactness line says so now)', () => {
+  const rough = { freshness: 'live', moving: true, speedMps: 12, accuracyM: 180, names: names({ road: 'Elm Street' }) };
+  assert.equal(line(rough), 'On the move · 27 mph');
+  assert.equal(line({ ...rough, accuracyM: 20 }), 'On Elm Street · 27 mph');
+});
+
 check('speed above a walk counts as moving even when the record doesn\'t say so; an old spot never moves', () => {
   assert.equal(isMoving({ freshness: 'live', moving: null, speedMps: 3 }), true);
   assert.equal(isMoving({ freshness: 'recent', moving: false, speedMps: 1.4 }), false);

@@ -35,8 +35,8 @@ const NOT_A_PERSON: Record<string, string> = {
   'src/apps/runway/components/HopRoute.tsx': 'an account',
   'src/apps/runway/components/ItemBadge.tsx': 'an item in a budget',
   'src/apps/runway/components/ItemMark.tsx': 'an item in a budget',
+  'src/apps/runway/components/RuleRemovalSummary.tsx': 'an item in a budget',
   'src/apps/runway/components/SetHeldView.tsx': 'an item in a budget',
-  'src/apps/runway/screens/days/ChecklistScreen.tsx': 'an item in a budget',
 };
 
 /** The first letter of something in capitals, unless the rest of it follows (a sentence starting with a capital). */

@@ -22,6 +22,8 @@ const SIZES = {
   md: { box: 'min-h-12 px-5', text: 'text-[15px]' },
   lg: { box: 'min-h-13 px-6', text: 'text-base' },
   full: { box: 'min-h-13 w-full px-6', text: 'text-base' },
+  // Two share a row: about half of it each, or a row of its own once larger text needs more. The row wraps (flex-wrap).
+  half: { box: 'min-h-13 min-w-[47%] shrink-0 grow px-2.5', text: 'text-[15px]' },
 } as const;
 const ROUNDED = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' } as const;
 

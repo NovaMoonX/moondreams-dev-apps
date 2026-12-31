@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict';
 
 import {
+  changeReport,
   readReport,
   type ReportStore,
 } from '../../functions/src/apps/waybi/problemReports.ts';
+import { PEOPLE } from '../../functions/src/apps/waybi/personDesk.ts';
+import {
+  HOLD_MS,
+  holdToClear,
+  holdToMake,
+} from '../../functions/src/apps/waybi/personPlace.ts';
 import {
   copyToDesk,
   HEADINGS,
   lastColumn,
   matchDesk,
+  PROBLEMS,
   sendAnswers,
+  type Book,
   type Desk,
   type Tab,
 } from '../../functions/src/apps/waybi/reportDesk.ts';
@@ -55,8 +64,13 @@ const report = (extra: Tree = {}): Tree => ({
 });
 
 /** A sheet whose reads leave off empty cells at the end of a row and empty rows at the end, as Google's do. */
-function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
-  const db: Tree = { waybi: { problemReports: { ...reports } } };
+function setUp(
+  reports: Record<string, Tree>,
+  answers: unknown[][] = [],
+  book?: Book,
+) {
+  const node = book === undefined ? 'problemReports' : 'personReports';
+  const db: Tree = { waybi: { [node]: { ...reports } } };
   const at = (path: string) =>
     path
       .split('/')
@@ -101,6 +115,7 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
       0,
     );
   const sheet: Desk = {
+    book,
     rows: async (tab) => {
       calls.push('read');
       hooks.onRead?.();
@@ -171,6 +186,8 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
     deletePicture: never,
     reportsWhere: never,
     reportsOf: never,
+    reportsAbout: never,
+    hasSignIn: never,
   };
   return {
     store,
@@ -180,11 +197,11 @@ function setUp(reports: Record<string, Tree>, answers: unknown[][] = []) {
     hooks,
     files,
     fileNames: () => [...files.values()].map(({ name }) => name).sort(),
-    kept: () => Object.keys((at('waybi/meta/reportFiles') ?? {}) as Tree),
+    kept: () => Object.keys((at((book ?? PROBLEMS).files) ?? {}) as Tree),
     stored: (number: string) =>
-      readReport(at(`waybi/problemReports/${number}`)),
+      readReport(at(`waybi/${node}/${number}`)),
     set: (number: string, value: Tree | null) =>
-      set(`waybi/problemReports/${number}`, value),
+      set(`waybi/${node}/${number}`, value),
     copy: (number: string, zone = 'UTC') =>
       copyToDesk(store, sheet, number, zone),
     send: (now = NOW + 5) => sendAnswers(store, sheet, now, 'UTC'),
@@ -541,6 +558,135 @@ await check(
     assert.ok(s.tabs.Answers.slice(1).every((row) => row[3] === false));
     assert.equal(s.stored('WB-3')!.status, 'new');
     assert.equal(s.stored('WB-9'), null);
+  },
+);
+
+/** A report about a person, as problemReports.ts stores one: nothing about the phone. */
+const aboutAlex = (extra: Tree = {}): Tree => {
+  const { details: _details, log: _log, ...rest } = report();
+  return {
+    ...rest,
+    words: '',
+    about: { uid: 'alex-uid', name: 'Alex', reason: 'scared' },
+    ...extra,
+  };
+};
+
+await check(
+  'a report about a person goes in a sheet of its own that holds no name and no words',
+  async () => {
+    const s = setUp({ 'WP-2': aboutAlex({ words: 'All day long.' }) }, [], PEOPLE);
+    assert.equal(await s.copy('WP-2'), 'added');
+    assert.equal(await s.copy('WP-2'), 'nothing');
+    assert.deepEqual(s.tabs.Reports[0], [...PEOPLE.headings.Reports]);
+    assert.deepEqual(
+      [...s.tabs.Reports[1].slice(0, 2), s.tabs.Reports[1][3]],
+      ['WP-2', 'New', 'They scare me or follow me'],
+    );
+    assert.doesNotMatch(JSON.stringify(s.tabs), /Alex|alex|Sam|sam|All day/);
+    const file = [...s.files.values()].find(({ name }) => name === 'WP-2.txt')!;
+    assert.match(file.body, /Only the owner reads it/);
+    assert.match(file.body, /About Alex/);
+    assert.match(file.body, /What's wrong:\nThey scare me or follow me/);
+    assert.match(file.body, /Their words:\nAll day long\./);
+    assert.doesNotMatch(file.body, /alex-uid|Phone and app|counts/);
+  },
+);
+
+await check(
+  'nothing of the two sheets is shared, and neither takes a report of the other kind',
+  async () => {
+    assert.notEqual(PEOPLE.title, PROBLEMS.title);
+    assert.notEqual(PEOPLE.files, PROBLEMS.files);
+    assert.notEqual(PEOPLE.answer, PROBLEMS.answer);
+    const both = { 'WB-1': report(), 'WP-2': aboutAlex() };
+    const problems = setUp(both);
+    await matchDesk(problems.store, problems.sheet, both, 'UTC');
+    assert.deepEqual(problems.numbers(), ['WB-1']);
+    assert.doesNotMatch(JSON.stringify([...problems.files.values()]), /Alex/);
+    const people = setUp(both, [['WB-1', 'Hello', 'Answered', true]], PEOPLE);
+    await matchDesk(people.store, people.sheet, both, 'UTC');
+    assert.deepEqual(people.numbers(), ['WP-2']);
+    assert.deepEqual(await people.send(), { sent: 0, heldBack: 1 });
+    assert.match(String(people.tabs.Answers[1][4]), /Like WP-3/);
+  },
+);
+
+await check(
+  'a report about a person leaves its sheet and its files when it goes, and the daily match keeps them right',
+  async () => {
+    const reports = { 'WP-2': aboutAlex() };
+    const s = setUp(reports, [], PEOPLE);
+    await matchDesk(s.store, s.sheet, reports, 'UTC');
+    assert.deepEqual([s.numbers(), s.kept()], [['WP-2'], ['WP-2']]);
+    s.calls.length = 0;
+    await matchDesk(s.store, s.sheet, reports, 'UTC');
+    assert.deepEqual(s.calls, ['read']);
+    s.set('WP-2', null);
+    assert.equal(await s.copy('WP-2'), 'removed');
+    assert.deepEqual([s.numbers(), s.fileNames(), s.kept()], [[], [], []]);
+  },
+);
+
+await check(
+  'one run at a time makes or clears the folder for reports about people, and never one that another run made',
+  async () => {
+    const place = { folderId: 'F1', sheetId: 'S1', reportsTabId: 0 };
+    assert.deepEqual(holdToMake(null, NOW), { heldAt: NOW, oldFolderId: null });
+    assert.equal(holdToMake({ heldAt: NOW - 1 }, NOW), undefined);
+    assert.equal(holdToMake(place, NOW), undefined);
+    assert.equal(holdToMake({ heldAt: NOW - HOLD_MS }, NOW)?.heldAt, NOW);
+    const gone = { folderId: 'F1', isHidden: false };
+    const held = holdToClear({ ...place, oldFolderId: 'F0' }, gone, NOW);
+    assert.deepEqual(held, { heldAt: NOW, oldFolderId: 'F0' });
+    assert.equal(holdToMake(held, NOW + 1), undefined, 'not while it clears');
+    assert.equal(
+      holdToClear({ ...place, folderId: 'F2' }, gone, NOW),
+      undefined,
+      'a new folder stays',
+    );
+    assert.equal(
+      holdToClear(place, { ...gone, isHidden: true }, NOW)?.oldFolderId,
+      'F1',
+    );
+    assert.equal(holdToClear(null, gone, NOW), null);
+  },
+);
+
+await check(
+  'an answer about a person reads as answered, never as staying the same',
+  async () => {
+    const s = setUp(
+      { 'WP-2': aboutAlex(), 'WP-3': aboutAlex() },
+      [
+        ['WP-2', 'Thanks for telling us.', 'Answered', true],
+        ['WP-3', 'Thanks.', SAME, true],
+      ],
+      PEOPLE,
+    );
+    assert.deepEqual(await s.send(), { sent: 1, heldBack: 1 });
+    assert.equal(s.stored('WP-2')!.status, 'same');
+    assert.deepEqual(
+      s.tabs.Answers[1].slice(0, 4),
+      ['WP-2', '', 'Answered', false],
+      'what she wrote leaves the sheet once it is sent',
+    );
+    assert.equal(s.tabs.Answers[2][1], 'Thanks.', 'and stays when it is not');
+    await s.copy('WP-2');
+    assert.equal(s.tabs.Reports[1][1], 'Answered');
+  },
+);
+
+await check(
+  'the public workflow never moves a report about a person',
+  async () => {
+    const s = setUp({ 'WP-2': aboutAlex() }, [], PEOPLE);
+    const fix = { status: 'fixed', fixedIn: '0.1.9' } as const;
+    assert.equal(await changeReport(s.store, 'WP-2', fix, NOW), false);
+    assert.equal(s.stored('WP-2')!.status, 'new');
+    assert.throws(() =>
+      readStatusRequest({ REPORTS: 'WB-1 WP-2', STATUS: 'fixing' }),
+    );
   },
 );
 

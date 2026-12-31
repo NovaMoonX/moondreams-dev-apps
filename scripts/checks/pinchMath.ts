@@ -7903,8 +7903,9 @@ assert.deepEqual(
     srcDay('2026-10-21', '2026-10-15'),
     srcDay('2026-10-22', '2026-10-15'),
     srcDay('2026-10-14', '2026-10-15'),
+    srcDay('2027-01-08', '2026-12-31'),
   ],
-  ['Thu', 'Wed', 'Oct 22', 'Oct 14'],
+  ['Thu', 'Wed', 'Oct 22', 'Oct 14', 'Jan 8, 2027'],
   'a weekday names a day of the coming week only; one further out or already past says its date',
 );
 assert.deepEqual(

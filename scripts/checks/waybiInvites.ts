@@ -11,6 +11,7 @@ import {
   redeemInvite,
   type InviteStore,
   type RefusalReason,
+  nameForOthers,
 } from '../../functions/src/apps/waybi/invites.ts';
 import { removeFromCircle } from '../../functions/src/apps/waybi/removeMember.ts';
 
@@ -535,5 +536,9 @@ await check(
     assert.deepEqual([...outcomes].sort(), ['given', 'not-a-member']);
   },
 );
+
+assert.equal(nameForOthers('Sam Rivera'), 'Sam Rivera');
+assert.equal(nameForOthers('Sam Waybiblockedtestword'), null);
+assert.equal(nameForOthers('sam@example.com'), null);
 
 console.log(`waybi invite checks passed (${passed})`);
