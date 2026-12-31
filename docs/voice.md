@@ -194,3 +194,10 @@ A snapshot of the code, written to find the source. It does not define the proce
 | Pinch (cooking mode) | Browser while waiting for the wake phrase; with Pepper, cloud (Deepgram Flux) for each turn that waits for a question, once the settings are read, unless the person keeps it on the device (command voice) | Natural voice if the person turned it on, else system voice |
 
 Where each is wired: Helm in `src/apps/helm/hooks/useHelmVoice.ts` and `components/voice/VoiceSettings.tsx`; Pinch in `src/apps/pinch/hooks/useCookVoice.ts`. Helm's build log is `src/apps/helm/TECHNICAL.md` section 20.
+
+## The code
+
+- [`src/lib/speech/`](../src/lib/speech/): listening, speaking, picking between the ways, and the spoken assistant on the device.
+- [`useVoiceConversation`](../src/hooks/useVoiceConversation.ts), [`useSpeechCommands`](../src/hooks/useSpeechCommands.ts) and [`useNaturalVoice`](../src/hooks/useNaturalVoice.ts): what a screen uses.
+- [`functions/src/voice/`](../functions/src/voice/): the cloud voice, cloud listening's short-lived token, and the allowances.
+- [`functions/src/assistant/`](../functions/src/assistant/): a spoken assistant's turn on the server, and its daily limits.
