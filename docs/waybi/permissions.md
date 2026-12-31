@@ -20,7 +20,7 @@ the libraries' own manifests on Dec 28 (Waybi 0.1.7).
 | `RECEIVE_BOOT_COMPLETED` | Waybi tracking module | Nobody (normal permission) | Restarts sharing after the phone restarts, if it was on | Not shown; no form asks |
 | `INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK` | Expo, Firebase, MapLibre, expo-updates | Nobody (normal permissions) | Sending spots and loading the map | Not needed |
 | `VIBRATE` | Expo's starting template | Nobody (normal permission) | Notifications can buzz | Not needed |
-| `SYSTEM_ALERT_WINDOW` | Expo's starting template | Android lists it as "display over other apps"; no Play form | Waybi doesn't use it. It should be removed with `android.blockedPermissions` (flag on the PR that adds this file) | Not shown |
+| `SYSTEM_ALERT_WINDOW` | Expo's starting template | Nobody once blocked | Blocked in every build (`android.blockedPermissions` in `app.config.js`, [#2007](https://github.com/NovaMoonX/moondreams-dev-apps/pull/2007)); Waybi never used it | Not shown |
 | `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` | Expo's template, expo-image-picker, expo-file-system, Android 12 and older only (`maxSdkVersion` 32) | Android prompt on old phones only; no Play form (the photo and video policy covers `READ_MEDIA_*`, which Waybi doesn't ask for) | Picking your photo on Android 12 and older | The photo step |
 | `CAMERA` | expo-image-picker | Blocked (`cameraPermission: false`), so not in the app | | |
 | `RECORD_AUDIO` | expo-image-picker | Blocked (`microphonePermission: false`), so not in the app | | |
@@ -64,6 +64,23 @@ saves battery. It isn't used for health or fitness."
 
 **Gap:** Google asks apps with `ACTIVITY_RECOGNITION` to say plainly how they use it. **Waybi keeps an eye out** says
 it checks only as often as it needs to, but doesn't name physical activity before Android asks for it.
+
+## From the update with Report a problem
+
+Not in 0.1.7. No new permission: shaking to report reads the motion sensor only while Waybi is open, and
+`expo-sensors@~58.0.5` carries `ACTIVITY_RECOGNITION`, which Waybi already asks for and explains above. Add the
+library to the list below in the PR that adds it.
+
+| What a report holds | Google Play, Data safety | Apple, App Privacy |
+| --- | --- | --- |
+| Who sent it and their name | User IDs, Name | User ID, Name |
+| Their words and answers | Other user-generated content | Customer Support |
+| A screen picture, only if they add one | Photos | Photos or Videos |
+| Phone model, version, signal, battery over 3 days, permissions, counts, the last error's code (never its message) | Diagnostics (not Crash logs: no crash data or stack traces) | Performance Data (the battery log is energy use), Other Diagnostic Data |
+
+Optional, linked to the person, not used to track, encrypted on the way, kept a year (pictures 30 days) or until the
+account is deleted. Firebase, Google Drive and Anthropic handle reports on Nova's behalf, which Google doesn't count as
+sharing. Checked against Google's Data safety help (answer 10787469) and Apple's App Privacy Details page, Dec 28.
 
 ## Libraries checked
 
