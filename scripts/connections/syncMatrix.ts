@@ -1,8 +1,15 @@
 // Run against the Firestore emulator: `npm run check:connection-sync`.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import {
+  CollectionReference,
+  Firestore,
+  getFirestore,
+  Query,
+  Transaction,
+} from 'firebase-admin/firestore';
 
 import { DEV_KEYRING } from '../../functions/src/appKeys/keyring.ts';
 import {
@@ -60,7 +67,67 @@ process.env.FUNCTIONS_EMULATOR = 'true';
 if (getApps().length === 0) initializeApp({ projectId: 'demo-sync' });
 const firestore = getFirestore();
 
+// `all` is what Firestore charges, at least 1 a query; `copies` is only the copies looked up or returned.
+const reads = { all: 0, copies: 0 };
+const countReads = (collectionId: string | null, size: number) => {
+  reads.all += Math.max(1, size);
+  if (collectionId === 'synced') reads.copies += size;
+};
+const queryGet = Query.prototype.get;
+Query.prototype.get = async function (this: Query) {
+  const snapshot = await queryGet.call(this);
+  const options = (
+    this as unknown as { _queryOptions: { collectionId: string } }
+  )._queryOptions;
+  countReads(options.collectionId, snapshot.size);
+  return snapshot;
+} as typeof Query.prototype.get;
+const getAll = Firestore.prototype.getAll;
+Firestore.prototype.getAll = async function (
+  this: Firestore,
+  ...args: Parameters<typeof getAll>
+) {
+  const snapshots = await getAll.apply(this, args);
+  snapshots.forEach((snapshot) => countReads(snapshot.ref.parent.id, 1));
+  return snapshots;
+} as typeof Firestore.prototype.getAll;
+const transactionGet = Transaction.prototype.get;
+Transaction.prototype.get = async function (
+  this: Transaction,
+  target: Parameters<typeof transactionGet>[0],
+) {
+  const result = await (
+    transactionGet as (t: unknown) => Promise<unknown>
+  ).call(this, target);
+  const size = (result as { size?: number }).size;
+  const collectionId =
+    (result as { ref?: { parent: { id: string } } }).ref?.parent.id ?? null;
+  countReads(collectionId, size ?? 1);
+  return result;
+} as typeof Transaction.prototype.get;
+const listDocuments = CollectionReference.prototype.listDocuments;
+CollectionReference.prototype.listDocuments = async function (
+  this: CollectionReference,
+) {
+  const refs = await listDocuments.call(this);
+  countReads(this.id, refs.length);
+  return refs;
+} as typeof CollectionReference.prototype.listDocuments;
+
+const measureReads = async <T>(work: () => Promise<T>) => {
+  const before = { ...reads };
+  const result = await work();
+  return {
+    result,
+    all: reads.all - before.all,
+    copies: reads.copies - before.copies,
+  };
+};
+
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const FOUR = ['plannedMeals', 'shoppingList', 'useSoon', 'pantryStock'];
+const PER_CATEGORY = 75;
 const NOW = Date.UTC(2026, 10, 10, 15);
 const TODAY = Date.UTC(2026, 10, 10);
 const GRANT_ID = toGrantId('helm', 'app:pinch', 'site');
@@ -94,6 +161,7 @@ class FakeSource implements SourceClient {
   needsReconnect = false;
   isFull = true;
   sourceStatus: 'ok' | 'noAccess' = 'ok';
+  linkPrefix = '/pinch';
   async status() {
     return this.sourceStatus;
   }
@@ -114,7 +182,7 @@ class FakeSource implements SourceClient {
     };
   }
   deepLink(_connectorId: string, ref: string) {
-    return `/pinch?ref=${ref}`;
+    return `${this.linkPrefix}?ref=${ref}`;
   }
 }
 
@@ -155,10 +223,15 @@ const setup = async (categories = ['plannedMeals', 'shoppingList']) => {
     setNow: (value: number) => {
       now = value;
     },
-    run: () => syncGrant(deps, uid, GRANT_ID),
+    run: (options?: { isForced?: boolean }) =>
+      syncGrant(deps, uid, GRANT_ID, options),
     copies: async () =>
       (await firestore.collection(`apps/helm/users/${uid}/synced`).get()).docs,
     grant: async () => readGrant((await grantRef.get()).data()),
+    cursorRef: (category: string) =>
+      firestore.doc(
+        `connectionsServer/${uid}/cursors/${GRANT_ID}__${category}`,
+      ),
   };
 };
 
@@ -244,6 +317,7 @@ const setupCalendar = async (account: typeof PERSONAL) => {
     grantRef,
     cursorRef,
     run: () => syncGrant(deps, uid, grantId),
+    forcedRun: () => syncGrant(deps, uid, grantId, { isForced: true }),
     copies: async () =>
       (await firestore.collection(`apps/helm/users/${uid}/synced`).get()).docs,
     grant: async () => readGrant((await grantRef.get()).data()),
@@ -253,6 +327,43 @@ const setupCalendar = async (account: typeof PERSONAL) => {
       grant: readGrant((await grantRef.get()).data()),
     }),
   };
+};
+
+const readsScenario = async (isChecked: boolean) => {
+  const t = await setup(FOUR);
+  FOUR.forEach((category) => {
+    t.source.records[category] = Array.from(
+      { length: PER_CATEGORY },
+      (_, index) => record(`${category}-${index}`, { sourceUpdatedAt: index }),
+    );
+  });
+  const rows: { label: string; all: number; copies: number }[] = [];
+  const step = async (label: string, hours: number, edit = () => {}) => {
+    t.setNow(NOW + hours * HOUR);
+    edit();
+    const counted = await measureReads(() => t.run());
+    rows.push({ label, all: counted.all, copies: counted.copies });
+  };
+  await step('first run, 300 copies', 0);
+  await step('an hour on, nothing changed', 1);
+  await step('one record changed', 2, () => {
+    t.source.records.useSoon[0] = record('useSoon-0', { title: 'Changed' });
+  });
+  await step('an hour on, nothing changed', 3);
+  await step('a day on (the daily check)', 30);
+  rows.forEach((row) =>
+    console.log(
+      `reads, ${row.label}: ${row.all} (${row.copies} of them copies)`,
+    ),
+  );
+  if (!isChecked) return;
+  assert.equal((await t.copies()).length, FOUR.length * PER_CATEGORY);
+  assert.equal(rows[1].copies, 0);
+  assert.ok(
+    rows[1].all <= 25,
+    'a run that finds nothing new costs a small constant',
+  );
+  assert.equal(rows[3].copies, 0);
 };
 
 const main = async () => {
@@ -655,7 +766,7 @@ const main = async () => {
   }
 
   {
-    const t = await setup();
+    const t = await setup(['shoppingList']);
     t.source.records.shoppingList = [record('a')];
     await t.run();
     const stray = firestore.doc(`apps/helm/users/${t.uid}/synced/stray`);
@@ -665,11 +776,12 @@ const main = async () => {
       category: 'plannedMeals',
       sourceRef: 'x',
     });
+    t.setNow(NOW + 3_600_000);
     await t.run();
     assert.deepEqual(
       refs(await t.copies()),
       ['a'],
-      'the next sync clears copies of a category that is off',
+      'the next sync clears copies of a category that is off, even when nothing else changed',
     );
   }
 
@@ -1064,9 +1176,9 @@ const main = async () => {
       'the earliest are kept',
     );
     assert.equal(
-      (await t.cursorRef.get()).exists,
-      false,
-      'a capped read saves nothing, so the next one is a full read',
+      (await t.cursorRef.get()).get('state'),
+      null,
+      'a capped read saves nothing to resume from, so the next one is a full read',
     );
     await t.run();
     assert.deepEqual(refs(await t.copies()), kept);
@@ -1187,8 +1299,8 @@ const main = async () => {
     await t.run();
     assert.equal(refs(await t.copies()).includes(pottery), false);
     assert.equal(
-      (await t.cursorRef.get()).exists,
-      false,
+      (await t.cursorRef.get()).get('state'),
+      null,
       'a cancelled winner forces the next read to be full',
     );
     await t.run();
@@ -1241,10 +1353,308 @@ const main = async () => {
     );
   }
 
+  {
+    const t = await setup(['shoppingList']);
+    const changeOf = async (work: () => Promise<unknown>) => {
+      const before = Object.fromEntries(
+        (await t.copies()).map((doc) => [doc.id, doc.updateTime.toMillis()]),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const counted = await measureReads(work);
+      const after = await t.copies();
+      return {
+        reads: counted.copies,
+        rewritten: after
+          .filter((doc) => before[doc.id] !== doc.updateTime.toMillis())
+          .map((doc) => String(doc.get('sourceRef')))
+          .sort(),
+        refs: refs(after),
+      };
+    };
+    const at = (hours: number) => t.setNow(NOW + hours * HOUR);
+    t.source.records.shoppingList = [record('a'), record('b')];
+    await t.run();
+
+    at(1);
+    const same = await changeOf(() => t.run());
+    assert.equal(same.reads, 0, 'a run that reads as before reads no copies');
+    assert.deepEqual(same.rewritten, []);
+    const sameGrant = await t.grant();
+    assert.equal(sameGrant.categoryState.shoppingList.lastOkAt, NOW + HOUR);
+    assert.equal(sameGrant.categoryState.shoppingList.count, 2);
+    assert.equal(sameGrant.lastSyncAt, NOW + HOUR);
+    assert.equal(sameGrant.syncLeaseUntil, null);
+
+    at(2);
+    t.source.records.shoppingList = [
+      record('a'),
+      record('b', { title: 'Changed' }),
+    ];
+    const edited = await changeOf(() => t.run());
+    assert.deepEqual(edited.rewritten, ['b'], 'a changed record is rewritten');
+    at(3);
+    assert.equal((await changeOf(() => t.run())).reads, 0);
+
+    at(4);
+    t.source.records.shoppingList = [
+      record('a'),
+      record('b', { title: 'Changed' }),
+      record('c'),
+    ];
+    const added = await changeOf(() => t.run());
+    assert.deepEqual(added.refs, ['a', 'b', 'c'], 'an added record is copied');
+    assert.equal((await t.grant()).categoryState.shoppingList.count, 3);
+
+    at(5);
+    t.source.records.shoppingList = [
+      record('a'),
+      record('b', { title: 'Changed' }),
+    ];
+    const removed = await changeOf(() => t.run());
+    assert.deepEqual(
+      removed.refs,
+      ['a', 'b'],
+      'a removed record loses its copy',
+    );
+    assert.equal((await t.grant()).categoryState.shoppingList.count, 2);
+
+    at(6);
+    t.source.linkPrefix = '/pinch/moved';
+    const moved = await changeOf(() => t.run());
+    assert.deepEqual(
+      moved.rewritten,
+      ['a', 'b'],
+      'a changed deep link rewrites the copies',
+    );
+    at(7);
+    assert.equal((await changeOf(() => t.run())).reads, 0);
+
+    at(8);
+    const gone = (await t.copies()).find((doc) => doc.get('sourceRef') === 'a');
+    await gone?.ref.delete();
+    at(9);
+    const lost = await changeOf(() => t.run());
+    assert.deepEqual(
+      lost.refs,
+      ['b'],
+      'a copy lost behind the sync is not looked for every hour',
+    );
+    at(34);
+    const healed = await changeOf(() => t.run());
+    assert.deepEqual(
+      healed.refs,
+      ['a', 'b'],
+      'the first run a day after the last check puts it back',
+    );
+
+    at(35);
+    await (await t.copies())[0].ref.delete();
+    const forced = await changeOf(() => t.run({ isForced: true }));
+    assert.deepEqual(
+      forced.refs,
+      ['a', 'b'],
+      'Sync now always reads the copies',
+    );
+    assert.ok(forced.reads > 0);
+    assert.ok(
+      readFileSync('functions/src/connections/callables.ts', 'utf8').includes(
+        'isForced: true',
+      ),
+      'the callable a person calls with a grant forces the run',
+    );
+  }
+
+  {
+    const t = await setup(['shoppingList', 'plannedMeals']);
+    t.source.records.shoppingList = [record('a'), record('b')];
+    t.source.records.plannedMeals = [record('m')];
+    await t.run();
+
+    t.setNow(NOW + HOUR);
+    t.source.failing.add('shoppingList');
+    await t.run();
+    assert.ok((await t.grant()).categoryState.shoppingList.lastError);
+    t.source.failing.clear();
+    const [first] = (await t.copies()).filter(
+      (doc) => doc.get('sourceRef') === 'a',
+    );
+    await first.ref.delete();
+    t.setNow(NOW + 2 * HOUR);
+    const recovery = await measureReads(() => t.run());
+    assert.deepEqual(
+      refs(await t.copies()),
+      ['a', 'b', 'm'],
+      'the run after a failure checks the copies again',
+    );
+    assert.ok(recovery.copies > 0);
+    assert.equal((await t.grant()).categoryState.shoppingList.lastError, null);
+
+    const [meal] = (await t.copies()).filter(
+      (doc) => doc.get('sourceRef') === 'm',
+    );
+    t.setNow(NOW + 3 * HOUR);
+    await t.cursorRef('shoppingList').update({ fingerprint: null });
+    await first.ref.delete();
+    await meal.ref.delete();
+    t.setNow(NOW + 4 * HOUR);
+    await t.run();
+    assert.deepEqual(
+      refs(await t.copies()),
+      ['a', 'b'],
+      'a category with no saved fingerprint is read in full, and one that reads as before is not',
+    );
+
+    const beforeOff = (await t.cursorRef('shoppingList').get()).data() ?? {};
+    await updateConnection.run(
+      asCaller(t.uid, {
+        grantId: GRANT_ID,
+        categories: { shoppingList: false },
+      }),
+    );
+    assert.deepEqual(refs(await t.copies()), []);
+    t.setNow(NOW + 5 * HOUR);
+    await updateConnection.run(
+      asCaller(t.uid, {
+        grantId: GRANT_ID,
+        categories: { shoppingList: true },
+      }),
+    );
+    // A run that finished while the switch was off leaves its record behind.
+    await t
+      .cursorRef('shoppingList')
+      .set({ ...beforeOff, checkedAt: NOW + 5 * HOUR });
+    await t.grantRef.update({
+      'categoryState.shoppingList': {
+        lastOkAt: NOW + 4 * HOUR,
+        lastError: null,
+        count: 2,
+      },
+    });
+    t.setNow(NOW + 6 * HOUR);
+    await t.run();
+    assert.deepEqual(
+      refs(await t.copies()),
+      ['a', 'b'],
+      'a category switched off and on is copied again, whatever was saved',
+    );
+  }
+
+  {
+    const t = await setup(['shoppingList']);
+    t.source.records.shoppingList = [record('a'), record('b')];
+    await t.run();
+    const saved = (await t.cursorRef('shoppingList').get()).data() ?? {};
+    await endConnection.run(
+      asCaller(t.uid, { grantId: GRANT_ID, deleteCopies: false }),
+    );
+    const ended = await t.grant();
+    assert.equal(
+      (await t.cursorRef('shoppingList').get()).exists,
+      false,
+      'ending a connection forgets what each category matched',
+    );
+    await t.grantRef.set(
+      buildNewGrant(
+        {
+          readerAppId: 'helm',
+          connectorId: 'app:pinch',
+          accountId: 'site',
+          categoryIds: ['shoppingList'],
+          options: null,
+        },
+        manifest,
+        NOW + HOUR,
+        ended.keptCopies,
+      ),
+    );
+    // A run that finished after the end had cleared its record leaves one behind.
+    await t.cursorRef('shoppingList').set(saved);
+    t.setNow(NOW + 2 * HOUR);
+    await t.run();
+    const docs = await t.copies();
+    assert.ok(
+      docs.every(
+        (doc) =>
+          doc.get('connectionEndedAt') === null &&
+          doc.get('deleteAfter') === null,
+      ),
+      'a reconnect takes the kept copies back as live ones',
+    );
+    assert.equal((await t.grant()).keptCopies, null);
+  }
+
+  {
+    const t = await setup(['plannedMeals']);
+    const edge = NOW - 30 * DAY;
+    t.source.records.plannedMeals = [
+      record('keep', { kind: 'event', startAt: NOW, endAt: NOW + HOUR }),
+      record('old', {
+        kind: 'event',
+        startAt: edge + 3_600_000,
+        endAt: edge + 5_400_000,
+      }),
+    ];
+    await t.run();
+    assert.deepEqual(refs(await t.copies()), ['keep', 'old']);
+    t.source.records.plannedMeals = [t.source.records.plannedMeals[0]];
+    t.source.isFull = false;
+    t.setNow(NOW + 60_000);
+    await t.run();
+    t.setNow(NOW + 120_000);
+    const quiet = await measureReads(() => t.run());
+    assert.equal(quiet.copies, 0);
+    assert.deepEqual(
+      refs(await t.copies()),
+      ['keep', 'old'],
+      'a partial read that reads as before leaves what it did not see',
+    );
+    t.setNow(NOW + 3 * HOUR);
+    await t.run();
+    assert.deepEqual(
+      refs(await t.copies()),
+      ['keep'],
+      'a copy that ages out of the window goes at the next run, never a day later',
+    );
+  }
+
+  {
+    const t = await setupCalendar(PERSONAL);
+    await t.run();
+    const first = await t.copies();
+    const stray = firestore.doc(`apps/helm/users/${t.uid}/synced/stray`);
+    await stray.set({
+      ...first[0].data(),
+      sourceRef: 'stray',
+      startAt: NOW - 60 * DAY,
+      endAt: NOW - 59 * DAY,
+      isAllDay: false,
+    });
+    const before = (await t.grant()).categoryState.events.lastOkAt;
+    const quiet = await measureReads(() => t.run());
+    assert.equal(quiet.copies, 0, 'an empty change list reads no copies');
+    assert.ok(
+      ((await t.grant()).categoryState.events.lastOkAt ?? 0) > (before ?? 0),
+      'and still counts as an update',
+    );
+    assert.equal((await t.copies()).length, first.length + 1);
+    await t.cursorRef.update({ checkedAt: Date.now() - 25 * HOUR });
+    await t.run();
+    assert.equal(
+      (await t.copies()).some((doc) => doc.id === 'stray'),
+      false,
+      'the daily check drops a copy past the window',
+    );
+    await t.cursorRef.update({ checkedAt: Date.now() - 25 * HOUR });
+    const forced = await measureReads(() => t.forcedRun());
+    assert.ok(forced.copies > 0, 'Sync now reads the copies');
+  }
+
+  await readsScenario(true);
+
   console.log('Connection sync matrix passed.');
 };
 
-main()
+(process.argv.includes('--reads-only') ? readsScenario(false) : main())
   .then(() => process.exit(0))
   .catch((error: unknown) => {
     console.error(error);

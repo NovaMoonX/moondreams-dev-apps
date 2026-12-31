@@ -23,10 +23,16 @@ export interface FinishCategoryArgs {
   now: number;
 }
 
-/** What is left of a category's copies after a run: all of them, and the ones kept from an ended connection. */
+export interface FingerprintArgs {
+  isFull: boolean;
+  pages: WritePageArgs[];
+}
+
+/** What is left of a category's copies after a run: all of them, the ones kept from an ended connection, and when the first of them ends (null when none has an end). */
 export interface CategoryTotals {
   count: number;
   keptCount: number;
+  earliestEnd: number | null;
 }
 
 export interface ExpiredGrant {
@@ -37,6 +43,8 @@ export interface ExpiredGrant {
 
 /** One person's copies for one run; the key is unwrapped on the first write and never leaves it. */
 export interface SinkSession {
+  /** A keyed digest of every copy these pages would write, revealing nothing of their content. Equal to the digest of the last complete run, the copies already match. */
+  fingerprint(args: FingerprintArgs): Promise<string>;
   writePage(args: WritePageArgs): Promise<void>;
   /** Drops what this run did not see (a full read only) and what ended more than the window ago. */
   finishCategory(args: FinishCategoryArgs): Promise<CategoryTotals>;

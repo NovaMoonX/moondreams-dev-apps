@@ -424,7 +424,9 @@ export const syncConnections = onCall(SYNC_OPTIONS, async (request) => {
       !hasUnreadCategory
     )
       return { synced: 0 };
-    const outcome = await syncGrant(deps, auth.uid, grantId);
+    const outcome = await syncGrant(deps, auth.uid, grantId, {
+      isForced: true,
+    });
     return { synced: outcome === 'synced' ? 1 : 0 };
   }
 

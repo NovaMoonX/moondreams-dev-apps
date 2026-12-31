@@ -11,6 +11,7 @@ import { logger } from 'firebase-functions';
 import type { SealedPayload } from '../../../appKeys/seal.js';
 import type {
   ExpiredGrant,
+  FingerprintArgs,
   ReaderSink,
   SinkSession,
   WritePageArgs,
@@ -32,6 +33,7 @@ import {
 
 export const KEPT_COPY_DAYS = 90;
 export const TRANSFORM_VERSION = 2;
+const FINGERPRINT_VERSION = 1;
 export const MAX_COPIES_PER_CATEGORY = MAX_RECORDS_PER_CATEGORY;
 const DAY_MS = 86_400_000;
 const BATCH_SIZE = 400;
@@ -93,6 +95,30 @@ const hasEndedBefore = (data: DocumentData, cutoff: number) => {
 
 const toAnchor = (record: SharedRecord) =>
   record.startAt ?? record.dueAt ?? record.sourceUpdatedAt ?? 0;
+
+const isOwn = (record: SharedRecord) =>
+  typeof record.extra.siteRef === 'string';
+
+const selectKept = (
+  records: SharedRecord[],
+  windowStart: number,
+  room: number,
+) => {
+  const inWindow = records.filter(
+    (record) => !hasEndedBefore(record, windowStart),
+  );
+  return [
+    ...[
+      ...inWindow
+        .filter((record) => record.kind === 'event' && !isOwn(record))
+        .sort((a, b) => toAnchor(a) - toAnchor(b)),
+      ...inWindow
+        .filter((record) => record.kind !== 'event')
+        .sort((a, b) => toAnchor(b) - toAnchor(a)),
+    ].slice(0, room),
+    ...inWindow.filter((record) => record.kind === 'event' && isOwn(record)),
+  ];
+};
 
 const toCalendarKey = (accountId: string, record: SharedRecord) =>
   typeof record.extra.calendarId === 'string'
@@ -174,6 +200,68 @@ class HelmSinkSession implements SinkSession {
     });
   }
 
+  async fingerprint({ isFull, pages }: FingerprintArgs) {
+    const first = pages.at(0);
+    if (!first) return `none|${FINGERPRINT_VERSION}`;
+    const context = {
+      version: FINGERPRINT_VERSION,
+      transform: TRANSFORM_VERSION,
+      grantId: first.grantId,
+      connectorId: first.connectorId,
+      accountId: first.accountId,
+      category: first.category,
+      isFull,
+    };
+    const taken = pages.reduce(
+      (state, page) => {
+        const room = Math.max(
+          0,
+          MAX_COPIES_PER_CATEGORY - (state.seen.size - state.own),
+        );
+        const entries = selectKept(page.records, page.windowStart, room).map(
+          (record) => ({
+            record,
+            deepLink: page.deepLink(record.sourceRef),
+            id: toSyncedId(page.grantId, page.category, record.sourceRef),
+          }),
+        );
+        const own =
+          state.own +
+          entries.filter(
+            (entry) => isOwn(entry.record) && !state.seen.has(entry.id),
+          ).length;
+        entries.forEach((entry) => state.seen.set(entry.id, entry));
+        return { seen: state.seen, own };
+      },
+      {
+        seen: new Map<
+          string,
+          { record: SharedRecord; deepLink: string | null; id: string }
+        >(),
+        own: 0,
+      },
+    );
+    if (taken.seen.size === 0) return `empty|${JSON.stringify(context)}`;
+    const key = await this.openKey();
+    const subkey = hashSubkey(key);
+    const entries = Array.from(taken.seen.values())
+      .map(({ record, deepLink, id }) => [
+        id,
+        toContentHash(subkey, record, deepLink),
+      ])
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return createHmac('sha256', subkey)
+      .update(
+        JSON.stringify({
+          ...context,
+          keyId: key.keyId,
+          keyVersion: key.keyVersion,
+          entries,
+        }),
+      )
+      .digest('hex');
+  }
+
   async writePage(args: WritePageArgs) {
     const {
       grantId,
@@ -186,24 +274,9 @@ class HelmSinkSession implements SinkSession {
     } = args;
     const seen = this.seenIds(grantId, category);
     const countKey = `${grantId}|${category}`;
-    const isOwn = (record: SharedRecord) =>
-      typeof record.extra.siteRef === 'string';
     const ownBefore = this.ownCounts.get(countKey) ?? 0;
     const room = Math.max(0, MAX_COPIES_PER_CATEGORY - (seen.size - ownBefore));
-    const inWindow = records.filter(
-      (record) => !hasEndedBefore(record, windowStart),
-    );
-    const kept = [
-      ...[
-        ...inWindow
-          .filter((record) => record.kind === 'event' && !isOwn(record))
-          .sort((a, b) => toAnchor(a) - toAnchor(b)),
-        ...inWindow
-          .filter((record) => record.kind !== 'event')
-          .sort((a, b) => toAnchor(b) - toAnchor(a)),
-      ].slice(0, room),
-      ...inWindow.filter((record) => record.kind === 'event' && isOwn(record)),
-    ];
+    const kept = selectKept(records, windowStart, room);
     if (kept.length === 0) return;
 
     const key = await this.openKey();
@@ -318,6 +391,12 @@ class HelmSinkSession implements SinkSession {
     return {
       count: left.length,
       keptCount: left.filter((doc) => doc.get('deleteAfter') !== null).length,
+      earliestEnd: left.reduce<number | null>((earliest, doc) => {
+        const end = toEnd(doc.data());
+        return end === null || (earliest !== null && earliest <= end)
+          ? earliest
+          : end;
+      }, null),
     };
   }
 
