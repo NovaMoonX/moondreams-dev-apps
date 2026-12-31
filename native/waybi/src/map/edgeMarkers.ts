@@ -3,6 +3,8 @@
 // location. Clicking this pans the map over (smoothly, snapping) to viewing them."). Pure, so
 // `npm run pin-piles:check` runs it on Node.
 
+import { covers, reachOf } from './groupShape.ts';
+
 export type ScreenPoint = { id: string; x: number; y: number };
 /** The part of the map you can see: below the top row, above the sheet and the row riding on it. */
 export type Area = { left: number; top: number; right: number; bottom: number };
@@ -75,13 +77,25 @@ export function edgeMarkers(points: ScreenPoint[], area: Area, inset = EDGE_INSE
       groups.pop();
     }
   }
-  return groups.map((group) => {
+  const markerOf = (group: typeof out): EdgeMarker => {
     const mx = group.reduce((sum, one) => sum + one.point.x, 0) / group.length;
     const my = group.reduce((sum, one) => sum + one.point.y, 0) / group.length;
     const [x, y] = onEdge(area, mx, my, inset);
     const ids = group.map((one) => one.point.id);
     return { key: [...ids].sort().join(','), ids, x, y, angle: Math.atan2(my - cy, mx - cx) };
-  });
+  };
+  // A shape with every picture whole is wider than one marker, so two that would cover each other become one.
+  for (let i = 0; i < groups.length; i++) {
+    for (let j = i + 1; j < groups.length; j++) {
+      const [one, two] = [markerOf(groups[i]), markerOf(groups[j])];
+      if (!covers([one.x, one.y], reachOf(one.ids.length), [two.x, two.y], reachOf(two.ids.length))) continue;
+      groups[i] = [...groups[i], ...groups[j]];
+      groups.splice(j, 1);
+      i = -1;
+      break;
+    }
+  }
+  return groups.map(markerOf);
 }
 
 /** Room kept between an edge pill and the side of the map. */

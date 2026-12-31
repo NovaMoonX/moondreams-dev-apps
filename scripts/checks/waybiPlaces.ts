@@ -650,7 +650,7 @@ check(
     const wrapper = before.slice(before.lastIndexOf('<PinWithPlace'));
     assert.ok(
       before.includes('<PinWithPlace') &&
-        wrapper.includes('place={pilePlace}') &&
+        wrapper.includes('places={pilePlaces}') &&
         !wrapper.includes('</PinWithPlace>'),
       'the pile pin is not wrapped in PinWithPlace',
     );

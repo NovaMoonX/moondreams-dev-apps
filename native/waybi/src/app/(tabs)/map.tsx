@@ -66,19 +66,17 @@ import { useMyFix } from '@/map/useMyFix';
 import {
   type Box,
   faceOrder,
+  intoView,
   openByZoom,
-  PILL_HEIGHT_PT,
-  PIN_DRAWN_PT,
   PIN_TOUCH_PT,
   type Pile,
   type PilePin,
   pilesAt,
   pileTap,
-  pileWords,
   pinsClear,
+  PLACE_NAME_PT,
   ringSpots,
   stillOpen,
-  WORDS_FROM_ZOOM,
   worldPoint,
 } from '@/map/pinPiles';
 import { OpenInMapsSheet } from '@/map/OpenInMapsSheet';
@@ -103,13 +101,15 @@ import { somewhereNew } from '@/person/bellModel';
 import { PersonPage } from '@/person/PersonPage';
 import { useMyLivePause } from '@/live/useMyLivePause';
 import { useReceivedLog } from '@/tracking/useReceivedLog';
-import { YouRow } from '@/map/YouRow';
+import { YouInGroup, YouRow } from '@/map/YouRow';
 import { PermissionNudges } from '@/permissions/PermissionNudges';
 import { RequiredBanner, useRequiredBanner } from '@/permissions/RequiredBanner';
 import { NewsCard } from '@/news/NewsCard';
 import { useNewsCard } from '@/news/news';
 import { type Area, type EdgeMarker, edgeMarkers, pillCenter, visibleArea } from '@/map/edgeMarkers';
 import { FacesPill } from '@/map/FacesPill';
+import { GroupPage } from '@/map/GroupPage';
+import { groupShape, groupTitle, PIN_REACH, type Reach, reachOf } from '@/map/groupShape';
 import { MyPin } from '@/map/MyPin';
 import { pinPhotoState, useMapReadyForPins, usePhotosReady } from '@/map/photoReady';
 import { RefreshingPin } from '@/map/pinRefresh';
@@ -119,7 +119,7 @@ import { SharingGapCard } from '@/sharingGap/SharingGapCard';
 import { useSharingGap } from '@/sharingGap/useSharingGap';
 import { useTrialStay } from '@/places/trialStay';
 import { PlacesOnMap } from '@/places/PlacesOnMap';
-import { PlaceTab } from '@/places/parts';
+import { PlaceIcon, PlaceTab } from '@/places/parts';
 import { mapPlacesFor, placeHolding, type VisiblePlace } from '@/places/placeModel';
 import { DRAW_RANK, drawOrder, labelBelow } from '@/map/drawOrder';
 import { usePlaces } from '@/places/usePlaces';
@@ -902,14 +902,10 @@ export default function MapHome() {
   const [placesZoom, setPlacesZoom] = useState(PLACES_MIN_ZOOM);
   // Who stands in which of the map's places: each person with the smallest place that holds them, whose own icon then
   // goes under their pin (owner's pick D, Dec 25). Nothing while the map is too far out to show places.
-  const shownPlaces = placesInView ? mapPlacesFor(places, circle?.cid ?? null) : [];
+  const circleMapPlaces = mapPlacesFor(places, circle?.cid ?? null);
+  const shownPlaces = placesInView ? circleMapPlaces : [];
   const placeOf = (spot: { lat: number; lon: number }) => placeHolding({ lat: spot.lat, lng: spot.lon }, shownPlaces);
   const myPlace = mySpot ? placeOf(mySpot) : null;
-  const takenPlaces = new Set(
-    [...pinned.map((person) => placeOf(person.spot as LiveSpot)), myPlace]
-      .filter((place) => place !== null)
-      .map((place) => place.key),
-  );
   // The person whose pin was tapped: their pin is drawn on top with the place they're at (owner's pick D, Dec 25).
   const [tappedUid, setTappedUid] = useState<string | null>(null);
   const frameState = useRef(FRAME_START);
@@ -1007,7 +1003,8 @@ export default function MapHome() {
   // Dev builds only: which took the last tap, the map or a pin, for the pin-piles flow's on-screen dump.
   const [lastPress, setLastPress] = useState('no press');
   const pressPin = (person: Person) => {
-    setOpenKey(null);
+    // Someone in the opened group: everyone else there stays on the map, and Back returns to the group.
+    if (!tapped?.ids.includes(person.member.uid)) setOpenKey(null);
     setTappedUid(person.member.uid);
     if (__DEV__) setLastPress(`pin ${person.name ?? person.member.uid} at ${tapTime() % 100000}`);
     openPage(person);
@@ -1034,26 +1031,59 @@ export default function MapHome() {
   ];
   // Pins that were in a pile stay together a little longer (HOLD_PT), so a Live pin moving along the line between
   // together and apart doesn't make the pile split and join over and over.
-  const [heldPiles, setHeldPiles] = useState<string[]>([]);
-  // Each pill's measured width, so the pins clear check covers the whole pill.
-  const [pillWidths, setPillWidths] = useState<Record<string, number>>({});
-  const piles = pilesAt(pilePins, zoom, PIN_TOUCH_PT, heldPiles);
-  const pileKeys = piles.filter((pile) => pile.ids.length > 1).map((pile) => pile.key).join('|');
-  // Kept as the piles of the last render (React's pattern for state that follows what was drawn): it settles at once,
-  // since holding only keeps pins together that already were.
-  if (heldPiles.join('|') !== pileKeys) setHeldPiles(pileKeys ? pileKeys.split('|') : []);
+  // Worked out once for each set of spots and zoom, from the piles before (React's pattern for state that follows what
+  // was drawn), so a shape's own size can never have the map group people over and over.
+  const groupedFor = `${zoom}:${pilePins.map((pin) => `${pin.id}@${pin.lon},${pin.lat}`).join('|')}`;
+  const [grouped, setGrouped] = useState<{ for: string; piles: Pile[] }>({ for: '', piles: [] });
+  const piles =
+    grouped.for === groupedFor
+      ? grouped.piles
+      : pilesAt(pilePins, zoom, PIN_TOUCH_PT, grouped.piles.filter((pile) => pile.ids.length > 1).map((pile) => pile.key));
+  if (grouped.for !== groupedFor) setGrouped({ for: groupedFor, piles });
   // Zoomed in far enough, every pile opens out by itself; zooming back out past the lower line closes them again
   // (openByZoom). A tap on a pile at the very same spot opens it at once, at any zoom.
   const [zoomOpen, setZoomOpen] = useState(false);
   const tapped = stillOpen(openKey, piles);
+  // Once its people have gone their own ways it stays closed, even if they meet again.
+  if (openKey !== null && tapped === null) setOpenKey(null);
   const openPiles = piles.filter((pile) => pile.ids.length > 1 && (zoomOpen || pile.key === tapped?.key));
   const isOpen = (pile: Pile) => openPiles.some((open) => open.key === pile.key);
-  // Where the opened pile's people sit over the map, in points from the map's top left: their places on the ring,
-  // lifted together when the lowest would sit under the drawer, so nobody is covered (the dot stays on the real spot).
-  const [openPlaces, setOpenPlaces] = useState<{ id: string; key: string; x: number; y: number }[] | null>(null);
+  // The places a pile's people are in, the one most of them are in first. Each keeps its icon with them.
+  const placesOf = (pile: Pile, among = shownPlaces): VisiblePlace[] => {
+    const all = pile.ids.flatMap((id) => {
+      const spot = id === ME ? mySpot : byUid[id].spot;
+      const place = spot ? placeHolding({ lat: spot.lat, lng: spot.lon }, among) : null;
+      return place ? [place] : [];
+    });
+    const count = (key: string) => all.filter((place) => place.key === key).length;
+    return all.filter((place, i) => all.findIndex((other) => other.key === place.key) === i).sort((one, two) => count(two.key) - count(one.key));
+  };
+  // An opened group says its place however far out the map is.
+  const middleOf = (pile: Pile): VisiblePlace | null => placesOf(pile, circleMapPlaces)[0] ?? null;
+  // Places whose icon sits with people: under their pin or their group, or in the middle of an opened one. Every other
+  // place draws its own, moved just clear of anyone in its way (src/places/placeOverlap.ts).
+  const takenPlaces = new Set(piles.flatMap((pile) => (isOpen(pile) ? placesOf(pile).slice(0, 1) : placesOf(pile))).map((place) => place.key));
+  // Everyone's pin or shape as it sits on the map, with how far it reaches.
+  const onMap: { lat: number; lon: number; reach: Reach }[] = piles.flatMap((pile) => {
+    const [lon, lat] = pile.center;
+    if (pile.ids.length === 1 || !isOpen(pile)) {
+      const speed = pile.ids.length > 1 ? pileSpeed(pile) : pile.ids[0] === ME ? null : speedFor(byUid[pile.ids[0]]);
+      return [{ lat, lon, reach: reachOf(pile.ids.length, speed !== null || placesOf(pile).length > 0) }];
+    }
+    const place = middleOf(pile);
+    return [
+      ...Object.values(ringSpots(pile, zoom, place !== null)).map(([ringLon, ringLat]) => ({ lat: ringLat, lon: ringLon, reach: PIN_REACH })),
+      ...(place ? [{ lat, lon, reach: MIDDLE_REACH }] : []),
+    ];
+  });
+  // Where the opened pile's people sit over the map, in points from the map's top left: their places on the ring, moved
+  // together when some would sit under the drawer or past the side, so nobody is out of sight. The place they're at moves
+  // with them; a plain dot stays on the real spot.
+  type OpenGroup = { key: string; people: { id: string; x: number; y: number }[]; middle: { place: VisiblePlace; x: number; y: number } | null };
+  const [openPlaces, setOpenPlaces] = useState<OpenGroup[] | null>(null);
   const openRingKey =
     openPiles.length > 0
-      ? `${openPiles.map((pile) => pile.key).join('|')}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}`
+      ? `${openPiles.map((pile) => `${pile.key}@${pile.center.join(',')}/${middleOf(pile)?.key ?? ''}`).join('|')}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`
       : null;
   useEffect(() => {
     const map = mapRef.current;
@@ -1063,19 +1093,23 @@ export default function MapHome() {
     }
     let gone = false;
     // Above the sheet and the What's new card riding on it.
-    const sheetTop = areaHeight - sheetHeightAt(sheetIndex) - newsRoom;
+    const area = { left: 0, top: topCovered, right: mapSize.width, bottom: areaHeight - sheetHeightAt(sheetIndex) - newsRoom };
     Promise.all(
       openPiles.map((pile) => {
-        const ring = ringSpots(pile, zoom);
-        return Promise.all(pile.ids.map((id) => map.project(ring[id]))).then((points) => {
-          const lowest = Math.max(...points.map(([, y]) => y));
-          const lift = Math.max(0, lowest + OPEN_BUTTON_PT / 2 + 8 - sheetTop);
-          return pile.ids.map((id, i) => ({ id, key: pile.key, x: points[i][0], y: points[i][1] - lift }));
+        const place = middleOf(pile);
+        const ring = ringSpots(pile, zoom, place !== null);
+        return Promise.all([pile.center, ...pile.ids.map((id) => ring[id])].map((spot) => map.project(spot))).then(([middle, ...points]) => {
+          const [dx, dy] = intoView(points, area);
+          return {
+            key: pile.key,
+            people: pile.ids.map((id, i) => ({ id, x: points[i][0] + dx, y: points[i][1] + dy })),
+            middle: place ? { place, x: middle[0] + dx, y: middle[1] + dy } : null,
+          };
         });
       }),
     )
       .then((each) => {
-        if (!gone) setOpenPlaces(each.flat());
+        if (!gone) setOpenPlaces(each);
       })
       .catch(() => setOpenPlaces(null));
     return () => {
@@ -1084,7 +1118,42 @@ export default function MapHome() {
     // openRingKey stands for the pile, zoom, map position, size, drawer height and the What's new card.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRingKey]);
-
+  // A place on the map opens its own page (Nova, Dec 31), and Back brings the map back as it was, since this screen stays
+  // under it. Someone who can see a place but not change it gets the same page without those buttons.
+  const openPlace = (place: VisiblePlace) => router.push({ pathname: '/places/[key]', params: { key: place.key } });
+  // The place shown with the person just tapped is drawn into their pin, which takes one tap for all of it, so its icon
+  // and its name each get a button of their own over it.
+  const tappedPin = tappedUid !== null && piles.some((pile) => pile.ids.length === 1 && pile.ids[0] === tappedUid) ? byUid[tappedUid] : undefined;
+  const tappedSpot = tappedPin?.spot ?? null;
+  const tappedPlace = tappedSpot ? placeOf(tappedSpot) : null;
+  const isLabelBelow =
+    tappedSpot !== null &&
+    labelBelow(
+      { lat: tappedSpot.lat, lng: tappedSpot.lon },
+      pilePins.filter((other) => other.id !== tappedUid).map((other) => ({ lat: other.lat, lng: other.lon })),
+      zoom,
+    );
+  const [tappedAt, setTappedAt] = useState<[number, number] | null>(null);
+  const tappedKey = tappedSpot && tappedPlace ? `${tappedUid}@${tappedSpot.lon},${tappedSpot.lat}:${zoom}:${mapMoved}:${mapSize.width}x${mapSize.height}` : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (tappedKey === null || !tappedSpot || !map) {
+      setTappedAt(null);
+      return;
+    }
+    let gone = false;
+    map
+      .project([tappedSpot.lon, tappedSpot.lat])
+      .then(([x, y]) => {
+        if (!gone) setTappedAt([x, y]);
+      })
+      .catch(() => setTappedAt(null));
+    return () => {
+      gone = true;
+    };
+    // tappedKey stands for who, where they are, and the map's position and size.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tappedKey]);
 
   // Dev builds only: where a tapped pile's pins should land, so a screens flow can check they are apart and above the
   // sheet (the Mac, Dec 25: they landed under its top edge, still touching).
@@ -1105,13 +1174,13 @@ export default function MapHome() {
     const map = mapRef.current;
     if (!map || !screenRef.current) return setPinPoints("the map isn't connected to the probe (mapRef is empty)");
     const uidOf = (id: string) => (id === ME ? (uid ?? ME) : id);
-    const spots: { label: string; at: [number, number]; uids: string[]; width?: number }[] = piles.flatMap((pile) => {
+    const spots: { label: string; at: [number, number]; uids: string[]; width?: number; height?: number }[] = piles.flatMap((pile) => {
       const label = (id: string) => (id === ME ? 'me' : (byUid[id]?.name ?? id));
       if (pile.ids.length > 1 && isOpen(pile)) {
-        const ring = ringSpots(pile, zoom);
+        const ring = ringSpots(pile, zoom, middleOf(pile) !== null);
         return pile.ids.map((id) => ({ label: label(id), at: ring[id], uids: [uidOf(id)] }));
       }
-      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf), width: pillWidths[pile.key] }];
+      if (pile.ids.length > 1) return [{ label: 'pile', at: pile.center, uids: pile.ids.map(uidOf), width: groupShape(pile.ids.length).width, height: groupShape(pile.ids.length).height }];
       return [{ label: label(pile.ids[0]), at: pile.center, uids: [uidOf(pile.ids[0])] }];
     });
     const boxOf = (ref: { current: { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null }) =>
@@ -1138,7 +1207,7 @@ export default function MapHome() {
             { name: 'credit', box: inMap(credit) },
             { name: 'whats-new', box: inMap(news) },
           ].filter((cover): cover is { name: string; box: Box } => cover.box !== null);
-          const named = points.map(([x, y], i) => ({ label: spots[i].label, x, y, width: spots[i].width }));
+          const named = points.map(([x, y], i) => ({ label: spots[i].label, x, y, width: spots[i].width, height: spots[i].height }));
           // A spot on the map with no pin, for a tap that should close a pile: on the side away from the pile, at the
           // pile's height, and clear of everything over the map.
           const pile = piles.find((candidate) => candidate.ids.length > 1);
@@ -1185,10 +1254,14 @@ export default function MapHome() {
         .catch(() => setPinPoints('could not read'));
     });
   };
+  // Whether the map keeps the person whose page is open in view as they move (below).
+  const following = useRef(false);
+  // Where the list rested when a page took its place, so closing the page puts it back there.
+  const listIndex = useRef(1);
   const tapPile = (pile: Pile) => {
     const tap = pileTap(pile, pilePins, zoom);
     if (__DEV__ && tap.kind === 'open') {
-      const ring = Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => worldPoint(lon, lat, zoom));
+      const ring = Object.values(ringSpots(pile, zoom, middleOf(pile) !== null)).map(([lon, lat]) => worldPoint(lon, lat, zoom));
       const level = ring.length === 2 && Math.abs(ring[0][1] - ring[1][1]) < 1 ? 'yes' : 'no';
       setLastSpread(`opened side-by-side:${level}`);
     }
@@ -1204,6 +1277,10 @@ export default function MapHome() {
         justOpened.current = false;
       }, 400);
       setOpenKey(tap.key);
+      if (openUid === null && !tapped) listIndex.current = sheetIndex;
+      following.current = false;
+      setOpenUid(null);
+      sheet.current?.snapToIndex(1);
     } else {
       // Centered in the part of the map above the sheet, so the pins don't land under its top edge (the Mac, Dec 25).
       camera.current?.flyTo({ center: tap.center, zoom: tap.zoom, padding: paddingAt(sheetIndex), duration: 600 });
@@ -1212,17 +1289,14 @@ export default function MapHome() {
 
   // The map keeps the person whose page is open in view as they move, and goes to them when their spot comes in after
   // the page opened, until the viewer moves the map or asks for their own spot. A tap on them takes it back.
-  const following = useRef(false);
   const openLat = openPerson?.spot?.lat ?? null;
   const openLon = openPerson?.spot?.lon ?? null;
   useEffect(() => {
     if (following.current && openLat !== null && openLon !== null) flyTo({ lat: openLat, lon: openLon });
   }, [openUid, openLat, openLon, flyTo]);
 
-  // Where the list rested when someone's page took its place, so closing the page puts it back there.
-  const listIndex = useRef(1);
   const openPage = (person: Person) => {
-    if (openUid === null) listIndex.current = sheetIndex;
+    if (openUid === null && !tapped) listIndex.current = sheetIndex;
     following.current = true;
     // The circle on show stays the one they were opened from, even if another now sorts first.
     if (circle) setPickedCid(circle.cid);
@@ -1231,9 +1305,18 @@ export default function MapHome() {
     if (person.member.uid === openUid && person.spot) flyTo(person.spot);
     sheet.current?.snapToIndex(1);
   };
+  const isGroupOpen = tapped !== null;
   const closePage = useCallback(() => {
     following.current = false;
     setOpenUid(null);
+    // Opened from a group: the group is next, and says its own name.
+    if (isGroupOpen) return;
+    sheet.current?.snapToIndex(listIndex.current);
+    AccessibilityInfo.announceForAccessibility(circleName);
+  }, [circleName, isGroupOpen]);
+  const closeGroup = useCallback(() => {
+    setOpenKey(null);
+    setTappedUid(null);
     sheet.current?.snapToIndex(listIndex.current);
     AccessibilityInfo.announceForAccessibility(circleName);
   }, [circleName]);
@@ -1267,7 +1350,6 @@ export default function MapHome() {
     topCovered,
     bottomCovered: sheetHeightAt(sheetIndex) + RIDE_HEIGHT + newsRoom,
   });
-  const [edgeWidths, setEdgeWidths] = useState<Record<string, number>>({});
   // The pins on show, with the room kept above (the "You" tag) and below (a place's icon): an edge pill keeps clear of
   // them, so it never covers a person or the place they're at (OnePlus 12, #2029: Kai's pill sat on your Home icon).
   const [pinBoxes, setPinBoxes] = useState<Area[]>([]);
@@ -1286,7 +1368,7 @@ export default function MapHome() {
   };
   const edgeKey = `${pinned
     .map((person) => `${person.member.uid}@${(person.spot as LiveSpot).lat},${(person.spot as LiveSpot).lon}`)
-    .join('|')}:${mySpot ? `${mySpot.lat},${mySpot.lon}` : '-'}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}`;
+    .join('|')}:${mySpot ? `${mySpot.lat},${mySpot.lon}` : '-'}:${mapMoved}:${mapSize.width}x${mapSize.height}:${sheetIndex}:${newsRoom}:${middleHeight}:${topCovered}:${openPiles.map((pile) => pile.key).join('/')}`;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapStarted || pinned.length === 0) {
@@ -1296,18 +1378,19 @@ export default function MapHome() {
     }
     let gone = false;
     const area = edgeArea;
-    // Your own pin counts as a pin on show (never as an edge marker): its spot is projected last.
-    const spots = [...pinned.map((person) => person.spot as LiveSpot), ...(mySpot ? [mySpot] : [])];
-    Promise.all(spots.map((spot) => map.project([spot.lon, spot.lat])))
-      .then((all) => {
+    Promise.all([
+      Promise.all(pinned.map((person) => map.project([(person.spot as LiveSpot).lon, (person.spot as LiveSpot).lat]))),
+      Promise.all(onMap.map(({ lon, lat }) => map.project([lon, lat]))),
+    ])
+      .then(([points, shapes]) => {
         if (gone) return;
-        const points = all.slice(0, pinned.length);
         setEdges(edgeMarkers(points.map(([x, y], i) => ({ id: pinned[i].member.uid, x, y })), area));
-        const half = PIN_DRAWN_PT / 2;
         setPinBoxes(
-          all
-            .filter(([x, y]) => x >= area.left && x <= area.right && y >= area.top && y <= area.bottom)
-            .map(([x, y]) => ({ left: x - half, right: x + half, top: y - half - PIN_ROOM_PT, bottom: y + half + PIN_ROOM_PT })),
+          shapes.flatMap(([x, y], i) => {
+            const { side, up, down } = onMap[i].reach;
+            if (x < area.left || x > area.right || y < area.top || y > area.bottom) return [];
+            return [{ left: x - side - PIN_EDGE_PT, right: x + side + PIN_EDGE_PT, top: y - up - PIN_ROOM_PT, bottom: y + down + PIN_EDGE_PT }];
+          }),
         );
       })
       .catch(() => {
@@ -1340,19 +1423,56 @@ export default function MapHome() {
     if (frame?.kind === 'fit') camera.current?.fitBounds(frame.bounds, { padding: frame.padding, duration });
     else if (frame) camera.current?.flyTo({ center: frame.center, zoom: frame.zoom, padding: frame.padding, duration });
   };
-  // Back closes someone's page, then folds an opened-up list down, before it leaves the map; only while the map is the
-  // tab in front.
+  // Back closes someone's page, then the opened group, then folds an opened-up list down, before it leaves the map; only
+  // while the map is the tab in front.
   const pageOpen = openPerson !== null;
   useFocusEffect(
     useCallback(() => {
-      if (!pageOpen && sheetIndex < TOP_SNAP) return;
+      if (!pageOpen && !isGroupOpen && sheetIndex < TOP_SNAP) return;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         if (pageOpen) closePage();
+        else if (isGroupOpen) closeGroup();
         else sheet.current?.snapToIndex(1);
         return true;
       });
       return () => subscription.remove();
-    }, [sheetIndex, pageOpen, closePage]),
+    }, [sheetIndex, pageOpen, isGroupOpen, closePage, closeGroup]),
+  );
+
+  // What the opened group's page says: the place they're at with its address, or who they are and where. A row then says
+  // where only for someone who is somewhere else.
+  const groupPlace = tapped ? middleOf(tapped) : null;
+  const groupWords = tapped?.ids.filter((id) => id !== ME).map((id) => whereOnly(byUid[id])).find((words) => words !== null) ?? null;
+  const group = {
+    title: groupPlace?.name ?? groupTitle((tapped?.ids ?? []).map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)))),
+    where: groupPlace ? groupPlace.address || null : groupWords,
+    isWhere: (person: Person) =>
+      groupPlace
+        ? person.spot !== null && placeHolding({ lat: person.spot.lat, lng: person.spot.lon }, circleMapPlaces)?.key === groupPlace.key
+        : whereOnly(person) === groupWords,
+  };
+  const personRow = (person: Person, isWhereKnown = false) => (
+    <PersonRow
+      key={person.member.uid}
+      uid={person.member.uid}
+      name={person.name}
+      photo={photos[person.member.uid] ?? null}
+      level={person.member.level}
+      freshness={person.freshness}
+      spotMs={person.spotMs}
+      breakUntil={person.member.breakUntil}
+      loading={person.loading}
+      failed={person.failed}
+      nowMs={serverNow}
+      onPress={() => openPage(person)}
+      onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
+      liveLine={person.liveLine}
+      saving={person.saving}
+      whereLine={person.where}
+      isWhereKnown={isWhereKnown}
+      spokenSpeed={spokenFor(speedFor(person))}
+      onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
+    />
   );
 
   // Leaving the map tab closes its sheets, so the circle chip opens the picker again on the way back: the sheet
@@ -1493,12 +1613,8 @@ export default function MapHome() {
                 cid={circle?.cid ?? null}
                 pinsKey={pinsKey}
                 taken={takenPlaces}
-                // Where pins actually sit: a pile's spot, or each pin of an opened pile on its ring.
-                people={piles.flatMap((pile) =>
-                  pile.ids.length > 1 && isOpen(pile)
-                    ? Object.values(ringSpots(pile, zoom)).map(([lon, lat]) => ({ lon, lat }))
-                    : [{ lon: pile.center[0], lat: pile.center[1] }],
-                )}
+                inTheWay={onMap}
+                onOpen={openPlace}
                 zoom={placesZoom}
               />
             ) : null}
@@ -1509,7 +1625,8 @@ export default function MapHome() {
               if (pile.ids.length === 1 || isOpen(pile)) {
                 const ring = pile.ids.length === 1 ? null : ringSpots(pile, zoom);
                 return [
-                  ...(ring
+                  // At a place its icon and name take the middle, as buttons over the map (below); anywhere else a dot does.
+                  ...(ring && middleOf(pile) === null
                     ? [
                         <ViewAnnotation
                           key={`pile-spot:${pile.key}${pinsKey}`}
@@ -1540,7 +1657,7 @@ export default function MapHome() {
                           lookKey={`me${pinsKey}:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}:${myPlace?.key ?? ''}`}
                           onPress={pressMe}
                         >
-                          <PinWithPlace place={myPlace}>
+                          <PinWithPlace places={myPlace ? [myPlace] : []}>
                             <View accessible accessibilityLabel={myPlace ? `You, at ${myPlace.name}` : 'You, your spot on the map'}>
                               <MyPin uid={user?.uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
                             </View>
@@ -1553,13 +1670,7 @@ export default function MapHome() {
                     const place = placeOf(spot);
                     const isTapped = person.member.uid === tappedUid && place !== null;
                     // The tapped pin's label goes below it when another pin would be under the label above.
-                    const below =
-                      isTapped &&
-                      labelBelow(
-                        { lat: spot.lat, lng: spot.lon },
-                        pilePins.filter((other) => other.id !== person.member.uid).map((other) => ({ lat: other.lat, lng: other.lon })),
-                        zoom,
-                      );
+                    const below = isTapped && isLabelBelow;
                     const mps = speedFor(person);
                     return (
                       <LiveDotPin
@@ -1571,7 +1682,7 @@ export default function MapHome() {
                         onPress={() => pressPin(person)}
                       >
                         <PinWithPlace
-                          place={place}
+                          places={place ? [place] : []}
                           label={isTapped ? (below ? 'below' : 'above') : null}
                           speed={mps === null ? null : formatSpeed(mps, units)}
                           isSpeedAbove={mps !== null && markAbove({ lat: spot.lat, lon: spot.lon }, pilePins.filter((other) => other.id !== id), zoom)}
@@ -1593,26 +1704,23 @@ export default function MapHome() {
                   }),
                 ];
               }
-              // A pile: a white pill with everyone's faces, Live first and you last, up to four, then "+N"; closer in it also
-              // says who is there (src/map/pinPiles.ts). A tap zooms in until it opens, or opens it at once where
-              // zooming can't pull them apart.
+              // A group: everyone's picture whole, side by side in one white shape, Live first and you last
+              // (src/map/groupShape.ts). A tap zooms in until it comes apart, or opens it at once where zooming can't.
               const order = faceOrder(pile.ids, (id) => byUid[id]?.freshness === 'live', ME);
               const shown = order;
               const names = order.map((id) => (id === ME ? 'you' : (byUid[id]?.name ?? UNNAMED)));
-              const words = zoom >= WORDS_FROM_ZOOM ? pileWords(names) : null;
-              // A pile at a place keeps that place's icon tucked under it, as one pin would (pick D): the place's own
-              // icon is hidden while people are there, so without it the place would vanish under the pile.
-              const pilePlace = placeOf({ lat: pile.center[1], lon: pile.center[0] });
+              // Every place they're at keeps its icon, tucked under them, as one pin's does (pick D).
+              const pilePlaces = placesOf(pile);
               const together = pileSpeed(pile);
               return (
                 <RefreshingPin
-                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook({ ...byUid[id], photo: pinPhotoState(photos[id] ?? null, readyPhotos, pinsReady) }) : `me:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`)).join('|')}:${words ?? ''}:${pilePlace?.key ?? ''}`}
+                  key={`pile:${pile.key}${pinsKey}:${shown.map((id) => (byUid[id] ? pinLook({ ...byUid[id], photo: pinPhotoState(photos[id] ?? null, readyPhotos, pinsReady) }) : `me:${pinPhotoState(myPhoto, readyPhotos, pinsReady)}`)).join('|')}:${pilePlaces.map((place) => place.key).join(',')}`}
                   id={`pile:${pile.key}`}
                   lngLat={pile.center}
                   onPress={() => tapPile(pile)}
                 >
                   <PinWithPlace
-                    place={pilePlace}
+                    places={pilePlaces}
                     speed={together === null ? null : formatSpeed(together, units)}
                     isSpeedAbove={
                       together !== null &&
@@ -1623,21 +1731,16 @@ export default function MapHome() {
                       testID='pin-pile'
                       collapsable={false}
                       accessibilityRole='button'
-                      accessibilityLabel={`${pile.ids.length} people here${pilePlace ? `, at ${pilePlace.name}` : ''}${spokenFor(together)}: ${listNames(names)}. Tap to see each one.`}
+                      accessibilityLabel={`${pile.ids.length} people here${pilePlaces.length > 0 ? `, at ${listNames(pilePlaces.map((place) => place.name))}` : ''}${spokenFor(together)}: ${listNames(names)}. Tap to see each one.`}
                       style={styles.pileTouch}
-                      onLayout={(event) => {
-                        const width = Math.round(event.nativeEvent.layout.width);
-                        setPillWidths((all) => (all[pile.key] === width ? all : { ...all, [pile.key]: width }));
-                      }}
                     >
                       <FacesPill
                         faces={shown.map((id) => {
                           const person = byUid[id];
                           return person
-                            ? { uid: person.member.uid, name: person.name, photo: photos[person.member.uid] ?? null, live: person.freshness === 'live', faded: false }
-                            : { uid: user?.uid ?? '', name: user ? memberName(user) : null, photo: myPhoto, live: false, faded: false };
+                            ? { uid: person.member.uid, name: person.name, photo: photos[person.member.uid] ?? null, live: person.freshness === 'live' }
+                            : { uid: user?.uid ?? '', name: user ? memberName(user) : null, photo: myPhoto, live: false };
                         })}
-                        words={words}
                       />
                     </View>
                   </PinWithPlace>
@@ -1651,7 +1754,32 @@ export default function MapHome() {
         {/* The opened pile's people, as ordinary buttons over the map at their places on the ring (openPlaces). */}
         {mapStarted && openPiles.length > 0 && openPlaces ? (
           <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
-            {openPlaces.map(({ id, key, x, y }) => {
+            {openPlaces.map(({ key, middle, people: inGroup }) =>
+              middle ? (
+                <Pressable
+                  key={`middle:${key}`}
+                  testID='group-place'
+                  accessibilityRole='button'
+                  accessibilityLabel={`${middle.place.name}, open the place`}
+                  onPress={() => openPlace(middle.place)}
+                  className='absolute items-center'
+                  style={{ left: middle.x - PLACE_NAME_PT.ring / 2, top: middle.y - MIDDLE_REACH.up, width: PLACE_NAME_PT.ring }}
+                >
+                  <View className='border-popover rounded-[12px] border-2'>
+                    <PlaceIcon kind={middle.place.kind} size={32} />
+                  </View>
+                  <View
+                    className='bg-popover border-border -mt-1 rounded-xl border px-2.5 py-1'
+                    style={{ maxWidth: inGroup.length === 2 ? PLACE_NAME_PT.pair : PLACE_NAME_PT.ring }}
+                  >
+                    <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className='text-foreground font-sans-bold text-sm'>
+                      {middle.place.name}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null,
+            )}
+            {openPlaces.flatMap(({ key, people: inGroup }) => inGroup.map((one) => ({ ...one, key }))).map(({ id, key, x, y }) => {
               const person = id === ME ? null : byUid[id];
               if (id !== ME && !person) return null;
               return (
@@ -1681,6 +1809,21 @@ export default function MapHome() {
             })}
           </View>
         ) : null}
+        {/* The place shown with the person just tapped: its icon and its name each open it. */}
+        {mapStarted && tappedAt && tappedPlace ? (
+          <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
+            {TAPPED_PLACE_BOXES[isLabelBelow ? 'below' : 'above'].map((box, i) => (
+              <Pressable
+                key={box.top}
+                testID={i === 0 ? 'tapped-place' : 'tapped-place-icon'}
+                accessibilityRole='button'
+                accessibilityLabel={`${tappedPlace.name}, open the place`}
+                onPress={() => openPlace(tappedPlace)}
+                style={[styles.tappedPlace, { width: box.width, height: box.height, left: tappedAt[0] - box.width / 2, top: tappedAt[1] + box.top }]}
+              />
+            ))}
+          </View>
+        ) : null}
         {/* People off the map, at its edge (edges): the same pill as people at one spot, with an arrow toward them. */}
         {mapStarted && edges.length > 0 ? (
           <View pointerEvents='box-none' style={StyleSheet.absoluteFill}>
@@ -1689,35 +1832,31 @@ export default function MapHome() {
               // Gone from the map since the edges were worked out: no empty pill, with its arrow, for a moment.
               if (people.length === 0) return null;
               const order = faceOrder(people.map((person) => person.member.uid), (id) => byUid[id]?.freshness === 'live', ME);
-              const width = edgeWidths[marker.key] ?? PILL_HEIGHT_PT;
+              const { width, height } = groupShape(people.length);
+              const slot = Math.max(48, height);
               const cos = Math.cos(marker.angle);
               const sin = Math.sin(marker.angle);
               // The arrow touches the pill where the line from its middle along the arrow leaves it, pointing out.
-              const at = pillCenter(marker, { width, height: PILL_HEIGHT_PT }, edgeArea, undefined, [
+              const at = pillCenter(marker, { width, height }, edgeArea, undefined, [
                 sideColumn,
                 ...(showsEveryone && everyoneAbove ? [everyoneBox] : []),
                 ...pinBoxes,
               ]);
-              const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? PILL_HEIGHT_PT / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
+              const reach = Math.min(Math.abs(cos) > 1e-6 ? width / 2 / Math.abs(cos) : Infinity, Math.abs(sin) > 1e-6 ? height / 2 / Math.abs(sin) : Infinity) + ARROW_TOUCH_PT;
               return (
-                <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - 24 }]}>
+                <View key={marker.key} pointerEvents='box-none' style={[styles.edgeSlot, { left: at.x - 120, top: at.y - slot / 2, height: slot }]}>
                   <Pressable
                     testID={`edge-${marker.key}`}
                     accessibilityRole='button'
                     accessibilityLabel={`${listNames(people.map((person) => person.name ?? UNNAMED))}, off the map. Go to ${people.length > 1 ? 'them' : 'them on the map'}`}
                     onPress={() => goToEdge(marker)}
                     style={styles.edgeTouch}
-                    onLayout={(event) => {
-                      const measured = Math.round(event.nativeEvent.layout.width);
-                      setEdgeWidths((all) => (all[marker.key] === measured ? all : { ...all, [marker.key]: measured }));
-                    }}
                   >
                     <FacesPill
                       faces={order.map((id) => {
                         const person = byUid[id];
-                        return { uid: id, name: person.name, photo: photos[id] ?? null, live: person.freshness === 'live', faded: false };
+                        return { uid: id, name: person.name, photo: photos[id] ?? null, live: person.freshness === 'live' };
                       })}
-                      words={zoom >= WORDS_FROM_ZOOM || mapSize.width >= 600 ? pileWords(order.map((id) => byUid[id]?.name ?? UNNAMED)) : null}
                     />
                   </Pressable>
                   <View
@@ -2011,6 +2150,19 @@ export default function MapHome() {
                 }}
               />
             </BottomSheetScrollView>
+          ) : tapped ? (
+            <BottomSheetScrollView key={`group:${openKey}`} contentContainerStyle={[styles.list, styles.page]} {...scrollProps}>
+              <GroupPage title={group.title} where={group.where} onBack={closeGroup}>
+                {faceOrder(tapped.ids, (id) => byUid[id]?.freshness === 'live', ME).map((id) => {
+                  const person = byUid[id];
+                  return id === ME ? (
+                    <YouInGroup key={ME} uid={uid ?? ''} name={user ? memberName(user) : null} photo={myPhoto} />
+                  ) : person ? (
+                    personRow(person, group.isWhere(person))
+                  ) : null;
+                })}
+              </GroupPage>
+            </BottomSheetScrollView>
           ) : (
             <BottomSheetFlatList
               data={people}
@@ -2108,27 +2260,7 @@ export default function MapHome() {
                   </View>
                 ) : undefined
               }
-              renderItem={({ item: person }: { item: Person }) => (
-                <PersonRow
-                  uid={person.member.uid}
-                  name={person.name}
-                  photo={photos[person.member.uid] ?? null}
-                  level={person.member.level}
-                  freshness={person.freshness}
-                  spotMs={person.spotMs}
-                  breakUntil={person.member.breakUntil}
-                  loading={person.loading}
-                  failed={person.failed}
-                  nowMs={serverNow}
-                  onPress={() => openPage(person)}
-                  onOpenInMaps={person.spot ? () => setMapsFor({ uid: person.member.uid, isOpen: true }) : undefined}
-                  liveLine={person.liveLine}
-                  saving={person.saving}
-                  whereLine={person.where}
-                  spokenSpeed={spokenFor(speedFor(person))}
-                  onExplainLive={person.slowed ? () => setExplainingSlowed(true) : undefined}
-                />
-              )}
+              renderItem={({ item: person }: { item: Person }) => personRow(person)}
             />
           )}
           <ScrollFade fade={fade} on='sheet' />
@@ -2197,7 +2329,7 @@ const styles = StyleSheet.create({
   probe: { position: 'absolute', left: 0, top: 0, fontSize: 2, lineHeight: 3, opacity: 0.02 },
   // The pill's touch area is at least 48pt tall (Nova's rule for anything tapped).
   // An edge marker's slot: wide enough for any pill, centered on the marker's spot; the arrow sits on top.
-  edgeSlot: { position: 'absolute', width: 240, height: 48, alignItems: 'center', justifyContent: 'center' },
+  edgeSlot: { position: 'absolute', width: 240, alignItems: 'center', justifyContent: 'center' },
   edgeTouch: { minHeight: 48, justifyContent: 'center' },
   // A small solid arrow pointing east before it's turned toward them (a CSS triangle: no dashes, no picture).
   edgeArrow: {
@@ -2211,7 +2343,8 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
     borderLeftColor: '#1E1A26',
   },
-  pileTouch: { paddingVertical: (48 - PILL_HEIGHT_PT) / 2, alignItems: 'center' },
+  pileTouch: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  tappedPlace: { position: 'absolute' },
   pileButton: { position: 'absolute', width: OPEN_BUTTON_PT, height: OPEN_BUTTON_PT, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   probeButton: { position: 'absolute', left: 0, top: 0, width: 8, height: 8, opacity: 0.02 },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 },
@@ -2245,13 +2378,14 @@ const styles = StyleSheet.create({
  * How fast they go sits beside the place's icon, or above the pin when someone else's pin is right below.
  */
 function PinWithPlace({
-  place,
+  places,
   label = null,
   speed = null,
   isSpeedAbove = false,
   children,
 }: {
-  place: VisiblePlace | null;
+  /** The places they're at: one for a person, more for a group spread over places side by side. */
+  places: VisiblePlace[];
   label?: 'above' | 'below' | null;
   speed?: string | null;
   isSpeedAbove?: boolean;
@@ -2259,6 +2393,7 @@ function PinWithPlace({
 }) {
   const { fontScale } = useWindowDimensions();
   // Always the same views around the picture, so it is never made again as they start and stop moving.
+  const place = places[0] ?? null;
   const tag = place ? (
     <View testID='map-place-label' className='bg-popover border-border max-w-[200px] rounded-xl border px-3 py-1.5'>
       <Text numberOfLines={1} className='text-foreground font-sans-bold text-sm'>
@@ -2281,7 +2416,9 @@ function PinWithPlace({
       {children}
       <View className='items-center' style={{ height: room }}>
         <View className='flex-row items-start gap-1' style={{ height: under }}>
-          {place ? <PlaceTab kind={place.kind} /> : null}
+          {places.map((one) => (
+            <PlaceTab key={one.key} kind={one.kind} />
+          ))}
           {mark && !goesAbove ? <View style={{ marginTop: -MARK_TUCK_PT }}>{mark}</View> : null}
         </View>
         {label === 'below' ? tag : null}
@@ -2290,13 +2427,25 @@ function PinWithPlace({
   );
 }
 
-/** Room an edge pill keeps above and below a pin on show: the "You" tag above, a place's icon below. */
-const PIN_ROOM_PT = 22;
+/** Room an edge pill keeps above a pin on show, for the "You" tag. */
+const PIN_ROOM_PT = 25;
+/** And on its other sides: the pin's border. */
+const PIN_EDGE_PT = 3;
+/** What a place's icon and name cover in the middle of an opened group. */
+const MIDDLE_REACH: Reach = { side: PLACE_NAME_PT.ring / 2, up: 18, down: 46 };
 
 /** The height the tucked-in place icon adds under a pin, matched above so the pin stays on its spot. */
 const TAB_SPACE = 16;
 /** The height kept for a tapped pin's label, above and below alike. */
 const LABEL_SPACE = 44;
+/** What takes a tap on a tapped pin's place, from the pin's middle: its name above and its icon under it, or both under it. */
+const TAPPED_PLACE_BOXES = {
+  above: [
+    { top: -68, width: 128, height: 48 },
+    { top: 20, width: 48, height: 48 },
+  ],
+  below: [{ top: 20, width: 128, height: 60 }],
+} as const;
 
 /**
  * Where a tapped pile's pins land on screen once the camera has flown to `center` at `zoom` with `pad`: whether every

@@ -4,7 +4,7 @@
 Android draws map pins as pictures Maestro can't read (Nova's empty pin and the Mac's blank white discs, Dec 25), so
 this looks at the pixels where the map puts the pins: the map centers one spot at 50% across and 27% down
 (src/map/frame.ts), which is where a pile sits. Measures, in a box around that point:
-  dark:  pixels darker than the map ever is (a pin's initial, a pile's count), at least a few hundred for a pin.
+  dark:  pixels darker than the map ever is (a pin's initial), at least a few hundred for a pin.
   white: the share of the pin's middle that is plain white (a blank disc is nearly all white).
   diff:  pixels that changed from the picture before (a photo arriving, a pile opening, the map zooming).
 Prints every number so the limits can be set from real runs. Usage: checkPinPixels.py <screens dir> <mode>
@@ -66,7 +66,7 @@ def need(cond, text):
 
 
 if steps["01"]:
-    need(dark(box(steps["01"])) >= 700, "01: no initial and count where you and Kai share a spot")
+    need(dark(box(steps["01"])) >= 700, "01: no initials where you and Kai share a spot")
 if steps["01"] and steps["02"]:
     d = diff(steps["01"], steps["02"])
     print(f"pin-looks 01 to 02 (photos arrive): {d} pixels changed")
@@ -76,7 +76,7 @@ if steps["02"] and steps["03"]:
     print(f"pin-looks 02 to 03 (pile opened): {d} pixels changed")
     need(d >= 1500, "03: the pile didn't open when tapped")
 if steps["04"]:
-    need(dark(box(steps["04"])) >= 500, "04: no count where you and Kai are close together")
+    need(dark(box(steps["04"])) >= 500, "04: no initials where you and Kai are close together")
 if steps["04"] and steps["05"]:
     d = diff(steps["04"], steps["05"])
     print(f"pin-looks 04 to 05 (zoomed apart): {d} pixels changed")

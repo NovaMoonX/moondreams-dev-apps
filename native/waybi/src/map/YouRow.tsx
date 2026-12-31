@@ -48,3 +48,13 @@ export function YouRow({ uid, name, photo, freshness, spotMs, nowMs, where, onPr
     </Pressable>
   );
 }
+
+/** You among the people of an opened group (src/map/GroupPage.tsx): the map already shows you there, so no tap. */
+export function YouInGroup({ uid, name, photo }: Pick<Props, 'uid' | 'name' | 'photo'>) {
+  return (
+    <View testID='you-in-group' accessible accessibilityLabel='You' className='min-h-16 flex-row items-center gap-3.5 py-2'>
+      <PersonPicture uid={uid} name={name} photo={photo} />
+      <Text className='font-sans-extrabold text-foreground text-base'>You</Text>
+    </View>
+  );
+}

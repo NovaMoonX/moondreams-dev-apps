@@ -121,6 +121,8 @@ type RowProps = PersonStatus & {
   saving?: boolean;
   /** How fast they go, for a screen reader only: it's on their picture on the map, which one can't reach on Android. */
   spokenSpeed?: string;
+  /** The heading above already says where they are, so the row doesn't say it again (a screen reader still hears it). */
+  isWhereKnown?: boolean;
   /** Opens their page (src/person/PersonPage.tsx). */
   onPress?: () => void;
   /** Offered only while the viewer can see the person's spot: opens it in the phone's own map app. */
@@ -129,7 +131,7 @@ type RowProps = PersonStatus & {
   onExplainLive?: () => void;
 };
 
-type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'saving' | 'spokenSpeed' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
+type Status = Omit<RowProps, 'uid' | 'name' | 'photo' | 'saving' | 'spokenSpeed' | 'isWhereKnown' | 'onPress' | 'onOpenInMaps' | 'onExplainLive'>;
 
 /** The line under someone's name, with this phone's clock (`detailLine`, src/person/personLine.ts). */
 export const personLine = (status: PersonStatus, nowMs: number) =>
@@ -148,12 +150,12 @@ function spokenDetail(status: Status, detail: string) {
 }
 
 /** One person in the map's list: avatar, name, what their spot says, and how fresh it is. */
-export function PersonRow({ uid, name, photo = null, saving = false, spokenSpeed = '', onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
+export function PersonRow({ uid, name, photo = null, saving = false, spokenSpeed = '', isWhereKnown = false, onPress, onOpenInMaps, onExplainLive, ...status }: RowProps) {
   const detail = personLine(status, status.nowMs);
   const { fontScale } = useWindowDimensions();
   // At larger text the freshness ("Just now") goes under the lines, not beside them: beside them, with the Live slowed
   // info and the maps buttons, it left "Live slowed: their battery is low" a word a line (#2022's run, OnePlus 12).
-  const stacked = fontScale > 1.15;
+  const stacked = fontScale > 1.15 || isWhereKnown;
   const badge = <FreshnessBadge freshness={status.freshness} spotMs={status.spotMs} nowMs={status.nowMs} />;
   const shownName = name ?? UNNAMED;
   const iconColor = String(useCSSVariable('--color-muted-foreground') ?? '');
@@ -177,7 +179,7 @@ export function PersonRow({ uid, name, photo = null, saving = false, spokenSpeed
           {/* No line limit, so where they are or why Live slowed is never cut short (owner, Dec 24): at larger text two
               lines still cut "Last seen near …" (OnePlus 12, Dec 25). The text is Waybi's own short line, so it stays small. */}
           {/* Each part on its own line at larger text, never a line that starts with a dot (whereLines). */}
-          {whereLines(detail, fontScale).map((line, i) => (
+          {(isWhereKnown && !status.liveLine ? [] : whereLines(detail, fontScale)).map((line, i) => (
             <Text
               key={line}
               testID={i === 0 ? 'person-where' : undefined}

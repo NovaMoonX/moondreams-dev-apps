@@ -2,44 +2,33 @@ import { cn } from '@moondreams/native-ui';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PersonPicture } from '@/components/PersonPicture';
-import { PILL_FACE_PT, PILL_HEIGHT_PT, PILL_STEP_PT, pileFaces } from '@/map/pinPiles';
+import { COUNT_LINE_PT, FACE_GAP_PT, groupShape, rowsOf, SHAPE_PAD_PT } from '@/map/groupShape';
 import type { StoredPhoto } from '@/photos/photoModel';
 
-export type PillFace = { uid: string; name: string | null; photo: StoredPhoto | null; live: boolean; faded: boolean };
+export type PillFace = { uid: string; name: string | null; photo: StoredPhoto | null; live: boolean };
 
 /**
- * A white pill of people's faces (Nova, Dec 28: "I like the white pill because it contains it"), in the order given
- * (Live first, you last): up to four, then "+N", never "+1", and the words beside them when there are any. Used for
- * people at one spot on the map and for people off the map at its edge, so the two look the same.
+ * The people at one spot, side by side in one white shape (Nova, Dec 28: "I like the white pill because it contains
+ * it"; Dec 31: people are never stacked or left out), in the order given (Live first, you last), every picture whole.
+ * Used for people at one spot on the map and for people off the map at its edge, so the two look the same. Its size is
+ * worked out before it's drawn (src/map/groupShape.ts), so the map knows what it covers.
  */
-export function FacesPill({ faces: people, words }: { faces: PillFace[]; words: string | null }) {
-  const { faces, more } = pileFaces(people.length);
-  const shown = people.slice(0, faces);
+export function FacesPill({ faces }: { faces: PillFace[] }) {
+  const { face: size, count, width, height } = groupShape(faces.length);
   return (
-    <View className='bg-popover flex-row items-center rounded-full p-1' style={styles.pill}>
-      {shown.map((face, i) => (
-        <View
-          key={face.uid}
-          className={cn('bg-popover rounded-full border-2', face.live ? 'border-live' : 'border-popover')}
-          style={{ marginLeft: i === 0 ? 0 : PILL_STEP_PT - PILL_FACE_PT, zIndex: faces - i }}
-        >
-          {/* A faded face fades on a solid circle, so the map and the face behind it never show through. */}
-          <View className={cn('rounded-full', face.faded && 'opacity-60')}>
-            <PersonPicture uid={face.uid} name={face.name} photo={face.photo} size={PILL_FACE_PT - 4} />
-          </View>
+    <View className='bg-popover items-center' style={[styles.shape, { width, height, borderRadius: size / 2 + SHAPE_PAD_PT }]}>
+      {rowsOf(faces).map((row) => (
+        <View key={row[0].uid} className='flex-row' style={styles.row}>
+          {row.map((face) => (
+            <View key={face.uid} className={cn('rounded-full border-2', face.live ? 'border-live' : 'border-popover')}>
+              <PersonPicture uid={face.uid} name={face.name} photo={face.photo} size={size - 4} />
+            </View>
+          ))}
         </View>
       ))}
-      {more > 0 ? (
-        <View
-          className='bg-foreground border-popover items-center justify-center rounded-full border-2'
-          style={{ marginLeft: PILL_STEP_PT - PILL_FACE_PT, width: PILL_FACE_PT, height: PILL_FACE_PT }}
-        >
-          <Text maxFontSizeMultiplier={1.3} className='font-sans-extrabold text-popover text-sm'>{`+${more}`}</Text>
-        </View>
-      ) : null}
-      {words ? (
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.3} className='font-sans-bold text-foreground ml-2 mr-2 text-sm' style={styles.words}>
-          {words}
+      {count ? (
+        <Text allowFontScaling={false} className='font-sans-extrabold text-foreground text-[13px]' style={styles.count}>
+          {count}
         </Text>
       ) : null}
     </View>
@@ -47,14 +36,15 @@ export function FacesPill({ faces: people, words }: { faces: PillFace[]; words: 
 }
 
 const styles = StyleSheet.create({
-  pill: {
-    height: PILL_HEIGHT_PT,
+  shape: {
+    paddingTop: SHAPE_PAD_PT,
+    rowGap: FACE_GAP_PT,
     elevation: 3,
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
   },
-  // Long names are cut short in the words (shortName), and the line never runs past this.
-  words: { maxWidth: 160 },
+  row: { columnGap: FACE_GAP_PT },
+  count: { lineHeight: COUNT_LINE_PT - FACE_GAP_PT },
 });
