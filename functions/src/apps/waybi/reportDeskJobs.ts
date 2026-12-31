@@ -4,10 +4,11 @@ import { onValueUpdated, onValueWritten } from 'firebase-functions/v2/database';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { GOOGLE_SECRETS } from '../../connections/tokens.js';
-import { isReportNumber } from './problemReports.js';
+import { isProblemNumber } from './problemReports.js';
 import { copyToDesk, matchDesk, sendAnswers } from './reportDesk.js';
 import { withDrive } from './reportDrive.js';
 import { reportStore } from './reportStore.js';
+import { markJobDone } from './jobRunsDone.js';
 import { pushToWaybi } from './waybiDevices.js';
 
 /**
@@ -25,7 +26,7 @@ export const copyWaybiReportToDrive = onValueWritten(
   },
   async (event) => {
     const { number } = event.params;
-    if (!isReportNumber(number)) return;
+    if (!isProblemNumber(number)) return;
     await withDrive('waybi.reports.drive', async (desk, zone) => {
       const outcome = await copyToDesk(reportStore(), desk, number, zone);
       logger.info('waybi.reports.drive', { number, outcome });
@@ -44,11 +45,14 @@ export const sendWaybiReportAnswers = onSchedule(
     secrets: GOOGLE_SECRETS,
   },
   async () => {
-    await withDrive('waybi.reports.answers', async (desk, zone) => {
+    const outcome = await withDrive('waybi.reports.answers', async (desk, zone) => {
       const counts = await sendAnswers(reportStore(), desk, Date.now(), zone);
       if (counts.sent + counts.heldBack > 0)
         logger.info('waybi.reports.answersSent', counts);
     });
+    // No Drive connected means nothing to send, which is a good finish; a Drive that needs reconnecting or failed isn't.
+    if (outcome === 'done' || outcome === 'not-connected')
+      await markJobDone('sendWaybiReportAnswers');
   },
 );
 
@@ -63,14 +67,18 @@ export const matchWaybiReportDrive = onSchedule(
     secrets: GOOGLE_SECRETS,
   },
   async () => {
-    await withDrive('waybi.reports.match', async (desk, zone) => {
+    let partly = false;
+    const outcome = await withDrive('waybi.reports.match', async (desk, zone) => {
       const reports = (
         await getDatabase().ref('waybi/problemReports').get()
       ).val() as Record<string, unknown> | null;
       const counts = await matchDesk(reportStore(), desk, reports ?? {}, zone);
-      if (counts.failed > 0) logger.error('waybi.reports.matchPartly', counts);
+      partly = counts.failed > 0;
+      if (partly) logger.error('waybi.reports.matchPartly', counts);
       else logger.info('waybi.reports.matched', counts);
     });
+    if ((outcome === 'done' && !partly) || outcome === 'not-connected')
+      await markJobDone('matchWaybiReportDrive');
   },
 );
 

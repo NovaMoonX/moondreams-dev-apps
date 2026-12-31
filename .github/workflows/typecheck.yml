@@ -32,5 +32,8 @@ jobs:
       - run: npm run check:functions-load
       # Also run before every build, where a miss would stop the deploy after the merge.
       - run: npm run check:apps
+      # Leftover conflict markers from a merge (#2010 left them in .claude/rules/nine-lives.md on Dec 28).
+      - run: npm run check:merge-markers
+      - run: npm run check:fb-deploy-output
       - run: npm run check:journeys
       - run: npm run check:app-people

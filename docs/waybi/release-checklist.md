@@ -4,12 +4,15 @@ Tap through this before a Waybi release merges, on an Android emulator (the Maes
 
 The release PR (the one that bumps the version) carries the `all-screens` label before its last push, so CI runs every screens flow and not only the ones the PR changes. Without it a release PR changes no flow, both screens parts skip, and its phone checks show green after running only core and live (0.1.6's #1947, Dec 28).
 
+Before the release PR, go through the [agreed list](decisions.md#agreed-features): every row planned for this version is in it, or moved with a reason the owner is told. Read the owner's messages since the last release against the list too, for anything agreed that has no row.
+
 Before merging a PR, and before the release PR, read what each merged PR's server part does to phones still on the last version: it goes live with the merge, while its phone part waits for this release (`docs/conventions/mobile-release.md`, "The backend and installed versions").
 
 Each line names what to do and what should happen. A line that the Maestro flows already cover says so, and the run's screenshots stand in for tapping it by hand on the emulator; on the phone, tap every line.
 
 ## Getting in
 
+- [ ] **The rules:** signing in on a fresh install shows **A few rules first** before anything else, and so does the first opening after an update from a version without them. **Read the full rules** opens the page, **Sign out** goes back to sign-in, **Delete account** opens its page and comes back, someone in a circle can **Take a break from all circles** (their circles see it at once), and after **I agree** it isn't shown again, with airplane mode on too.
 - [ ] **Fresh install:** the welcome from Pip shows, then the four pages. **Skip** and **I already have an account** both reach sign-in.
 - [ ] **Sign in with Google:** lands on Home. Light and dark both look right.
 - [ ] **Signed up on an iPhone? Continue with Apple** (Android): opens Apple, or says Apple "isn't ready yet" while its Firebase setup is open.
@@ -72,6 +75,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 - [ ] **Report a problem from the map, then Add the picture:** the picture shows the map, the people on it, the buttons and the list, with nothing black or missing. **Take it out** leaves it out.
 - [ ] **What's sent:** every line is true of this phone.
 - [ ] **Send with airplane mode on:** **Your reports** says it is saved on your phone. Close Waybi, turn airplane mode off and open it: the report goes out by itself, once.
+- [ ] **Report someone** (a person's page, last row, **Report**; Maestro `report-person.yaml`): **What's sent** is true, their phone shows nothing, **Your reports** says **About a person** with no name, and the owner's phone is notified that one came in. In the owner's Drive, **Waybi reports about people** has it (the first one makes the folder), with no name in the sheet, and **Waybi reports** doesn't.
 - [ ] **A question on a report:** the phone is notified without the report's words, a tap opens that report with Waybi closed or open, and the answer goes out.
 
 ## Location and notifications
@@ -92,7 +96,7 @@ Each line names what to do and what should happen. A line that the Maestro flows
 0.1.4 goes to Play only on the owner's word. These come first:
 
 - [ ] **Required before release: Live keeps going with Waybi closed, on CI's Android emulator.** Go Live in a circle, close Waybi, and check that Live's day keeps renewing and its spot keeps reaching the server with Waybi closed. The fix is [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805) (merged Dec 24, 12:18 AM ET); its checks cover the server and the renewal rules, and an emulator flow for the closed app is still to be added. No real phone has run this yet. The owner said 0.1.4 waits for this fix (Dec 23, 10:17 PM ET).
-- [ ] **After release: the same on a real phone.** Once 0.1.4 is on Play internal testing, go Live, swipe Waybi away, leave the phone for 30 minutes, and the person watching still sees **Live**. The owner only installs from Play, so this comes after the release. Tick it only on that test.
+- [ ] **After release: the same on a real phone.** Once 0.1.4 is on Play internal testing, go Live, swipe Waybi away, leave the phone for 60 minutes, part of it walking or in slow traffic, and the person watching still sees **Live**. Share the run log before and after (**Tracking test**), so the hour gives Live's real battery cost at one update a second ([#1792](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1792); not measured yet). The owner only installs from Play, so this comes after the release. Tick it only on that test.
 - [ ] **After release: Live lasts past a full day with Waybi closed.** Go Live, swipe Waybi away and leave it closed for a bit over a day (about 26 hours): the person watching still sees **Live**. No check covers the real 1-day limit, since test builds use a 5-minute one ([#1817](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1817)); the owner OK'd that on Dec 24, 12:43 PM ET.
 - [ ] **Required: the map opens without crashing on a cold start** ([#1770](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1770)). Close Waybi fully and open it three times: the map shows each time. CI's three-reopen check covers it too. Before this fix, CI's phone crashed now and then as the map loaded after a restart, and a real phone could too.
 - [x] **Required: the owner has reviewed the help answers on Live's limits** (approved Dec 23, 11:27 PM ET) in [#1763](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1763) (why Live stops, leaving a circle, Live's battery), since she OK'd [#1805](https://github.com/NovaMoonX/moondreams-dev-apps/pull/1805)'s limits as long as the help center makes them clear.

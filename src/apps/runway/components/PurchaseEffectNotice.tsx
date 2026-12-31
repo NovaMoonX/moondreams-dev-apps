@@ -1,12 +1,11 @@
 import SensitiveValue from '@/components/SensitiveValue';
 import InlineNotice from '@/components/InlineNotice';
 import { useValuesHidden } from '@/hooks/useValuesHidden';
-import { useAppSelector } from '@/store';
 import { formatCents } from '@/utils/moneyUtils';
 import { PURCHASE_COST_WORDS } from '@apps/runway/constants';
+import ItemMark from '@apps/runway/components/ItemMark';
 import { MaskedText } from '@apps/runway/components/MaskedText';
 import NeedsALookRow from '@apps/runway/components/NeedsALookRow';
-import { selectItemLooks } from '@apps/runway/store/selectors/runwaySelectors';
 import { describeEnvelopeFigure } from '@apps/runway/utils/purchaseText';
 
 const SHOWN = 3;
@@ -37,7 +36,6 @@ function PurchaseEffectNotice({
   freeDropCents,
 }: PurchaseEffectNoticeProps) {
   const { isHidden } = useValuesHidden();
-  const looks = useAppSelector(selectItemLooks);
   const isWorseOver = (change: EnvelopeChange) =>
     change.afterCents < 0 && change.afterCents < change.beforeCents;
   const isOver = changes.some(isWorseOver);
@@ -66,10 +64,9 @@ function PurchaseEffectNotice({
           <ul className='space-y-2'>
             {shown.map((change) => (
               <li key={change.id}>
-                <span className='block font-medium break-words'>
-                  {[looks.get(change.id)?.emoji, change.name]
-                    .filter(Boolean)
-                    .join(' ')}
+                <span className='flex items-center gap-1.5 font-medium'>
+                  <ItemMark itemId={change.id} name={change.name} />
+                  <span className='min-w-0 break-words'>{change.name}</span>
                 </span>
                 <span className='block tabular-nums'>
                   <SensitiveValue className='text-muted-foreground'>

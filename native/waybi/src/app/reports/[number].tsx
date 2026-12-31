@@ -116,7 +116,7 @@ export default function YourReport() {
       <ReportPage title='Your report'>
         <Text className='text-muted-foreground font-sans text-base'>
           {loaded
-            ? 'This report isn’t here any more. Reports are deleted after a year.'
+            ? 'This report isn’t here any more. Reports are deleted after a year, or sooner if an account is deleted.'
             : isOnline === false
               ? 'Your report shows here when you’re back online.'
               : 'Getting your report…'}
@@ -128,7 +128,7 @@ export default function YourReport() {
   return (
     <ReportPage title='Your report' footer={<NextStep report={report} hasFix={hasFix} />}>
       {/* A question speaks for itself, with its answer box below. */}
-      {report.status === 'question' ? null : <StatusChip status={report.status} />}
+      {report.status === 'question' ? null : <StatusChip report={report} />}
       {conversation(report, hasFix).map((message) => (
         <Bubble key={`${message.from}-${message.atMs}`} message={message} nowMs={nowMs} />
       ))}

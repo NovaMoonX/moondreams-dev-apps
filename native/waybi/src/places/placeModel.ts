@@ -3,33 +3,36 @@
 
 /**
  * How big a place is: the stops the size slider labels, in round numbers of each unit (owner, Dec 22: miles by
- * default, kilometers as a setting, `src/lib/units.ts`), and the range it slides over. The smallest is 200 ft, 60 m (owner, Dec 27):
- * the phone's own geofence stays at 100 m or more, which Android and iOS need to wake the phone, and fixes decide whether
- * someone is inside a smaller place (`PlaceWatch` in the tracking core). Smaller than that, an indoor fix can't show
- * someone is inside, so arrivals come late or not at all. A place keeps its
- * size in meters whichever unit made it.
+ * default, kilometers as a setting, `src/lib/units.ts`), and the range it slides over. The smallest is 500 ft, 150 m
+ * (owner, Dec 29: "let's stick with 500ft. That's what Life360 does as well"), above the 100 m geofence Android and
+ * iOS need to wake the phone, so a place's own size is its geofence. A place keeps its size in meters whichever unit
+ * made it.
  */
 export const PLACE_SIZE_STOPS = {
-  // 200 ft, 500 ft, 0.2 mi, 0.3 mi.
+  // 500 ft, 0.2 mi, 0.3 mi.
   imperial: [
-    { label: 'Building', meters: 61 },
     { label: 'Block', meters: 152 },
     { label: 'Neighborhood', meters: 322 },
     { label: 'Big area', meters: 483 },
   ],
   metric: [
-    { label: 'Building', meters: 60 },
     { label: 'Block', meters: 150 },
     { label: 'Neighborhood', meters: 300 },
     { label: 'Big area', meters: 500 },
   ],
 } as const;
 export type SizeUnit = keyof typeof PLACE_SIZE_STOPS;
-export const MIN_PLACE_RADIUS_M = 60;
+export const MIN_PLACE_RADIUS_M = 150;
+/**
+ * The smallest size the database still takes: Waybi 0.1.7 and older can save down to 60 m (200 ft) until they're
+ * updated. This version reads any smaller place as MIN_PLACE_RADIUS_M (readFields), so it draws, watches and alerts at
+ * 500 ft; the rule moves up to MIN_PLACE_RADIUS_M once older versions are blocked.
+ */
+export const OLDEST_MIN_PLACE_RADIUS_M = 60;
 export const MAX_PLACE_RADIUS_M = 500;
-/** A new place starts at Block. */
+/** A new place starts at the smallest size, Block (500 ft). */
 export const defaultRadius = (unit: SizeUnit) =>
-  PLACE_SIZE_STOPS[unit][1].meters;
+  PLACE_SIZE_STOPS[unit][0].meters;
 
 export const PLACE_NAME_LIMIT = 40;
 /**
@@ -39,8 +42,38 @@ export const PLACE_NAME_LIMIT = 40;
 export const MAX_PLACES_PER_CIRCLE = 25;
 export const MAX_OWN_PLACES = 50;
 
+/**
+ * Where a tap on "Gym is a place in Family now" goes: the place's own page, with **People can hear when I'm here** on
+ * it. The function sends `/places/added/{who added it}/{pid}` (placeFromSpot.ts); a place's key here is those two.
+ */
+export function addedPlaceKeyOf(path: unknown): string | null {
+  const parts =
+    typeof path === 'string'
+      ? /^\/places\/added\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{8,64})$/.exec(
+          path,
+        )
+      : null;
+  return parts ? `${parts[1]}/${parts[2]}` : null;
+}
+
 /** The picture a place's row shows. */
-export const PLACE_KINDS = ['home', 'work', 'school', 'gym', 'pin'] as const;
+export const PLACE_KINDS = [
+  'home',
+  'work',
+  'school',
+  'gym',
+  'store',
+  'food',
+  'cafe',
+  'park',
+  'health',
+  'worship',
+  'library',
+  'airport',
+  'hotel',
+  'fuel',
+  'pin',
+] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 
 /** The names offered under the name field, each with the picture it brings. */
@@ -143,6 +176,8 @@ export type VisiblePlace = PlaceFields & {
   /** A circle's copy its maker left with that circle: anyone there can change it, and it stands apart per circle. */
   isLeft: boolean;
   circleIds: string[];
+  /** When it was made, from the maker's or the circle's copy (0 when unknown); the new-place card goes by it. */
+  createdAt: number;
 };
 
 /** A path under `waybi` and what goes there; `null` removes it. */
@@ -184,11 +219,76 @@ export function cleanPlaceName(value: string): string | null {
   return name === '' ? null : name;
 }
 
-/** The picture a name suggests: a quick name's own, else a pin. */
-export const kindForName = (name: string): PlaceKind =>
+/**
+ * The picture for the kind of place the address search found, by its category (`commercial.supermarket`): the first
+ * rule whose start matches, or null when none fits.
+ */
+const CATEGORY_KINDS: readonly [string, PlaceKind][] = [
+  ['sport.fitness', 'gym'],
+  // A library is filed under education, so it comes first.
+  ['education.library', 'library'],
+  ['airport', 'airport'],
+  ['accommodation', 'hotel'],
+  ['service.vehicle.fuel', 'fuel'],
+  // A house the search knows as a home. A name alone ("Jordan's") never brings the home picture: it could be a shop.
+  ['building.residential', 'home'],
+  ['catering.cafe', 'cafe'],
+  ['catering', 'food'],
+  ['commercial', 'store'],
+  ['education', 'school'],
+  ['childcare', 'school'],
+  ['healthcare', 'health'],
+  ['leisure.park', 'park'],
+  ['national_park', 'park'],
+  ['natural', 'park'],
+  ['religion', 'worship'],
+  ['office', 'work'],
+];
+export function kindForCategory(
+  category: string | undefined,
+): PlaceKind | null {
+  if (!category) return null;
+  const match = CATEGORY_KINDS.find(
+    ([start]) => category === start || category.startsWith(`${start}.`),
+  );
+  return match ? match[1] : null;
+}
+
+/** Words in a name that say what kind of place it is, checked as whole words, in this order. */
+const NAME_KINDS: readonly [RegExp, PlaceKind][] = [
+  [/\b(gym|fitness|crossfit|yoga)\b/i, 'gym'],
+  [
+    /\b(school|academy|elementary|college|university|daycare|preschool)\b/i,
+    'school',
+  ],
+  [/\b(office|work|hq)\b/i, 'work'],
+  [/\b(cafe|café|coffee|starbucks)\b/i, 'cafe'],
+  [/\b(restaurant|grill|diner|pizza|pizzeria|bistro|kitchen)\b/i, 'food'],
+  [
+    /\b(store|shop|market|mart|supermarket|grocery|mall|target|walmart|costco|depot)\b/i,
+    'store',
+  ],
+  [/\b(park|playground|trail|beach)\b/i, 'park'],
+  [/\b(hospital|clinic|doctor|dentist|pharmacy|urgent care)\b/i, 'health'],
+  [/\b(church|mosque|temple|synagogue|chapel)\b/i, 'worship'],
+  [/\b(library)\b/i, 'library'],
+  [/\b(airport)\b/i, 'airport'],
+  [/\b(hotel|motel)\b/i, 'hotel'],
+  [/\b(gas station)\b/i, 'fuel'],
+  [/\b(home|house)\b/i, 'home'],
+];
+
+/**
+ * The picture a name suggests: a quick name's own, else the kind of place the search found, else a word in the name
+ * ("Lincoln Elementary", "Joe's Pizza"), else a pin. The person can always pick another.
+ */
+export const kindForName = (name: string, category?: string): PlaceKind =>
   QUICK_PLACE_NAMES.find(
     (quick) => quick.name.toLowerCase() === name.trim().toLowerCase(),
-  )?.kind ?? 'pin';
+  )?.kind ??
+  kindForCategory(category) ??
+  NAME_KINDS.find(([words]) => words.test(name))?.[1] ??
+  'pin';
 
 function readFields(record: Record<string, unknown>): PlaceFields | null {
   const { name, kind, lat, lng, radiusM, address } = record;
@@ -201,7 +301,8 @@ function readFields(record: Record<string, unknown>): PlaceFields | null {
         kind: isKind(kind) ? kind : 'pin',
         lat,
         lng,
-        radiusM,
+        // A place saved smaller by an older version grows to the smallest size (OLDEST_MIN_PLACE_RADIUS_M).
+        radiusM: Math.max(radiusM, MIN_PLACE_RADIUS_M),
         address: typeof address === 'string' ? address : '',
       }
     : null;
@@ -286,6 +387,7 @@ export function mergePlaces(
     isMine: true,
     isLeft: false,
     circleIds: place.circleIds,
+    createdAt: place.createdAt,
   }));
   const shared = byCircle
     .flat()
@@ -312,6 +414,7 @@ export function mergePlaces(
         isMine: false,
         isLeft,
         circleIds: [place.cid],
+        createdAt: place.createdAt,
       });
     }, new Map());
   return [...mine, ...shared.values()];
@@ -347,6 +450,24 @@ export function distanceM(a: Spot, b: Spot): number {
       Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+
+/**
+ * The place someone standing at a spot is shown with on the map: the smallest that holds them, so overlapping places
+ * never both claim one person. Null when they're in none.
+ */
+export const placeHolding = <T extends PlaceFields>(
+  spot: Spot,
+  places: T[],
+): T | null =>
+  places
+    .filter((place) => distanceM(spot, place) <= place.radiusM)
+    .sort((a, b) => a.radiusM - b.radiusM)[0] ?? null;
+
+/** The places the main map draws: the picked circle's (the person's own among them), or with no circle, their own. */
+export const mapPlacesFor = (places: VisiblePlace[], cid: string | null) =>
+  cid === null
+    ? places.filter((place) => place.isMine)
+    : places.filter((place) => place.circleIds.includes(cid));
 
 /** The places a spot is inside, the nearest centre first: what "already a place here" offers. */
 export const placesAt = <T extends PlaceFields>(spot: Spot, places: T[]): T[] =>

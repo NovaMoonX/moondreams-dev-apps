@@ -2,7 +2,8 @@ import { Button, Sheet } from '@moondreams/native-ui';
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { UNNAMED } from '@/components/PersonRow';
-import { type Freshness, formatAge, formatSeenAt } from '@/data/freshness';
+import { formatSeenAt } from '@/data/clock';
+import { type Freshness, formatAge } from '@/data/freshness';
 import { useShowError } from '@/debug/DebugDetails';
 import { openInMapsAction } from '@/map/openInMaps';
 

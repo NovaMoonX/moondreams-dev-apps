@@ -6,10 +6,12 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { formatDistance, type Units } from '@/lib/units';
 
 import { PLACE_SIZE_STOPS, settleRadius } from './placeModel';
+import { sizeLabelBoxes } from './sizeLabels';
 
-// How big a place is: a track from 60 to 500 m (200 ft to 0.3 mi) with the four labeled stops, in the person's unit to tap (owner, Dec 21: "a slider with
-// labeled stops", any size in between). The stops sit evenly along the track, so their labels never crowd, and the
-// sizes between two stops spread evenly between them. Dragging settles on a stop when it lands close to one.
+// How big a place is: a track from 150 to 500 m (500 ft to 0.3 mi) with three stops to tap, in the person's unit (owner,
+// Dec 21: "a slider with labeled stops", any size in between). The picked size is named above the slider, and the two
+// ends under it (./sizeLabels.ts). The sizes between two stops spread evenly between them. Dragging settles on a stop
+// when it lands close to one.
 
 const THUMB = 26;
 const LAST = PLACE_SIZE_STOPS.imperial.length - 1;
@@ -112,55 +114,55 @@ export function SizeSlider({
         </View>
       </GestureDetector>
       <View className='h-11'>
-        {PLACE_SIZE_STOPS[unit].map((stop, index) => {
-          const isOn = stop.meters === value;
-          const position =
-            index === 0
-              ? {
-                  left: 0,
-                  width: centreOf(0) + span / 2,
-                  alignItems: 'flex-start' as const,
-                }
-              : index === LAST
-                ? {
-                    right: 0,
-                    width: width - centreOf(LAST) + span / 2,
-                    alignItems: 'flex-end' as const,
-                  }
-                : {
-                    left: centreOf(index) - span / 2,
-                    width: span,
-                    alignItems: 'center' as const,
-                  };
+        {/* Only the two ends are named, each in its own half (./sizeLabels.ts); the picked size is named above. */}
+        {sizeLabelBoxes(width, STOPS.length).map((box) => {
+          const stop = PLACE_SIZE_STOPS[unit][box.index];
           return (
-            <Pressable
-              key={stop.meters}
-              accessibilityRole='button'
-              accessibilityLabel={`${stop.label}, ${formatDistance(stop.meters, unit, { long: true }) ?? ''}`}
-              accessibilityState={{ selected: isOn }}
-              onPress={() => onChange(stop.meters)}
+            <View
+              key={`name-${stop.meters}`}
+              pointerEvents='none'
               className='absolute h-11 justify-center'
-              // The middle labels keep a little space on each side, so a long one never runs into its neighbour. The
-              // space is on the button, not the text, so the text shrinks to the narrower width instead of being cut.
-              style={[
-                position,
-                index > 0 && index < LAST ? { paddingHorizontal: 4 } : null,
-              ]}
+              style={{
+                left: box.left,
+                width: box.right - box.left,
+                alignItems: box.align === 'left' ? 'flex-start' : 'flex-end',
+              }}
             >
               <Text
                 numberOfLines={1}
-                // At large text the four labels don't fit across a phone (Building and Neighborhood were cut at 1.3
-                // on a 360 dp OnePlus 12): each shrinks just enough to show whole, never below 70%.
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
                 className={cn(
                   'font-sans-extrabold text-xs',
-                  isOn ? 'text-primary' : 'text-muted-foreground',
+                  stop.meters === value
+                    ? 'text-primary'
+                    : 'text-muted-foreground',
                 )}
               >
                 {stop.label}
               </Text>
-            </Pressable>
+            </View>
+          );
+        })}
+        {/* Each stop still owns the stretch of track nearest it as a tap area, named for screen readers. */}
+        {PLACE_SIZE_STOPS[unit].map((stop, index) => {
+          const position =
+            index === 0
+              ? { left: 0, width: centreOf(0) + span / 2 }
+              : index === LAST
+                ? { right: 0, width: width - centreOf(LAST) + span / 2 }
+                : { left: centreOf(index) - span / 2, width: span };
+          return (
+            <Pressable
+              key={stop.meters}
+              testID={`place-size-${index}`}
+              accessibilityRole='button'
+              accessibilityLabel={`${stop.label}, ${formatDistance(stop.meters, unit, { long: true }) ?? ''}`}
+              accessibilityState={{ selected: stop.meters === value }}
+              onPress={() => onChange(stop.meters)}
+              className='absolute h-11'
+              style={position}
+            />
           );
         })}
       </View>

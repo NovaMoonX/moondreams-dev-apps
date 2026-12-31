@@ -29,6 +29,9 @@ internal object FirebaseSetup {
     private var instance: FirebaseDatabase? = null
 
     /** The database for the service's reads and writes, set up as the app asked (the emulator in a development build). */
+    /** The database if this process has set it up already, else null; never sets it up. */
+    fun existing(): FirebaseDatabase? = instance
+
     fun database(context: Context): FirebaseDatabase {
         ensure(context)
         return instance ?: FirebaseDatabase.getInstance().also { instance = it }

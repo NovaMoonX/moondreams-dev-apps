@@ -144,3 +144,16 @@ export const callChanged = (before: LiveCall | null, after: LiveCall) =>
   before.mode !== after.mode ||
   before.pausedReason !== after.pausedReason ||
   (after.mode !== 'OFF' && after.untilMs !== before.untilMs);
+
+/**
+ * The battery inputs from the phone's own reading (Android); null on iOS, which reports none yet, so Live never slows
+ * there. A phone that's charging isn't counted as low, whatever its level: it's gaining charge, not running out.
+ */
+export function batteryInputs(
+  reading: { levelPct: number; charging?: boolean; powerSaver?: boolean } | null | undefined,
+): Pick<LiveInputs, 'batteryPct' | 'powerSaver'> {
+  if (!reading || !Number.isFinite(reading.levelPct)) return { batteryPct: null, powerSaver: false };
+  const powerSaver = reading.powerSaver === true;
+  if (reading.charging === true) return { batteryPct: null, powerSaver };
+  return { batteryPct: Math.round(reading.levelPct), powerSaver };
+}

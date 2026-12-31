@@ -11,10 +11,12 @@ import { useEffect, useState } from 'react';
 import { Share } from 'react-native';
 
 import { INVITE_CODE_CHARS, inviteMessage, inviteUrl } from '@shared/waybi/invite';
+import { hasBlockedWord } from '@shared/waybi/words';
 
 import { forgetKnownCircle } from '@/circles/knownCirclesStore';
 import { makeInviteCache } from '@/data/inviteCache';
 import { dropWaitingChoices, sendChoice } from '@/data/pendingChoices';
+import { watchPatiently } from '@/data/patientWatch';
 import { CallableError, callFunction } from '@/lib/firebase/callable';
 
 import {
@@ -78,10 +80,13 @@ export const LEVEL_CHOICES: readonly {
   },
 ];
 
-/** The name a circle shows for the signed-in person: their sign-in name, never an email address. */
+/**
+ * The name a circle shows for the signed-in person: their sign-in name, never an email address, and none when it has a
+ * word Waybi doesn't allow (the server does the same when they join one).
+ */
 export function memberName(user: User): string | null {
   const name = user.displayName?.trim() ?? '';
-  return name.length > 0 && !name.includes('@')
+  return name.length > 0 && !name.includes('@') && !hasBlockedWord(name)
     ? name.slice(0, CIRCLE_NAME_LIMIT)
     : null;
 }
@@ -398,9 +403,15 @@ export function useCircle(cid: string): CircleView {
         cid,
       }));
     const failed = (error: Error) => change({ error });
-    const stopMeta = watchCircleMeta(cid, (meta) => change({ meta }), failed);
-    const stopMembers = watchCircleMembers(
-      cid,
+    // Patient, like the map: a refused first read (just put back in the circle, a grant not written yet) is tried
+    // again before the screen shows an error.
+    const stopMeta = watchPatiently<CircleMeta | null>(
+      (onValue, onError) => watchCircleMeta(cid, onValue, onError),
+      (meta) => change({ meta }),
+      failed,
+    );
+    const stopMembers = watchPatiently<CircleMember[]>(
+      (onValue, onError) => watchCircleMembers(cid, onValue, onError),
       (members) => change({ members }),
       failed,
     );

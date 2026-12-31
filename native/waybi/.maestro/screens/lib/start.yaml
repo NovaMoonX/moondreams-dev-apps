@@ -1,7 +1,17 @@
 # The start of a screens flow: a fresh install, signed in as the test person, the made-up data loaded, on Home.
 # Use it as the first step: - runFlow: lib/start.yaml
+# The phone stands at the test person's seeded spot near Elm Street (10-people-circles-spots.js), since your own dot
+# follows the phone's own fix (#1783): without this it sits at the emulator's default spot in California. A flow that
+# sets its own spot first passes PHONE_SET: 'yes'.
 appId: dev.moondreams.waybi
 ---
+- runFlow:
+    when:
+      true: ${typeof PHONE_SET === 'undefined' || PHONE_SET != 'yes'}
+    commands:
+      - setLocation:
+          latitude: 40.6829
+          longitude: -73.9406
 - runFlow: ../../ci/signed-in.yaml
 # Someone in no circle starts on Start a circle or join one (#1656); the made-up circles arrive with the seed.
 - runFlow:

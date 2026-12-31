@@ -1,0 +1,19 @@
+# Reads where the pins are once the map is still (the dev probe says camera:still), so a real tap never lands while
+# the camera is moving, which only stops the move (unfolded Fold 8, #1985 and #1986, Dec 28). Up to about 5 s.
+appId: dev.moondreams.waybi
+---
+- tapOn:
+    id: dev-read-pin-points
+- repeat:
+    times: 10
+    while:
+      notVisible:
+        id: map-pin-points
+        text: '.*camera:still.*'
+    commands:
+      - extendedWaitUntil:
+          visible: 'nothing shows this text'
+          optional: true
+          timeout: 500
+      - tapOn:
+          id: dev-read-pin-points

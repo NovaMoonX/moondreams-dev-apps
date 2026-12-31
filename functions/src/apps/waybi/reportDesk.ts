@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   changeReport,
-  isReportNumber,
+  isProblemNumber,
   MAX_WORDS,
   picturePath,
   type ProblemReport,
@@ -17,12 +17,35 @@ import {
 // who they are: Google keeps a sheet's version history, so what was once in it can't be taken out. In the sheet,
 // **Reports** is the server's, one row each, and **Answers** is the owner's: which report, what to say, what the report
 // becomes and a tick that sends it. Two tabs, so a row that moves can never put an answer beside another person's
-// report. Pure, with ports, so scripts/checks/waybiReportDesk.ts runs it without Google.
+// report. Reports about a person go in a folder and a sheet of their own, worked by the same code with another `Book`
+// (personDesk.ts). Pure, with ports, so scripts/checks/waybiReportDesk.ts runs it without Google.
 
 export type SheetCell = string | boolean;
 export type Tab = 'Reports' | 'Answers';
 
+/** What one sheet is for: this file's own is the problems; the one about people is in personDesk.ts. */
+export type Book = {
+  /** The name of the folder and of the sheet in it. */
+  title: string;
+  headings: Record<Tab, readonly string[]>;
+  /** Where the ids of its files are kept, and the answer on its way. */
+  files: string;
+  answer: string;
+  isNumber(value: unknown): value is string;
+  exampleNumber: string;
+  /** Whether the owner's words leave the sheet once they are sent; they are in the report's own file from then on. */
+  isAnswerCleared: boolean;
+  /** What each choice in **Then** turns a report into. */
+  answers: Record<string, ReportStatus>;
+  toFileText(number: string, report: ProblemReport, zone: string): string;
+  /** The columns between **Sent** and the two links. */
+  toDetails(report: ProblemReport): string[];
+  toStatus(report: ProblemReport): string;
+};
+
 export type SheetPort = {
+  /** The problems when left out. */
+  book?: Book;
   /** Every row with its heading row first, as typed; empty cells at the end of a row are left off. */
   rows(tab: Tab): Promise<unknown[][]>;
   /** Writes cells as they are, never as a formula: a report's words can start with an equals sign. */
@@ -67,8 +90,10 @@ export const HEADINGS = {
 } as const satisfies Record<Tab, readonly string[]>;
 
 /** The letter of a tab's last column. */
-export const lastColumn = (tab: Tab) =>
-  String.fromCharCode(64 + HEADINGS[tab].length);
+export const lastColumn = (
+  tab: Tab,
+  headings: Book['headings'] = HEADINGS,
+) => String.fromCharCode(64 + headings[tab].length);
 
 /** The most a run sends or corrects; the rest wait for the next one. */
 const MOST_AT_ONCE = 200;
@@ -83,9 +108,8 @@ export const STATUS_WORDS: Record<ReportStatus, string> = {
 
 /** What an answer can turn a report into: the two states people are notified about that no release brings. */
 const AFTER_ANSWER: ReportStatus[] = ['question', 'same'];
-export const ANSWER_WORDS = AFTER_ANSWER.map((status) => STATUS_WORDS[status]);
 
-const shownAt = (at: number, zone: string) =>
+export const shownAt = (at: number, zone: string) =>
   new Intl.DateTimeFormat('en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -94,10 +118,24 @@ const shownAt = (at: number, zone: string) =>
     .format(at)
     .replace(/\u202f/g, ' ');
 
-const statusLine = (status: ReportStatus, fixedIn: string | null) =>
+const statusLine = ({
+  status,
+  fixedIn,
+}: Pick<ProblemReport, 'status' | 'fixedIn'>) =>
   status === 'fixed' && fixedIn
     ? `${STATUS_WORDS.fixed} in ${fixedIn}`
     : STATUS_WORDS[status];
+
+/** What was said since a report came in, or nothing. */
+export const toConversation = (report: ProblemReport, zone: string) => {
+  const messages = Object.values(report.messages)
+    .sort((a, b) => a.at - b.at)
+    .map(
+      ({ from, at, text: words }) =>
+        `${from === 'waybi' ? 'Waybi' : 'Them'}, ${shownAt(at, zone)}:\n${words}`,
+    );
+  return messages.length > 0 ? [`Since then:\n${messages.join('\n\n')}`] : [];
+};
 
 /** The report's own file: everything the server keeps about it, for the owner and the session that sorts reports. */
 export function toFileText(
@@ -108,23 +146,36 @@ export function toFileText(
   const details = Object.entries(report.details)
     .filter(([, value]) => value !== null)
     .map(([name, value]) => `${name}: ${value}`);
-  const messages = Object.values(report.messages)
-    .sort((a, b) => a.at - b.at)
-    .map(
-      ({ from, at, text: words }) =>
-        `${from === 'waybi' ? 'Waybi' : 'Them'}, ${shownAt(at, zone)}:\n${words}`,
-    );
   return [
-    `${number}, ${statusLine(report.status, report.fixedIn)}`,
+    `${number}, ${statusLine(report)}`,
     `From ${report.name ?? 'someone with no name set'}, ${shownAt(report.sentAt, zone)}`,
     `What happened:\n${report.words}`,
-    ...(messages.length > 0 ? [`Since then:\n${messages.join('\n\n')}`] : []),
+    ...toConversation(report, zone),
     `Phone and app:\n${details.join('\n')}`,
     `Waybi's counts:\n${report.log}`,
   ].join('\n\n');
 }
 
-/** What the server has put in Drive for a report, at `waybi/meta/reportFiles/{number}`. */
+/** The problems with Waybi, in the sheet the session that sorts them reads. */
+export const PROBLEMS: Book = {
+  title: 'Waybi reports',
+  headings: HEADINGS,
+  files: 'waybi/meta/reportFiles',
+  answer: 'waybi/meta/reportAnswer',
+  isNumber: isProblemNumber,
+  exampleNumber: 'WB-12',
+  isAnswerCleared: false,
+  answers: Object.fromEntries(
+    AFTER_ANSWER.map((status) => [STATUS_WORDS[status], status]),
+  ),
+  toFileText,
+  toDetails: ({ details }) => [details.screen, details.appVersion],
+  toStatus: statusLine,
+};
+
+const bookOf = ({ book }: Pick<SheetPort, 'book'>): Book => book ?? PROBLEMS;
+
+/** What the server has put in Drive for a report, at `waybi/meta/reportFiles/{number}` for a problem. */
 type Kept = {
   words: string | null;
   picture: string | null;
@@ -133,8 +184,8 @@ type Kept = {
   isPictureSaved: boolean;
 };
 
-const KEPT_FILES = 'waybi/meta/reportFiles';
-const keptPath = (number: string) => `${KEPT_FILES}/${number}`;
+const keptPath = (desk: Desk, number: string) =>
+  `${bookOf(desk).files}/${number}`;
 
 const fieldsOf = (value: unknown) =>
   (typeof value === 'object' && value !== null ? value : {}) as Record<
@@ -165,12 +216,12 @@ export const toCells = (
   report: ProblemReport,
   kept: Pick<Kept, 'words' | 'picture'>,
   zone: string,
+  book: Book = PROBLEMS,
 ): string[] => [
   number,
-  statusLine(report.status, report.fixedIn),
+  book.toStatus(report),
   shownAt(report.sentAt, zone),
-  report.details.screen,
-  report.details.appVersion,
+  ...book.toDetails(report),
   linkTo(kept.words),
   report.hasPicture ? linkTo(kept.picture) : 'None',
 ];
@@ -190,7 +241,7 @@ const isSameRow = (row: unknown[], cells: string[]) =>
 /** Reads a tab, giving an empty one its headings; one whose first row holds anything else isn't written over. */
 async function readTab(sheet: SheetPort, tab: Tab): Promise<unknown[][]> {
   const rows = await sheet.rows(tab);
-  const headings = HEADINGS[tab];
+  const headings = bookOf(sheet).headings[tab];
   if (rows.length === 0) {
     await sheet.write(tab, 1, 1, [...headings]);
     return [[...headings]];
@@ -229,7 +280,7 @@ async function saveFile(
   await desk.save(id, file);
   const [report, kept] = await Promise.all([
     freshReport(store, number),
-    store.read(keptPath(number)).then(readKept),
+    store.read(keptPath(desk, number)).then(readKept),
   ]);
   if (
     report !== null &&
@@ -249,7 +300,7 @@ async function keepFiles(
   report: ProblemReport | null,
   zone: string,
 ): Promise<Kept> {
-  const path = keptPath(number);
+  const path = keptPath(desk, number);
   const before = readKept(await store.read(path));
   const forget = async (ids: (string | null)[]) => {
     await Promise.all(
@@ -261,7 +312,7 @@ async function keepFiles(
   if (report === null) return forget([before.words, before.picture]);
 
   const words = before.words ?? (await claimId(store, desk, `${path}/words`));
-  const body = toFileText(number, report, zone);
+  const body = bookOf(desk).toFileText(number, report, zone);
   if (words !== null && markOf(body) !== before.savedText) {
     const isKept = await saveFile(store, desk, number, 'words', words, {
       name: `${number}.txt`,
@@ -318,7 +369,7 @@ export async function copyToDesk(
     await desk.removeRow(row);
     return 'removed';
   }
-  const cells = toCells(number, report, kept, zone);
+  const cells = toCells(number, report, kept, zone, bookOf(desk));
   if (row === null) {
     await desk.append(cells);
     return 'added';
@@ -353,24 +404,25 @@ export async function matchDesk(
   reports: Record<string, unknown>,
   zone: string,
 ): Promise<{ repeats: number; fixed: number; failed: number }> {
+  const book = bookOf(desk);
   const areFilesRight = (number: string, value: unknown) => {
     const report = readReport(reports[number]);
     const kept = readKept(value);
     if (report === null) return value === undefined;
     return (
       kept.words !== null &&
-      kept.savedText === markOf(toFileText(number, report, zone)) &&
+      kept.savedText === markOf(book.toFileText(number, report, zone)) &&
       kept.isPictureSaved === report.hasPicture &&
       (kept.picture !== null) === report.hasPicture
     );
   };
   // Before the sheet is read, so a sheet that can't be read never keeps a file past its time.
-  const keptBefore = fieldsOf(await store.read(KEPT_FILES));
+  const keptBefore = fieldsOf(await store.read(book.files));
   const filesToFix = [
     ...new Set([...Object.keys(reports), ...Object.keys(keptBefore)]),
   ].filter(
     (number) =>
-      isReportNumber(number) && !areFilesRight(number, keptBefore[number]),
+      book.isNumber(number) && !areFilesRight(number, keptBefore[number]),
   );
   const failedFiles = await inTurn(
     filesToFix,
@@ -381,12 +433,12 @@ export async function matchDesk(
 
   const [rows, allKept] = await Promise.all([
     readTab(desk, 'Reports'),
-    store.read(KEPT_FILES).then(fieldsOf),
+    store.read(book.files).then(fieldsOf),
   ]);
   const numbers = rows.map(([first]) => text(first));
   const repeats = numbers.filter(
     (number, index) =>
-      isReportNumber(number) && numbers.indexOf(number) !== index,
+      book.isNumber(number) && numbers.indexOf(number) !== index,
   );
   const failedRepeats = await inTurn(repeats, desk.pause, async (number) => {
     const now = (await desk.rows('Reports')).map(([first]) => text(first));
@@ -399,10 +451,10 @@ export async function matchDesk(
     if (report === null || row === undefined)
       return report === null && row === undefined;
     const kept = readKept(allKept[number]);
-    return isSameRow(row, toCells(number, report, kept, zone));
+    return isSameRow(row, toCells(number, report, kept, zone, book));
   };
   const rowsToFix = [...new Set([...Object.keys(reports), ...numbers])].filter(
-    (number) => isReportNumber(number) && !isRowRight(number),
+    (number) => book.isNumber(number) && !isRowRight(number),
   );
   const failedRows = await inTurn(rowsToFix, desk.pause, (number) =>
     copyToDesk(store, desk, number, zone),
@@ -435,27 +487,26 @@ const isSameAnswer = (a: Answer, b: Answer) =>
 const answerKey = ({ number, then }: Answer, words: string, latest: string) =>
   `answer-${createHash('sha256').update([number, then, words, latest].join('|')).digest('hex').slice(0, 24)}`;
 
-/** The answer on its way: a run that stops before its tick comes off is followed by one that uses the same key. */
-const ON_ITS_WAY = 'waybi/meta/reportAnswer';
-
 const markOfAnswer = ({ number, then }: Answer, words: string) =>
   markOf([number, then, words].join('|'));
 
 /** Sends one answer, or says in a few words why it can't go. */
 async function sendAnswer(
   store: ReportStore,
+  { answers, answer: onItsWayPath, isNumber, exampleNumber }: Book,
   answer: Answer,
   now: number,
 ): Promise<string | null> {
-  const status = AFTER_ANSWER.find((s) => STATUS_WORDS[s] === answer.then);
+  const status = Object.hasOwn(answers, answer.then)
+    ? answers[answer.then]
+    : null;
   if (typeof answer.words !== 'string')
     return 'Add a word: the sheet reads this as a number or a date';
   const words = answer.words.trim();
   if (words === '') return 'Write an answer first';
   if (words.length > MAX_WORDS) return 'Too long to send';
-  if (!status)
-    return `Then is one of: ${AFTER_ANSWER.map((s) => STATUS_WORDS[s]).join(', ')}`;
-  if (!isReportNumber(answer.number)) return 'Which report? Like WB-12';
+  if (!status) return `Then is one of: ${Object.keys(answers).join(', ')}`;
+  if (!isNumber(answer.number)) return `Which report? Like ${exampleNumber}`;
   const report = readReport(await store.read(reportPath(answer.number)));
   const latest = Object.entries(report?.messages ?? {})
     .filter(([, message]) => message.from === 'you')
@@ -464,12 +515,13 @@ async function sendAnswer(
       ['', 0],
     )[0];
   const mark = markOfAnswer(answer, words);
-  const onItsWay = fieldsOf(await store.read(ON_ITS_WAY));
+  const onItsWay = fieldsOf(await store.read(onItsWayPath));
   const key =
     onItsWay.mark === mark && typeof onItsWay.key === 'string'
       ? onItsWay.key
       : answerKey(answer, words, latest);
-  await store.update({ [ON_ITS_WAY]: { mark, key } });
+  // Before it is sent: a run that stops before its tick comes off is followed by one that uses the same key.
+  await store.update({ [onItsWayPath]: { mark, key } });
   const isSent = await changeReport(
     store,
     answer.number,
@@ -495,19 +547,20 @@ export async function sendAnswers(
   const cells = rows.find((row) => isTicked(row[3]));
   if (!cells) return counts;
   const answer = toAnswer(cells);
-  const why = await sendAnswer(store, answer, now);
+  const why = await sendAnswer(store, bookOf(sheet), answer, now);
   const after = await sheet.rows('Answers');
   const index = after.findIndex(
     (row, at) =>
       at > 0 && isTicked(row[3]) && isSameAnswer(toAnswer(row), answer),
   );
   // Not there any more: she changed it while it went, and what she has now is read as a new answer.
-  if (index !== -1)
-    await sheet.write('Answers', index + 1, 4, [
-      false,
-      why ?? `Sent ${shownAt(now, zone)}`,
-    ]);
-  await store.update({ [ON_ITS_WAY]: null });
+  if (index !== -1) {
+    const outcome = [false, why ?? `Sent ${shownAt(now, zone)}`];
+    if (why === null && bookOf(sheet).isAnswerCleared)
+      await sheet.write('Answers', index + 1, 2, ['', answer.then, ...outcome]);
+    else await sheet.write('Answers', index + 1, 4, outcome);
+  }
+  await store.update({ [bookOf(sheet).answer]: null });
   await sheet.pause();
   return sendAnswers(store, sheet, now, zone, {
     sent: counts.sent + (why === null ? 1 : 0),

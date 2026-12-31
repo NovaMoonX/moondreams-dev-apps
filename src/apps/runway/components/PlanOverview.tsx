@@ -225,7 +225,7 @@ const FALLBACK: Measures = {
 
 const ROW_CLASS =
   'relative flex snap-x snap-mandatory [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain pb-1';
-const ROW_TILE_CLASS = 'w-[44%] shrink-0 snap-start lg:w-[calc((100%-1rem)/3)]';
+const ROW_TILE_CLASS = 'w-[44%] shrink-0 snap-start lg:w-[30%]';
 const GRID_CLASS =
   'relative grid auto-rows-fr grid-cols-2 gap-2 lg:grid-cols-3 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2';
 
@@ -245,17 +245,25 @@ const readBoxes = (node: HTMLElement | null) =>
     };
   });
 
+/** Room past the chosen pill, so it clears the row's faded end. */
+const PILL_PEEK = 32;
+
 /** Each pill's box within the pill row (unscrolled) and the colours it is drawn in, so a pill can grow into its tile. */
 const readPills = (node: HTMLElement | null): PillLook[] => {
   if (!node) return [];
   const origin = node.getBoundingClientRect();
+  // The measured copy has already scrolled its own chosen pill into view.
+  const scrolled =
+    Array.from(node.querySelectorAll('*')).find(
+      (element) => element.scrollWidth > element.clientWidth,
+    )?.scrollLeft ?? 0;
   return Array.from(node.querySelectorAll<HTMLElement>('[data-pill]')).map(
     (pill) => {
       const box = pill.getBoundingClientRect();
       const style = getComputedStyle(pill);
       const emoji = pill.querySelector<HTMLElement>('[data-pill-emoji]');
       return {
-        left: box.left - origin.left,
+        left: box.left - origin.left + scrolled,
         top: box.top - origin.top,
         width: box.width,
         height: box.height,
@@ -368,7 +376,8 @@ function PullFrame({
 
   const { distance, isPulling } = usePullDown({
     isEnabled: motion === null,
-    canPullUp: settled > 0,
+    // Only the open grid takes an upward drag: from the row, the first swipe up is the page's own scroll.
+    canPullUp: settled === 2,
     refreshAt: refreshAt - positions[settled],
     onRefresh: () => {
       onSettle(2, positionRef.current);
@@ -467,19 +476,16 @@ function PullFrame({
   }, [lookKey]);
 
   useEffect(() => {
-    if (settled === 0) return;
+    if (settled !== 2) return;
     const fold = () => {
       const clip = clipRef.current;
       if (!clip || clip.getBoundingClientRect().bottom >= 0) return;
-      pendingShiftRef.current = Math.max(
-        0,
-        clip.offsetHeight - measures.closed,
-      );
-      onSettle(0, null);
+      pendingShiftRef.current = Math.max(0, clip.offsetHeight - measures.row);
+      onSettle(1, null);
     };
     window.addEventListener('scroll', fold, { passive: true });
     return () => window.removeEventListener('scroll', fold);
-  }, [settled, measures.closed, onSettle]);
+  }, [settled, measures.row, onSettle]);
 
   const restoreRowScroll = useCallback(
     (node: HTMLDivElement | null) => {
@@ -491,6 +497,8 @@ function PullFrame({
 
   // A swipe to another view brings its pill and its tile into view, in the row as drawn and as kept for the next pull.
   const currentIndex = items.findIndex((item) => item.isCurrent);
+  // The first placement jumps, so opening Plan never shows the row sliding.
+  const isPlacedRef = useRef(false);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const clip = clipRef.current;
@@ -502,8 +510,12 @@ function PullFrame({
         block: 'nearest',
         inline: 'nearest',
       });
-      const tile = measures.rowTiles[currentIndex];
       const width = clip?.clientWidth ?? 0;
+      const look = measures.pills[currentIndex];
+      // Pills folded away keep the open view's pill in view, ready for the next fold.
+      if (!pill && look && width > 0)
+        setPillScroll(Math.max(0, look.left + look.width - width + PILL_PEEK));
+      const tile = measures.rowTiles[currentIndex];
       if (!tile || width === 0) return;
       const last = measures.rowTiles[measures.rowTiles.length - 1];
       const end = last ? Math.max(0, last.left + last.width - width) : 0;
@@ -517,11 +529,12 @@ function PullFrame({
       if (!row) setRowScroll(next);
       liveRowRef.current?.scrollTo({
         left: next,
-        behavior: isMotionReduced() ? 'auto' : 'smooth',
+        behavior: isMotionReduced() || !isPlacedRef.current ? 'auto' : 'smooth',
       });
+      isPlacedRef.current = true;
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [lookKey, currentIndex, measures.rowTiles]);
+  }, [lookKey, currentIndex, measures.rowTiles, measures.pills]);
   const restorePillScroll = useCallback(
     (node: HTMLDivElement | null) => {
       const scroller = Array.from(node?.querySelectorAll('*') ?? []).find(
@@ -895,11 +908,11 @@ interface PlanOverviewProps {
   onSelect: (section: PlanSection) => void;
 }
 
-/** The top of the Plan tab: the thin row of views, which a pull down grows into a row of tiles, then a grid of them, then a refresh. */
+/** The top of the Plan tab: a row of view tiles, which a pull down opens into a grid, then a refresh; a pull up on the grid folds it to the row, or past it to thin pills. */
 function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
   const today = todayAsUtcDate(useNow(60_000));
   const [mode, setMode] = useState<OverviewMode>('monthly');
-  const [settled, setSettled] = useState<Level>(0);
+  const [settled, setSettled] = useState<Level>(1);
   const [motion, setMotion] = useState<Motion | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const positionRef = useRef(0);
@@ -939,7 +952,7 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
         segments={figures[section]}
         isCurrent={current === section}
         onOpen={() => {
-          goTo(0);
+          if (settled === 2) goTo(1);
           onSelect(section);
         }}
       />
@@ -973,7 +986,7 @@ function PlanOverview({ sections, current, onSelect }: PlanOverviewProps) {
         size='sm'
         rounded='full'
         className='gap-1.5'
-        onClick={() => goTo(isGrid ? 0 : 2)}
+        onClick={() => goTo(isGrid ? 1 : 2)}
       >
         {isGrid ? WORDS.viewLess : WORDS.viewAll}
         {isGrid ? (

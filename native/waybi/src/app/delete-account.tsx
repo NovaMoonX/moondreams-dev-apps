@@ -24,6 +24,7 @@ import { PlacesChoiceOptions, type PlacesChoice } from '@/places/LeaveChoice';
 import { listNames } from '@/places/placeModel';
 import { usePlaces } from '@/places/usePlaces';
 import { clearReports } from '@/reports/outbox';
+import { useHasAgreed } from '@/rules/rulesOk';
 
 /** Two hours short of 14 days, as the server dates it, so the day shown before asking is the day it gives. */
 const DELETION_DELAY_MS = 14 * 24 * 60 * 60 * 1000 - 2 * 60 * 60 * 1000;
@@ -35,18 +36,23 @@ const WHAT_GOES = [
   'Your places, apart from any you choose below to keep in your circles',
   'You, from every circle. A circle where nobody else is left goes too.',
   'Every share you made, and every share made to you',
-  'Problems you reported, with their pictures',
+  'Reports you made, with their pictures',
 ];
 
 // Deleting an account (Google Play asks for it in the app): what goes and when, then a red confirm. The request is the
 // server's (dated 14 days out); from then on nobody sees the person and their phone stops saving where they go, and
-// Your account shows the day with **Cancel deletion**.
+// Your account shows the day with **Cancel deletion**. The rules screen opens this too.
 export default function DeleteAccount() {
   const { user } = useAuth();
   const { confirm } = useActionModal();
   const { addToast } = useToast();
   const showError = useShowError();
   const { pending, loaded } = usePendingDeletion(user?.uid ?? null);
+  // Someone still at the rules (src/app/rules.tsx) can't open Your account, but this screen has Cancel deletion too.
+  const hasAgreed = useHasAgreed(user?.uid ?? null);
+  const whereToCancel = hasAgreed ? 'Your account' : 'this screen';
+  // The rules under this screen can go while it is open (agreed to on another phone), leaving nothing to go back to.
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const [asking, setAsking] = useState(false);
   // Places they added to a circle: the others have them too, so deleting asks what happens to them, as leaving does.
   const placesView = usePlaces(user?.uid ?? '');
@@ -63,7 +69,10 @@ export default function DeleteAccount() {
           {placesChoice === 'leave'
             ? `Waybi deletes your account on ${day}, with your day history and the places only you have. The places you added to your circles stay there. Until then you can cancel from `
             : `Waybi deletes your account on ${day}, with your circles, places and day history. Until then you can cancel from `}
-          <Text className='font-sans-bold'>Your account</Text>.
+          <Text className={hasAgreed ? 'font-sans-bold' : ''}>
+            {whereToCancel}
+          </Text>
+          .
         </Text>
       ),
       confirmText: 'Delete my account',
@@ -91,7 +100,7 @@ export default function DeleteAccount() {
         description: 'You can cancel until then.',
         type: 'success',
       });
-      router.back();
+      leave();
     } catch (error) {
       showError(
         "Couldn't ask for your account to be deleted. Check your connection and try again.",
@@ -118,7 +127,7 @@ export default function DeleteAccount() {
               Delete my account
             </Button>
           )}
-          <Button size='full' variant='tertiary' onPress={() => router.back()}>
+          <Button size='full' variant='tertiary' onPress={leave}>
             {pending ? 'Done' : 'Keep my account'}
           </Button>
         </View>
@@ -179,8 +188,10 @@ export default function DeleteAccount() {
         </Text>
         <Text className='text-foreground font-sans text-base'>
           From the moment you ask, nobody sees you on the map, and your phone
-          stops saving where you go. To keep your account, tap your picture at the top right, then{' '}
-          <Text className='font-sans-bold'>Cancel deletion</Text>, before the day.
+          stops saving where you go. To keep your account, tap{' '}
+          {hasAgreed ? 'your picture at the top right, then ' : null}
+          <Text className='font-sans-bold'>Cancel deletion</Text>
+          {hasAgreed ? '' : ' on this screen'}, before the day.
         </Text>
         <Text className='text-muted-foreground font-sans text-sm'>
           If you use other Moondreams Dev apps with this sign-in, you can still

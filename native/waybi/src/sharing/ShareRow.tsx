@@ -2,10 +2,10 @@ import { Button } from '@moondreams/native-ui';
 
 import { useMyShareBadge } from '@/circles/MyLevelBadge';
 import { PersonPicture } from '@/components/PersonPicture';
+import { shortClock } from '@/data/clock';
 import { useCirclePhotos } from '@/data/photos';
 import type { LivePause } from '@/live/liveDot';
 
-import { shortClock } from './clock';
 import { Row, RowLine } from './parts';
 import { LIVE_UNREAD, SeesLine } from './SeesLine';
 import { shareSeesNow } from './seesNow';

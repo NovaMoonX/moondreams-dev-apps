@@ -11,7 +11,7 @@ interface HopRouteProps {
   toAccountId: string;
   toName: string;
   accounts: readonly OpenAccount[];
-  /** The route is what the view is about: body-size text in the normal colour, still wrapping after the arrow only when both names don't fit on one line. */
+  /** The route is what the view is about: body-size text in the normal colour, still wrapping before the arrow only when both names don't fit on one line. */
   isStrong?: boolean;
 }
 
@@ -47,7 +47,7 @@ function HopEnd({
   );
 }
 
-/** A move between two of the person's accounts as a picture: each account's bank logo and name, an arrow between them; it wraps after the arrow rather than cutting a name. */
+/** A move between two of the person's accounts as a picture: each account's bank logo and name, an arrow between them; when it wraps, the arrow starts the second line so it never sits beside a row's chevron. */
 function HopRoute({
   fromAccountId,
   fromName,
@@ -68,13 +68,13 @@ function HopRoute({
       )}
       aria-hidden='true'
     >
+      {fromName !== null && (
+        <HopEnd account={find(fromAccountId)} name={fromName} />
+      )}
       <span className='flex max-w-full min-w-0 items-center gap-1.5'>
-        {fromName !== null && (
-          <HopEnd account={find(fromAccountId)} name={fromName} />
-        )}
         <ArrowRight className='h-3.5 w-3.5 shrink-0' />
+        <HopEnd account={find(toAccountId)} name={toName} />
       </span>
-      <HopEnd account={find(toAccountId)} name={toName} />
     </span>
   );
 }
