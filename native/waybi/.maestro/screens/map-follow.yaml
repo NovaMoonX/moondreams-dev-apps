@@ -81,7 +81,7 @@ appId: dev.moondreams.waybi
     timeout: 1500
 - assertVisible:
     id: map-follow
-    text: 'follow flies [4-9] glides 0 dip (?!0\.000).*'
+    text: follow flies [4-9] glides 0 dip .* dipped
 - tapOn:
     id: back
 - waitForAnimationToEnd:
@@ -181,7 +181,7 @@ appId: dev.moondreams.waybi
     timeout: 1500
 - assertVisible:
     id: map-follow
-    text: follow flies 1 glides [6-9] dip 0\.000
+    text: follow flies 1 glides [6-9] dip 0\.000 level
 - tapOn:
     id: back
 - waitForAnimationToEnd:
@@ -219,4 +219,4 @@ appId: dev.moondreams.waybi
     timeout: 1500
 - assertVisible:
     id: map-follow
-    text: follow flies 1 glides 1 dip 0\.000
+    text: follow flies 1 glides 1 dip 0\.000 level
