@@ -504,6 +504,7 @@ function Pinch() {
           plannedMealId={subview.plannedMealId ?? null}
           plate={subview.plate}
           resume={subview.resume}
+          addedIds={subview.addedIds}
         />
       )}
       {subview?.kind === 'plan' && (

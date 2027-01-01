@@ -25,6 +25,10 @@ import {
   describeAdded,
   describeAmounts,
   describeTimersLeft,
+  findDishMatches,
+  findDishesToAdd,
+  matchDishByWholeName,
+  resolveSwitch,
   readAddedLines,
   formatSpokenTime,
   normalizeTranscript,
@@ -145,12 +149,7 @@ expectKind(
   'asking for the steps shows them',
 );
 expectKind(
-  [
-    'turn off voice',
-    'voice off',
-    'turn off the mic',
-    'okay turn off the mic',
-  ],
+  ['turn off voice', 'voice off', 'turn off the mic', 'okay turn off the mic'],
   { kind: 'STOP_LISTENING' },
   'every way to turn voice off turns it off',
 );
@@ -427,6 +426,310 @@ assert.deepEqual(
   parse('switch to rice', single),
   null,
   'a title that is not on screen is not a command',
+);
+
+const withLibrary: CookVoiceContext = {
+  ...plate,
+  library: [
+    { id: 'risotto', title: 'Mushroom risotto' },
+    { id: 'plain-risotto', title: 'Risotto' },
+    { id: 'onion-soup', title: 'Onion soup' },
+    { id: 'chicken-soup', title: 'Chicken soup' },
+    { id: 'garlic-bread', title: 'Garlic bread' },
+    { id: 'salad', title: 'Green salad' },
+    { id: 'rice', title: 'Cilantro lime rice' },
+  ],
+};
+[
+  'also make the mushroom risotto',
+  'also cook the risotto',
+  'and also make a green salad',
+  'make the risotto too',
+  'cook the risotto too',
+  'start cooking the risotto too',
+  'cook the risotto as well',
+  'lets also make the risotto',
+  'add the risotto to the cook',
+  'add the risotto to my cooking',
+  'also start the risotto',
+  'start the risotto too',
+  'put the risotto on too',
+].forEach((phrase) =>
+  assert.equal(
+    parse(phrase, withLibrary)?.kind,
+    'ADD_DISH',
+    `"${phrase}" adds a dish`,
+  ),
+);
+assert.deepEqual(
+  parse('also make the risotto', withLibrary),
+  { kind: 'ADD_DISH', query: 'risotto', isAsked: true },
+  'the dish name is what follows, without the article, and the screen asks or adds',
+);
+assert.deepEqual(
+  parse('cook the risotto too', withLibrary),
+  { kind: 'ADD_DISH', query: 'risotto', isAsked: true },
+  'a trailing too names the dish before it',
+);
+[
+  'also make the sauce thicker',
+  'also cook the onions until soft',
+  'cook the pasta too',
+  'make some biscuits too',
+].forEach((phrase) =>
+  assert.equal(
+    parse(phrase, withLibrary),
+    null,
+    `"${phrase}" names no words of a recipe title, so it adds nothing`,
+  ),
+);
+[
+  ['make some bread too', 'bread'],
+  ['cook the chicken too', 'chicken'],
+  ['also make the lime rice', 'lime rice'],
+].forEach(([phrase, query]) =>
+  assert.deepEqual(
+    parse(phrase, withLibrary),
+    { kind: 'ADD_DISH', query, isAsked: true },
+    `"${phrase}" names part of a long title, so the screen asks before adding`,
+  ),
+);
+assert.deepEqual(
+  parse('lets also make garlic bread', withLibrary),
+  { kind: 'ADD_DISH', query: 'garlic bread', isAsked: true },
+  'a whole title is passed on as said',
+);
+assert.deepEqual(
+  [
+    matchDishByWholeName('salt', [{ id: 's', title: 'Salted caramel' }]),
+    matchDishByWholeName('the risotto', [{ id: 'r', title: 'Risotto' }]),
+    matchDishByWholeName('onions', [{ id: 'o', title: 'Onion soup' }]),
+  ],
+  [[], ['r'], []],
+  'a whole title is told apart from part of one, so it adds without asking',
+);
+assert.deepEqual(
+  [
+    findDishesToAdd('risotto', withLibrary.library ?? []).map(
+      (dish) => dish.id,
+    ),
+    findDishesToAdd('soup', withLibrary.library ?? []).map((dish) => dish.id),
+  ],
+  [['plain-risotto'], ['onion-soup', 'chicken-soup']],
+  'a whole title wins; otherwise every title holding the words is offered',
+);
+assert.deepEqual(
+  findDishesToAdd('lime rice', withLibrary.library ?? []).map(
+    (dish) => dish.id,
+  ),
+  ['rice'],
+  'a word or two finds a long title',
+);
+assert.deepEqual(
+  findDishesToAdd('garlik bread', withLibrary.library ?? []).map(
+    (dish) => dish.id,
+  ),
+  ['garlic-bread'],
+  'a near spelling is offered only when nothing holds the words',
+);
+assert.deepEqual(
+  parse('yes', {
+    ...withLibrary,
+    choice: {
+      kind: 'DISH',
+      dishes: [{ id: 'rice', title: 'Cilantro lime rice' }],
+    },
+  }),
+  { kind: 'DISH_ANSWER', recipeId: 'rice' },
+  'a yes takes the one dish asked about',
+);
+const askedRice = {
+  ...withLibrary,
+  choice: {
+    kind: 'DISH' as const,
+    dishes: [{ id: 'rice', title: 'Cilantro lime rice' }],
+  },
+};
+assert.deepEqual(
+  ['yeah add it', 'do it', 'okay', 'ok'].map(
+    (answer) => parse(answer, askedRice)?.kind ?? null,
+  ),
+  ['DISH_ANSWER', 'DISH_ANSWER', null, null],
+  'adding a dish takes a clear yes, never a bare okay said to someone else',
+);
+const askedTwoRices = {
+  ...withLibrary,
+  choice: {
+    kind: 'DISH' as const,
+    dishes: [
+      { id: 'fried', title: 'Fried rice' },
+      { id: 'rice', title: 'Cilantro lime rice' },
+    ],
+  },
+};
+assert.deepEqual(
+  ['rice', 'the rice', 'lime rice', 'fried rice', 'none of them'].map(
+    (answer) => {
+      const heard = parse(answer, askedTwoRices);
+      return heard?.kind === 'DISH_ANSWER'
+        ? heard.recipeId
+        : (heard?.kind ?? null);
+    },
+  ),
+  [null, null, 'rice', 'fried', 'TIMER_ANSWER'],
+  'a word both offered names share picks neither; a whole name or a part only one holds picks it',
+);
+['add a dish', 'add another dish', 'add one more dish'].forEach((phrase) =>
+  assert.deepEqual(
+    parse(phrase, withLibrary),
+    { kind: 'ADD_DISH', query: null, isAsked: false },
+    `"${phrase}" opens the add-a-dish view`,
+  ),
+);
+[
+  'add salt',
+  'add the rice',
+  'add a tip',
+  'add the risotto',
+  'cook the rice',
+  'make the risotto',
+  'also add the risotto',
+  'add the risotto too',
+  'also add the chicken',
+  'also make a note',
+  'also make six servings',
+  'also make it for six',
+  'also make it',
+  'make six servings too',
+  'also cook for ten minutes',
+  'also cook the thing that we had last week at the beach house',
+].forEach((phrase) =>
+  assert.notEqual(
+    parse(phrase, withLibrary)?.kind,
+    'ADD_DISH',
+    `"${phrase}" never adds a dish`,
+  ),
+);
+assert.equal(
+  parse('cook the rice', withLibrary),
+  null,
+  'a bare "cook the rice" still does nothing',
+);
+assert.equal(
+  parse('also make the risotto', {
+    ...withLibrary,
+    choice: { kind: 'DISH', dishes: [{ id: 'adobo', title: 'Adobo chicken' }] },
+  })?.kind === 'ADD_DISH',
+  false,
+  'nothing is added while a question is waiting',
+);
+assert.deepEqual(
+  [
+    findDishMatches('risotto', withLibrary.library ?? []).map(
+      (dish) => dish.id,
+    ),
+    findDishMatches('rice', withLibrary.library ?? []).map((dish) => dish.id),
+    findDishMatches('pizza', withLibrary.library ?? []),
+    findDishMatches('mushrom risotto', withLibrary.library ?? []).map(
+      (dish) => dish.id,
+    ),
+  ],
+  [['plain-risotto'], ['rice'], [], ['risotto']],
+  'a name finds its recipe, a close spelling finds one, nothing close finds none',
+);
+assert.deepEqual(
+  findDishMatches('chicken', [
+    { id: 'a', title: 'Lemon chicken' },
+    { id: 'b', title: 'Chicken soup' },
+  ]).map((dish) => dish.id),
+  ['a', 'b'],
+  'two recipes that hold the name are both offered, for a Which one?',
+);
+assert.deepEqual(
+  resolveSwitch('adobo', plate.recipes, 'rice'),
+  { recipeId: 'adobo', candidates: ['adobo'] },
+  'a dish named by words is found among the line',
+);
+assert.equal(
+  resolveSwitch('pizza', plate.recipes, 'rice'),
+  null,
+  'a dish not on the line is not found',
+);
+
+expectKind(
+  [
+    'whats cooking',
+    "what's cooking",
+    'what dishes',
+    'what dishes are cooking',
+    'which dishes',
+    'list the dishes',
+    'what are we cooking',
+  ],
+  { kind: 'LIST_DISHES' },
+  'every way to ask what is on the line lists the dishes',
+);
+const withTimers: CookVoiceContext = {
+  ...plate,
+  timers: [
+    { id: 't1', names: ['Simmer', 'Chicken noodle soup'], label: '10 min' },
+  ],
+};
+assert.deepEqual(
+  [
+    parse('how long on the rice', withTimers),
+    parse('time left on the rice', withTimers),
+    parse('how long on the adobo', withTimers),
+    parse('how long on the soup', withTimers)?.kind,
+    parse('how long on the rice', single),
+  ],
+  [
+    { kind: 'DISH_TIME_LEFT', recipeId: 'rice' },
+    { kind: 'DISH_TIME_LEFT', recipeId: 'rice' },
+    { kind: 'DISH_TIME_LEFT', recipeId: 'adobo' },
+    'TIME_LEFT',
+    null,
+  ],
+  'a dish named for time left answers for that dish, and a dish with a timer answers by it',
+);
+assert.deepEqual(
+  [
+    describeTimersLeft([
+      {
+        label: '10 min',
+        name: 'Simmer',
+        dishTitle: 'Adobo chicken',
+        status: 'running',
+        remainingMs: 120000,
+        clock: '2:00',
+      },
+    ]).speak,
+    describeTimersLeft([
+      {
+        label: '10 min',
+        name: 'Simmer',
+        dishTitle: 'Adobo chicken',
+        status: 'done',
+        remainingMs: 0,
+        clock: '0:00',
+      },
+    ]).speak,
+    describeTimersLeft([
+      {
+        label: '10 min',
+        name: 'Simmer',
+        status: 'done',
+        remainingMs: 0,
+        clock: '0:00',
+      },
+    ]).speak,
+  ],
+  [
+    '2 minutes left on the 10 minute timer for Adobo chicken.',
+    'The 10 minute timer for Adobo chicken is done.',
+    'The 10 minute timer is done.',
+  ],
+  'a timer names its dish when the session holds several, and not otherwise',
 );
 
 const bigKitchen: CookVoiceContext = {
@@ -1309,7 +1612,7 @@ assert.deepEqual(
   'give me a minute',
   'bake for ten minutes',
   '10 minutes',
-  'how long for the chicken',
+  'how long for the lasagna',
   'set a timer for 10 minutes and 5 minutes',
   'ten minutes',
   'the pasta',

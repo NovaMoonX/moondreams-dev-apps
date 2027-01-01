@@ -35,6 +35,12 @@ export interface CookingSnapshot {
   resume: CookingResume;
 }
 
+/** A screen writes or clears the saved session only when it is its own or none is saved, so a second tab never overwrites the first's. */
+export const canWriteCookingSession = (
+  stored: Pick<CookingSnapshot, 'sessionId'> | null,
+  sessionId: string,
+) => stored === null || stored.sessionId === sessionId;
+
 export const getCookingSessionKey = (uid: string) =>
   `pinch:${uid}:cooking-session`;
 
@@ -70,6 +76,23 @@ export const getTimerReminderIds = (timers: ResumeTimer[]) =>
       : [],
   );
 
+/** The plate a saved session writes: null only for the one recipe it was opened with, cooked for the planned meal it was opened for; any other list of dishes, or a lone one that is not that recipe, is written out dish by dish. */
+export const toOpenPlate = (
+  dishes: {
+    recipeId: string;
+    servings: number;
+    plannedMealId: string | null;
+    plannedMealDate?: number | null;
+  }[],
+  openedRecipeId: string,
+  sessionPlannedMealId: string | null,
+): PlateCookRecipe[] | null =>
+  dishes.length === 1 &&
+  dishes[0].recipeId === openedRecipeId &&
+  dishes[0].plannedMealId === sessionPlannedMealId
+    ? null
+    : dishes;
+
 export const buildCookingSnapshot = (input: {
   uid: string;
   sessionId: string;
@@ -82,6 +105,8 @@ export const buildCookingSnapshot = (input: {
   captured?: string[];
   startedAt?: number;
   stepClock?: Record<string, number>;
+  finished?: string[];
+  cooked?: Record<string, string>;
 }): CookingSnapshot => ({
   version: COOKING_SESSION_VERSION,
   uid: input.uid,
@@ -98,6 +123,12 @@ export const buildCookingSnapshot = (input: {
         : input.open.plate.map((entry) => ({
             recipeId: entry.recipeId,
             servings: entry.servings,
+            ...(entry.plannedMealId === undefined
+              ? {}
+              : { plannedMealId: entry.plannedMealId }),
+            ...(entry.plannedMealDate === undefined
+              ? {}
+              : { plannedMealDate: entry.plannedMealDate }),
           })),
   },
   resume: {
@@ -114,6 +145,16 @@ export const buildCookingSnapshot = (input: {
     ...(input.stepClock === undefined
       ? {}
       : { stepClock: parseStepClock(input.stepClock) }),
+    ...(input.finished === undefined || input.finished.length === 0
+      ? {}
+      : { finished: input.finished.slice(0, MAX_SAVED_RECIPES) }),
+    ...(input.cooked === undefined || Object.keys(input.cooked).length === 0
+      ? {}
+      : {
+          cooked: Object.fromEntries(
+            Object.entries(input.cooked).slice(0, MAX_SAVED_RECIPES),
+          ),
+        }),
   },
 });
 
@@ -198,8 +239,22 @@ const parsePlate = (value: unknown): PlateCookRecipe[] | null => {
     isRecord(entry) &&
     isText(entry.recipeId) &&
     typeof entry.servings === 'number' &&
-    isValidCookServings(entry.servings)
-      ? [{ recipeId: entry.recipeId, servings: entry.servings }]
+    isValidCookServings(entry.servings) &&
+    (entry.plannedMealId === undefined ||
+      entry.plannedMealId === null ||
+      isText(entry.plannedMealId))
+      ? [
+          {
+            recipeId: entry.recipeId,
+            servings: entry.servings,
+            ...(entry.plannedMealId === undefined
+              ? {}
+              : { plannedMealId: entry.plannedMealId }),
+            ...(isTime(entry.plannedMealDate)
+              ? { plannedMealDate: entry.plannedMealDate }
+              : {}),
+          },
+        ]
       : [],
   );
   return entries.length === value.length ? entries : null;
@@ -234,6 +289,24 @@ const parseCaptured = (value: unknown) =>
   value.every(isReminderId)
     ? (value as string[])
     : [];
+
+/** The dishes already cooked, or none: a session saved before them, or a list that is not ids, reads as none rather than failing the pick-up. */
+const parseFinished = (value: unknown) =>
+  Array.isArray(value) &&
+  value.length <= MAX_SAVED_RECIPES &&
+  value.every(isText)
+    ? Array.from(new Set(value as string[]))
+    : [];
+
+/** The cook written for each finished dish, or none: a session saved before them, or anything that is not recipe id to cook id, reads as none rather than failing the pick-up. */
+const parseCooked = (value: unknown): Record<string, string> => {
+  if (!isRecord(value)) return {};
+  const entries = Object.entries(value);
+  return entries.length <= MAX_SAVED_RECIPES &&
+    entries.every(([id, cookId]) => isText(id) && isText(cookId))
+    ? (Object.fromEntries(entries) as Record<string, string>)
+    : {};
+};
 
 const parseTimers = (value: unknown) => {
   if (!Array.isArray(value) || value.length > MAX_SAVED_TIMERS) return null;
@@ -318,6 +391,12 @@ export const parseCookingSnapshot = (
         ...(resume?.stepClock === undefined
           ? {}
           : { stepClock: parseStepClock(resume.stepClock) }),
+        ...(parseFinished(resume?.finished).length === 0
+          ? {}
+          : { finished: parseFinished(resume?.finished) }),
+        ...(Object.keys(parseCooked(resume?.cooked)).length === 0
+          ? {}
+          : { cooked: parseCooked(resume?.cooked) }),
       },
     };
   } catch {
@@ -333,7 +412,7 @@ export interface CookingResumePlan {
     plate?: PlateCookRecipe[];
   };
   resume: CookingResume;
-  /** What the prompt names: the plate, the dish on screen and where it is. */
+  /** What the prompt names: the dishes still cooking, the dish on screen and where it is. */
   title: string;
   dishTitle: string | null;
   stepNumber: number;
@@ -364,10 +443,10 @@ export const resolveCookingResume = (
   recipesById: Map<string, Pick<Recipe, 'title' | 'steps' | 'isArchived'>>,
   planned: LoadedPlannedMeals,
 ): CookingResumePlan | null => {
-  const listed = snapshot.open.plate ?? [
+  const listed: PlateCookRecipe[] = snapshot.open.plate ?? [
     { recipeId: snapshot.open.recipeId, servings: snapshot.open.servings ?? 0 },
   ];
-  const kept = listed.filter((entry) => {
+  const stillCookable = listed.filter((entry) => {
     const recipe = recipesById.get(entry.recipeId);
     return (
       recipe !== undefined &&
@@ -375,15 +454,16 @@ export const resolveCookingResume = (
       recipe.steps.length > 0
     );
   });
-  if (kept.length === 0) return null;
-
-  const stepCounts = new Map(
-    kept.map((entry) => [
-      entry.recipeId,
-      recipesById.get(entry.recipeId)?.steps.length ?? 0,
-    ]),
+  const finished = (snapshot.resume.finished ?? []).filter((id) =>
+    stillCookable.some((entry) => entry.recipeId === id),
   );
-  const first = kept[0];
+  if (stillCookable.every((entry) => finished.includes(entry.recipeId))) {
+    return null;
+  }
+  const cooked = Object.entries(snapshot.resume.cooked ?? {}).filter(([id]) =>
+    finished.includes(id),
+  );
+
   const plannedMealId =
     snapshot.open.plannedMealId !== null &&
     !isPlannedMealGone(
@@ -393,9 +473,34 @@ export const resolveCookingResume = (
     )
       ? snapshot.open.plannedMealId
       : null;
-  const currentId = stepCounts.has(snapshot.resume.currentId)
-    ? snapshot.resume.currentId
-    : first.recipeId;
+  const toDishMeal = (entry: PlateCookRecipe) => {
+    const id = entry.plannedMealId;
+    if (id === undefined || id === null) return id;
+    const date =
+      entry.plannedMealDate ??
+      (id === snapshot.open.plannedMealId
+        ? snapshot.open.plannedMealDate
+        : null);
+    return isPlannedMealGone(id, date, planned) ? null : id;
+  };
+  const kept = stillCookable.map((entry) =>
+    entry.plannedMealId === undefined
+      ? entry
+      : { ...entry, plannedMealId: toDishMeal(entry) },
+  );
+  const stepCounts = new Map(
+    kept.map((entry) => [
+      entry.recipeId,
+      recipesById.get(entry.recipeId)?.steps.length ?? 0,
+    ]),
+  );
+  const first = kept[0];
+  const cooking = kept.filter((entry) => !finished.includes(entry.recipeId));
+  const currentId =
+    stepCounts.has(snapshot.resume.currentId) &&
+    !finished.includes(snapshot.resume.currentId)
+      ? snapshot.resume.currentId
+      : (cooking[0] ?? first).recipeId;
   const positions = Object.fromEntries(
     kept.flatMap((entry) => {
       const position = snapshot.resume.positions[entry.recipeId];
@@ -420,11 +525,12 @@ export const resolveCookingResume = (
   );
   const isPlate = kept.length > 1;
   const current = recipesById.get(currentId);
-  const title = isPlate
-    ? getPlateTitle(
-        kept.map((entry) => recipesById.get(entry.recipeId)?.title ?? ''),
-      ).title
-    : (current?.title ?? '');
+  const title =
+    cooking.length > 1
+      ? getPlateTitle(
+          cooking.map((entry) => recipesById.get(entry.recipeId)?.title ?? ''),
+        ).title
+      : (recipesById.get((cooking[0] ?? first).recipeId)?.title ?? '');
   return {
     open: {
       recipeId: first.recipeId,
@@ -446,6 +552,9 @@ export const resolveCookingResume = (
       ...(snapshot.resume.stepClock === undefined
         ? {}
         : { stepClock: snapshot.resume.stepClock }),
+      ...(finished.length === 0 ? {} : { finished }),
+      ...(cooked.length === 0 ? {} : { cooked: Object.fromEntries(cooked) }),
+      sessionId: snapshot.sessionId,
     },
     title,
     dishTitle: isPlate ? (current?.title ?? null) : null,

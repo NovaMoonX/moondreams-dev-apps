@@ -35,6 +35,7 @@ import CoverImage from '@apps/pinch/components/shared/CoverImage';
 import { useCookActions } from '@apps/pinch/hooks/useCookActions';
 import { useRecipeFavorite } from '@apps/pinch/hooks/useRecipeFavorite';
 import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
+import { useStartCooking } from '@apps/pinch/hooks/useStartCooking';
 import {
   selectCollections,
   selectContainersLoadError,
@@ -210,6 +211,7 @@ function RecipeDrawer({
   const cookSummary = useAppSelector(selectCookSummaries).get(recipeId);
   const recipeNotes = useAppSelector(selectNotesByRecipe).get(recipeId);
   const { openSubview } = usePinchOverlay();
+  const startCookingFlow = useStartCooking(uid);
   const isPepperEditOn = useIsGateOpen('pinch', 'pepper-edits');
   const toggleFavorite = useRecipeFavorite(uid);
   const { isLoaded, loadError, markRecipeCooked } = useCookActions(uid);
@@ -297,14 +299,11 @@ function RecipeDrawer({
     return { plannedMealId, servings: Number(servings) };
   };
   const cookPlan = getCookPlan();
-  const startCooking = () => {
-    onClose();
-    openSubview(
-      cookPlan
-        ? { kind: 'cook', recipeId: recipe.id, ...cookPlan }
-        : { kind: 'cook', recipeId: recipe.id },
+  const startCooking = () =>
+    void startCookingFlow(
+      cookPlan ? { recipeId: recipe.id, ...cookPlan } : { recipeId: recipe.id },
+      onClose,
     );
-  };
   const canPutAway =
     stockError === null &&
     (cookSummary !== undefined ||

@@ -691,6 +691,8 @@ export const NUTRITION_BASIS_OPTIONS = [
 
 /** Live timers for the whole session, a dish's and a kitchen timer's together. */
 export const MAX_COOK_TIMERS = 10;
+export const MAX_COOK_DISHES = 6;
+export const COOK_DISH_CAP_LINE = 'Six dishes is the most at once.';
 /** An undismissed Time's up buzzes and beeps again this often, up to five more times. */
 export const ALERT_REPEAT_MS = 60_000;
 export const MAX_ALERT_REPEATS = 5;

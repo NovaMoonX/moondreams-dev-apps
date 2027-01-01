@@ -14,15 +14,22 @@ import type { ResumeTimer } from '../../src/apps/pinch/types.ts';
 import {
   type LoadedPlannedMeals,
   applyResumePositions,
+  canWriteCookingSession,
   buildCookingSnapshot,
   getCookingSessionKey,
   getResumeTimerLine,
+  toOpenPlate,
   getTimerReminderIds,
   parseCookingSnapshot,
   resolveCookingResume,
 } from '../../src/apps/pinch/utils/cookSession.ts';
 import {
+  addCookDishes,
+  getDishFinish,
+  getFinishLabel,
+  getNextUnfinishedDish,
   getTimerPushAction,
+  groupByPlannedMeal,
   needsTimerPush,
 } from '../../src/apps/pinch/utils/cooks.ts';
 import {
@@ -36,6 +43,7 @@ import {
 import {
   GATHER_CLOCK_KEY,
   getCookStepTimes,
+  getDishClockMs,
   sumStepClock,
   getStepClockKey,
   moveStepClock,
@@ -990,7 +998,10 @@ assert.equal(
     (current, [key, at]) => moveStepClock(current, key, NOW + at),
     startStepClock({}),
   );
-  const totals = readStepClock(moveStepClock(clock, null, NOW + 465.2 * SEC), 0);
+  const totals = readStepClock(
+    moveStepClock(clock, null, NOW + 465.2 * SEC),
+    0,
+  );
   assert.equal(
     getCookStepTimes(totals, 'adobo', ['a', 'b', 'c', 'd', 'e']).steps[4]
       .seconds,
@@ -1016,9 +1027,10 @@ assert.equal(
   );
   assert.equal(times.steps[2].text, 'Reduce the sauce.');
   assert.equal(
-    readStepClock(moveStepClock(clock, null, NOW + 465.2 * SEC), NOW + 999 * SEC)[
-      step(3)
-    ],
+    readStepClock(
+      moveStepClock(clock, null, NOW + 465.2 * SEC),
+      NOW + 999 * SEC,
+    )[step(3)],
     60 * SEC,
     'nothing is counted after Finish',
   );
@@ -1056,6 +1068,290 @@ assert.equal(
     })?.resume.stepClock,
     {},
     'a clock that is not one reads as empty without failing the pick-up',
+  );
+}
+
+{
+  const dish = (recipeId: string, plannedMealId: string | null = null) => ({
+    recipeId,
+    servings: 2,
+    plannedMealId,
+  });
+  const added = addCookDishes(
+    [dish('a'), dish('b')],
+    [dish('b'), dish('c'), dish('c'), dish('d')],
+    4,
+  );
+  assert.deepEqual(
+    added.dishes.map((d) => d.recipeId),
+    ['a', 'b', 'c', 'd'],
+    'a dish already cooking or listed twice joins once',
+  );
+  const capped = addCookDishes(
+    [dish('a'), dish('b')],
+    [dish('c'), dish('d'), dish('e')],
+    3,
+  );
+  assert.equal(capped.added.length, 1, 'the cap stops the list');
+  assert.equal(capped.skippedCount, 2, 'what did not fit is counted');
+
+  assert.equal(getNextUnfinishedDish(['a', 'b', 'c'], ['b'], 'a'), 'c');
+  assert.equal(getNextUnfinishedDish(['a', 'b', 'c'], ['b'], 'c'), 'a');
+  assert.equal(getNextUnfinishedDish(['a', 'b'], ['b'], 'a'), null);
+
+  assert.deepEqual(getDishFinish([{ stepIndex: 2, stepCount: 3 }]), {
+    kind: 'ALL',
+    count: 1,
+  });
+  assert.deepEqual(
+    getDishFinish([
+      { stepIndex: 2, stepCount: 3 },
+      { stepIndex: 0, stepCount: 4 },
+    ]),
+    { kind: 'ONE' },
+    'a dish still mid-way means Finish acts on this one only',
+  );
+  assert.equal(getFinishLabel({ kind: 'ALL', count: 1 }, 'Adobo'), 'Finish');
+  assert.equal(
+    getFinishLabel({ kind: 'ALL', count: 3 }, 'Adobo'),
+    'Finish all',
+  );
+  assert.equal(getFinishLabel({ kind: 'ONE' }, 'Adobo'), 'Finish Adobo');
+  assert.equal(
+    getFinishLabel({ kind: 'ONE' }, 'Slow-cooked beef short ribs'),
+    'Finish Slow-cooked b…',
+    'a long title is cut so the button stays on one line',
+  );
+
+  assert.deepEqual(
+    groupByPlannedMeal([dish('a', 'm1'), dish('b'), dish('c', 'm1')]).map(
+      (g) => [g.plannedMealId, g.targets.map((t) => t.recipeId)],
+    ),
+    [
+      ['m1', ['a', 'c']],
+      [null, ['b']],
+    ],
+    'cooks are written once per planned meal',
+  );
+
+  assert.equal(toOpenPlate([dish('a', 'm1')], 'a', 'm1'), null);
+  assert.equal(
+    toOpenPlate([dish('a', 'm1')], 'a', null)?.length,
+    1,
+    'a dish for another meal is kept',
+  );
+  assert.equal(toOpenPlate([dish('a'), dish('b')], 'a', null)?.length, 2);
+
+  const open = {
+    recipeId: 'a',
+    servings: null,
+    plannedMealId: null,
+    plannedMealDate: null,
+  };
+  const snap = buildCookingSnapshot({
+    uid: UID,
+    sessionId: 's',
+    now: NOW,
+    open: { ...open, plate: [dish('a'), dish('b', 'm9')] },
+    currentId: 'a',
+    positions: {
+      a: { stepIndex: 0, servings: 2 },
+      b: { stepIndex: 1, servings: 2 },
+    },
+    timers: [],
+    finished: ['b'],
+  });
+  const read = parse(snap);
+  assert.equal(
+    read?.open.plate?.[1].plannedMealId,
+    'm9',
+    'each dish keeps its own meal',
+  );
+  assert.deepEqual(
+    read?.resume.finished,
+    ['b'],
+    'finished dishes survive a reload',
+  );
+  const old = JSON.parse(JSON.stringify(snap));
+  delete old.resume.finished;
+  old.open.plate = old.open.plate.map((p: object) => ({
+    ...p,
+    plannedMealId: undefined,
+  }));
+  assert.ok(parse(old), 'a save from before several dishes still reads');
+  const bad = JSON.parse(JSON.stringify(snap));
+  bad.resume.finished = 'b';
+  assert.deepEqual(
+    parse(bad)?.resume.finished ?? [],
+    [],
+    'a bad finished list reads as none',
+  );
+
+  const totals = {
+    [GATHER_CLOCK_KEY]: 10_000,
+    [getStepClockKey('a', 0)]: 5_000,
+    [getStepClockKey('a', 1)]: 7_000,
+    [getStepClockKey('b', 0)]: 99_000,
+  };
+  assert.equal(
+    getDishClockMs(totals, 'a', 2),
+    22_000,
+    'a dish counts the gather and only its own steps',
+  );
+}
+
+// Saved cooks per finished dish, and every dish's own planned meal
+{
+  const open = {
+    recipeId: 'adobo',
+    servings: null,
+    plannedMealId: null,
+    plannedMealDate: null,
+  };
+  const withCooked = buildCookingSnapshot({
+    uid: UID,
+    sessionId: 's',
+    now: NOW,
+    open: {
+      ...open,
+      plate: [
+        { recipeId: 'adobo', servings: 2, plannedMealId: 'meal-a' },
+        { recipeId: 'rice', servings: 2, plannedMealId: 'meal-b' },
+      ],
+    },
+    currentId: 'adobo',
+    positions: {},
+    timers: [],
+    finished: ['rice'],
+    cooked: { rice: 'cook-9' },
+  });
+  assert.deepEqual(
+    parse(withCooked)?.resume.cooked,
+    { rice: 'cook-9' },
+    'the cook written for a finished dish survives a reload',
+  );
+  const oldSave = JSON.parse(JSON.stringify(withCooked));
+  delete oldSave.resume.cooked;
+  assert.equal(
+    parse(oldSave)?.resume.cooked,
+    undefined,
+    'a save from before the cook ids reads as none',
+  );
+  const badSave = JSON.parse(JSON.stringify(withCooked));
+  badSave.resume.cooked = { rice: 5 };
+  assert.equal(
+    parse(badSave)?.resume.cooked,
+    undefined,
+    'a cooked map that is not recipe id to cook id reads as none',
+  );
+  assert.deepEqual(
+    resolveCookingResume(withCooked, recipes, none)?.resume.cooked,
+    { rice: 'cook-9' },
+    'a pick-up hands the cook ids back',
+  );
+  assert.equal(
+    resolveCookingResume(
+      { ...withCooked, resume: { ...withCooked.resume, finished: undefined } },
+      recipes,
+      none,
+    )?.resume.cooked,
+    undefined,
+    'a cook id of a dish that is no longer finished is dropped',
+  );
+  assert.equal(
+    resolveCookingResume(withCooked, recipes, none)?.resume.sessionId,
+    's',
+    'the screen that picks a session up keeps its id',
+  );
+  const leftOnCooked = {
+    ...withCooked,
+    resume: { ...withCooked.resume, currentId: 'rice' },
+  };
+  assert.equal(
+    resolveCookingResume(leftOnCooked, recipes, none)?.resume.currentId,
+    'adobo',
+    'a cook left on a finished dish picks up on one still cooking',
+  );
+
+  const dated = {
+    ...withCooked,
+    open: {
+      ...withCooked.open,
+      plate: [
+        {
+          recipeId: 'adobo',
+          servings: 2,
+          plannedMealId: 'meal-a',
+          plannedMealDate: Date.UTC(2026, 9, 1),
+        },
+        {
+          recipeId: 'rice',
+          servings: 2,
+          plannedMealId: 'meal-b',
+          plannedMealDate: Date.UTC(2026, 9, 2),
+        },
+      ],
+    },
+    resume: { ...withCooked.resume, finished: [], cooked: undefined },
+  };
+  const kept = (loaded: LoadedPlannedMeals) =>
+    resolveCookingResume(dated, recipes, loaded)?.open.plate?.map(
+      (entry) => entry.plannedMealId,
+    );
+  assert.deepEqual(
+    kept({ ids: new Set(['meal-a']), window: loadedDays }),
+    ['meal-a', null],
+    "a second dish's meal that is gone is let go too",
+  );
+  assert.deepEqual(
+    kept({ ids: new Set(['meal-a', 'meal-b']), window: loadedDays }),
+    ['meal-a', 'meal-b'],
+    'dishes whose meals are there keep them',
+  );
+  assert.deepEqual(
+    kept({ ids: new Set(), window: null }),
+    ['meal-a', 'meal-b'],
+    'before any days are loaded no dish lets go of its meal',
+  );
+  assert.equal(
+    parse(
+      buildCookingSnapshot({
+        uid: UID,
+        sessionId: 's',
+        now: NOW,
+        open: { ...open, plate: dated.open.plate },
+        currentId: 'adobo',
+        positions: {},
+        timers: [],
+      }),
+    )?.open.plate?.[1].plannedMealDate,
+    Date.UTC(2026, 9, 2),
+    "each dish's meal day survives a reload",
+  );
+
+  assert.equal(
+    canWriteCookingSession(null, 's'),
+    true,
+    'nothing stored: write',
+  );
+  assert.equal(
+    canWriteCookingSession({ sessionId: 's' }, 's'),
+    true,
+    'its own session is written again',
+  );
+  assert.equal(
+    canWriteCookingSession({ sessionId: 'other' }, 's'),
+    false,
+    "another screen's session is never overwritten or cleared",
+  );
+  const live = {
+    ...withCooked,
+    resume: { ...withCooked.resume, finished: ['adobo'] },
+  };
+  assert.equal(
+    resolveCookingResume(live, recipes, none)?.title,
+    'Cilantro lime rice',
+    'the prompt names only the dishes still cooking',
   );
 }
 

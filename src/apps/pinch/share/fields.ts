@@ -383,6 +383,9 @@ const COOKING_RESUME_FIELDS = {
   captured: 'notUseful',
   startedAt: 'notUseful',
   stepClock: 'notUseful',
+  finished: 'notUseful',
+  cooked: 'notUseful',
+  sessionId: 'notUseful',
 } satisfies Record<keyof CookingResume, ShareDecision>;
 
 const PINCH_SHARE_FIELDS = {

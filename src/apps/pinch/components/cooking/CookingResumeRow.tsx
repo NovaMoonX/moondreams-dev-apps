@@ -124,7 +124,7 @@ function ResumeCard({ snapshot, plan, onKeep, onDismiss }: ResumeCardProps) {
     now,
     formatClock,
   );
-  const dishName = plan.dishTitle ?? plan.title;
+  const dishName = plan.title;
 
   return (
     <section
@@ -141,7 +141,9 @@ function ResumeCard({ snapshot, plan, onKeep, onDismiss }: ResumeCardProps) {
         <span className='min-w-0 flex-1'>
           <span className='text-foreground block truncate text-sm leading-5 font-medium'>
             <span className='sr-only'>Keep cooking. </span>
-            Pick up step {plan.stepNumber}?
+            {plan.dishTitle === null
+              ? `Pick up step ${plan.stepNumber}?`
+              : `Pick up ${plan.dishTitle}, step ${plan.stepNumber}?`}
           </span>
           <span className='text-muted-foreground flex h-4 flex-wrap gap-x-1 overflow-hidden text-xs leading-4 font-normal'>
             {timerLine !== null && (

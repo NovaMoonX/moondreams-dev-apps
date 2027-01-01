@@ -520,17 +520,20 @@ function CookVoiceSheet({
         ['how many servings', 'Says how many you are making'],
       ],
     },
-    ...(dishExample === null
-      ? []
-      : [
-          {
-            label: 'Dishes',
-            rows: [
+    {
+      label: 'Dishes',
+      rows: [
+        ['also make the rice', 'Adds another dish, by any words of its name'],
+        ['add the lime rice to the cook', 'Adds it without asking first'],
+        ...(dishExample === null
+          ? []
+          : ([
               [`switch to ${dishExample}`, 'Shows that dish'],
-              ['next recipe', 'Shows the next dish'],
-            ] as [string, string][],
-          },
-        ]),
+              ['next dish', 'Shows the next dish'],
+              ['what’s cooking', 'Says each dish and its step'],
+            ] as [string, string][])),
+      ],
+    },
     {
       label: 'Voice control',
       rows: [

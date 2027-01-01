@@ -44,6 +44,8 @@ interface SubviewHeaderProps {
   action?: ReactNode;
   /** Wraps a long title onto a second line instead of cutting it short. */
   isTitleWrapped?: boolean;
+  /** With a wrapped title, keeps both lines' height, so a control under a title that changes never moves. */
+  isTitleHeightKept?: boolean;
 }
 
 /** The round back chip every subview and site screen opens with, with a 40px tap area. */
@@ -76,6 +78,7 @@ export function SubviewHeader({
   className = 'mb-3',
   action,
   isTitleWrapped = false,
+  isTitleHeightKept = false,
 }: SubviewHeaderProps) {
   return (
     <div className={join('flex items-center gap-2', className)}>
@@ -86,6 +89,9 @@ export function SubviewHeader({
           isTitleWrapped
             ? 'line-clamp-2 wrap-break-word [@media(max-height:700px)]:line-clamp-1'
             : 'truncate',
+          isTitleWrapped &&
+            isTitleHeightKept &&
+            'min-h-[2lh] [@media(max-height:700px)]:min-h-0',
         )}
       >
         {title}
@@ -113,6 +119,8 @@ interface SubviewProps {
    */
   overlay?: boolean;
   isTitleWrapped?: boolean;
+  /** With a wrapped title, keeps both lines' height, so a control under a title that changes never moves. */
+  isTitleHeightKept?: boolean;
 }
 
 /**
@@ -130,6 +138,7 @@ function Subview({
   className,
   overlay = false,
   isTitleWrapped = false,
+  isTitleHeightKept = false,
 }: SubviewProps) {
   const goBack = onBack ?? onClose;
   const isViewShown = useIsViewShown();
@@ -208,6 +217,7 @@ function Subview({
                   onBack={goBack}
                   action={headerAction}
                   isTitleWrapped={isTitleWrapped}
+                  isTitleHeightKept={isTitleHeightKept}
                   className='min-h-14 py-2.5 [@media(max-height:499px)]:min-h-12 [@media(max-height:499px)]:py-1'
                 />
               </div>
@@ -236,6 +246,7 @@ function Subview({
             onBack={goBack}
             action={headerAction}
             isTitleWrapped={isTitleWrapped}
+            isTitleHeightKept={isTitleHeightKept}
             className='sticky-app-bar bg-background -mx-(--subview-pad) mb-3 min-h-14 px-(--subview-pad) py-2.5 [@media(max-height:499px)]:min-h-12 [@media(max-height:499px)]:py-1'
           />
         )}

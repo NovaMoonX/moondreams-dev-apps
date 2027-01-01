@@ -172,6 +172,11 @@ export function usePepperActions(screen: PepperScreen) {
         }
         return toSaid(result);
       }
+      if (command.kind === 'ADD_DISH' || command.kind === 'SWITCH_DISH') {
+        const dish = screenNow.runCook(command);
+        if (!dish.ok) return toSaid(dish);
+        return dish.speak ? { said: dish.speak } : {};
+      }
       const ticked =
         command.kind === 'GOT_INGREDIENT'
           ? screenNow.getTickChanges(command.queries, command.isOut)

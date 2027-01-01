@@ -319,6 +319,7 @@ export type PinchSubview =
       plate?: PlateCookRecipe[];
       /** Where a saved session left off, when the screen opens to pick it up. */
       resume?: CookingResume;
+      addedIds?: string[];
     }
   | {
       kind: 'plan';
@@ -781,12 +782,15 @@ export interface RecipeCost {
   lines: Map<string, LineCost>;
 }
 
-export type CookView = 'gather' | 'steps' | 'ingredients' | 'timers';
+export type CookView = 'gather' | 'steps' | 'ingredients' | 'timers' | 'add';
 
 /** A recipe of a planned plate that cooking holds, with what the plan has for it tonight. */
 export interface PlateCookRecipe {
   recipeId: string;
   servings: number;
+  plannedMealId?: string | null;
+  /** The planned meal's day, kept in a saved session so a pick-up can tell a meal that is gone from one outside the days loaded. */
+  plannedMealDate?: number | null;
 }
 
 /** A cooking timer as it is saved on this device: a wall-clock deadline while running, what was left while paused, when it rang once done. */
@@ -822,6 +826,12 @@ export interface CookingResume {
   startedAt?: number;
   /** Milliseconds spent on the gather screen and on each recipe's step so far. A session saved before it lacks the key, which reads as none. */
   stepClock?: Record<string, number>;
+  /** The dishes already cooked and recorded. A session saved before them lacks the key, which reads as none. */
+  finished?: string[];
+  /** The cook written for each finished dish, by recipe. A session saved before it lacks the key, which reads as none. */
+  cooked?: Record<string, string>;
+  /** The saved session's own id, so the screen that picks it up keeps writing to it and one from another tab never does. */
+  sessionId?: string;
 }
 
 export type ShareKind = 'RECIPE' | 'MEAL';

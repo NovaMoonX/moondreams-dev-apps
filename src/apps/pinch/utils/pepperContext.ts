@@ -117,8 +117,18 @@ export interface PepperScreenInput {
     section: string | null;
   } | null;
   servings: { title: string; servings: number }[];
+  /** Every dish on the line while the cook holds more than one; empty for a single recipe. */
+  dishes?: {
+    title: string;
+    step: number;
+    count: number;
+    isFinished: boolean;
+    isShown: boolean;
+  }[];
   timers: {
     name: string;
+    /** The dish a step's timer belongs to while the cook holds several. */
+    dish?: string | null;
     status: 'running' | 'paused' | 'done';
     leftMs: number;
   }[];
@@ -167,7 +177,11 @@ const getTimerLine = (timer: PepperScreenInput['timers'][number]) => {
     timer.status === 'done'
       ? 'rang, waiting to be dismissed'
       : `${formatClock(timer.leftMs)} left, ${timer.status}`;
-  return `- ${clip(plain(timer.name), MAX_NAME_CHARS)}: ${state}`;
+  const dish =
+    timer.dish === undefined || timer.dish === null
+      ? ''
+      : ` (for ${clip(plain(timer.dish), MAX_NAME_CHARS)})`;
+  return `- ${clip(plain(timer.name), MAX_NAME_CHARS)}${dish}: ${state}`;
 };
 
 const getLineText = (line: { name: string; amountText: string }) =>
@@ -243,6 +257,13 @@ export const buildPepperScreen = (input: PepperScreenInput) => {
       : []),
   ].join('\n');
   const blocks = [
+    {
+      heading: 'Dishes:',
+      lines: (input.dishes ?? []).map(
+        (dish) =>
+          `- ${clip(plain(dish.title), MAX_NAME_CHARS)}: ${dish.isFinished ? 'finished' : `step ${dish.step} of ${dish.count}`}${dish.isShown ? ', on screen' : ''}`,
+      ),
+    },
     {
       heading: 'Servings being made:',
       lines: input.servings.map(

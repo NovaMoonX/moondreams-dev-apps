@@ -169,6 +169,11 @@ export type CookCommand =
     }
   | { kind: 'SWITCH_RECIPE'; recipeId: string | null; candidates: string[] }
   | { kind: 'CYCLE_RECIPE'; direction: 1 | -1 }
+  /** "Also make the risotto": the name as said (any whole words of a title), or null for "add a dish", which opens the picker. `isAsked` when the phrase could be talk about the cook in front, so even one match is asked first. */
+  | { kind: 'ADD_DISH'; query: string | null; isAsked: boolean }
+  | { kind: 'SWITCH_DISH'; query: string }
+  | { kind: 'LIST_DISHES' }
+  | { kind: 'DISH_TIME_LEFT'; recipeId: string }
   | { kind: 'SET_SERVINGS'; change: CookServingsChange; recipeId?: string }
   | { kind: 'DISH_ANSWER'; recipeId: string }
   | { kind: 'TELL_SERVINGS' }
@@ -221,6 +226,8 @@ export type CookVoiceChoice =
 export interface CookVoiceContext {
   /** The recipes on screen, in plate order; one for a single recipe. */
   recipes: { id: string; title: string }[];
+  /** The person's recipes that have steps, which "also make the risotto" is matched against. */
+  library?: { id: string; title: string }[];
   shownRecipeId: string;
   /** The shown recipe's lines with every name each goes by; `isInStep` marks the lines the shown step names. */
   lines: { id: string; names: string[]; isInStep: boolean }[];
@@ -1127,7 +1134,7 @@ const MORE_TIME = new RegExp(
   String.raw`^(?<another>another )?(?<length>\d+(?:\.\d+)? ${LENGTH_UNITS})(?: (?:on|for|to|in) (?<rest>.+))?$`,
 );
 const TIME_LEFT_QUERY =
-  /^(?:how much time|how long|how many minutes)(?: is| are| do i have)?(?: left| remaining)?(?: (?:on|for|in|of|until|till) (?<query>.+))?$/;
+  /^(?:how much time|how long|how many minutes|time left|time remaining)(?: is| are| do i have)?(?: left| remaining)?(?: (?:on|for|in|of|until|till) (?<query>.+))?$/;
 
 /** "five more minutes" is "5 minutes", and what is left of the words once the length is taken out. */
 const readTimerWords = (text: string) => {
@@ -1388,6 +1395,23 @@ const YES_ANSWERS = new Set([
   'okay',
 ]);
 const NO_ANSWERS = new Set(['no', 'nope', 'wrong', 'not that one']);
+/** A yes to adding a dish: never a bare "ok", which is said to anyone in a kitchen. */
+const ADD_YES_ANSWERS = new Set([
+  ...[...YES_ANSWERS].filter((word) => word !== 'ok' && word !== 'okay'),
+  'add it',
+  'yes add it',
+  'yeah add it',
+  'yes please',
+  'do it',
+  'go ahead',
+]);
+const ADD_NO_ANSWERS = new Set([
+  ...NO_ANSWERS,
+  'none',
+  'none of them',
+  'neither',
+  'no thanks',
+]);
 
 const parseTimerAnswer = (
   text: string,
@@ -1439,6 +1463,12 @@ const parseDishAnswer = (
     .split(' ')
     .filter((word) => !ANSWER_NOISE.has(word))
     .join(' ');
+  if (dishes.length === 1 && ADD_YES_ANSWERS.has(text)) {
+    return { kind: 'DISH_ANSWER', recipeId: dishes[0].id };
+  }
+  if (ADD_NO_ANSWERS.has(text) && (dishes.length === 1 || text !== 'no')) {
+    return answer({ kind: 'NEVER_MIND' });
+  }
   const ordinal =
     trimmed === 'last'
       ? dishes.length
@@ -1448,10 +1478,15 @@ const parseDishAnswer = (
       ? [dishes[ordinal - 1]]
       : matchByName(
           trimmed,
-          dishes.map((dish) => ({ id: dish.id, names: [dish.title] })),
+          dishes.map((dish) => ({ ...dish, names: [dish.title] })),
+          true,
         );
-  return picked.length === 1
-    ? { kind: 'DISH_ANSWER', recipeId: picked[0].id }
+  const whole = picked.filter(
+    (dish) => toNameWords(dish.title).length === toNameWords(trimmed).length,
+  );
+  const sure = picked.length === 1 ? picked : whole;
+  return sure.length === 1
+    ? { kind: 'DISH_ANSWER', recipeId: sure[0].id }
     : null;
 };
 
@@ -1828,31 +1863,212 @@ const parseServings = (text: string): CookCommand | null => {
     : null;
 };
 
-const parseSwitch = (
-  text: string,
-  context: CookVoiceContext,
-): CookCommand | null => {
-  const query = text.match(SWITCH_PATTERN)?.groups?.query;
-  if (!query) return null;
+export const resolveSwitch = (
+  query: string,
+  recipes: { id: string; title: string }[],
+  shownRecipeId: string | null,
+): { recipeId: string | null; candidates: string[] } | null => {
   const matches = matchByName(
     query,
-    context.recipes.map((recipe) => ({ ...recipe, names: [recipe.title] })),
+    recipes.map((recipe) => ({ ...recipe, names: [recipe.title] })),
     true,
   );
   if (matches.length === 0) return null;
-  const others = matches.filter(
-    (recipe) => recipe.id !== context.shownRecipeId,
-  );
+  const others = matches.filter((recipe) => recipe.id !== shownRecipeId);
   const getRecipeId = () => {
     if (matches.length === 1) return matches[0].id;
     if (others.length === 1) return others[0].id;
     return null;
   };
   return {
-    kind: 'SWITCH_RECIPE',
     recipeId: getRecipeId(),
     candidates: matches.map((recipe) => recipe.id),
   };
+};
+
+const dishNameMatcher = createOptionMatcher<{ id: string; title: string }>({
+  names: (dish) => [dish.title],
+  foldPlurals: true,
+});
+
+export const findDishMatches = <T extends { id: string; title: string }>(
+  query: string,
+  pool: T[],
+): T[] => {
+  const byName = matchByName(
+    query,
+    pool.map((dish) => ({ ...dish, names: [dish.title] })),
+  );
+  if (byName.length > 0) return byName;
+  const close = dishNameMatcher.match(query, pool) as T | null;
+  return close ? [close] : [];
+};
+
+/** The ids of recipes whose whole title is what was said (an article, case, punctuation and a plural aside), never a part of a title or a near spelling. */
+export const matchDishByWholeName = (
+  query: string,
+  library: { id: string; title: string }[],
+): string[] => {
+  const wanted = toNameWords(query);
+  if (wanted.length === 0) return [];
+  return library
+    .filter((recipe) => {
+      const words = toNameWords(recipe.title);
+      return (
+        words.length === wanted.length &&
+        wanted.every((word) => words.includes(word))
+      );
+    })
+    .map((recipe) => recipe.id);
+};
+
+/** Every recipe an add-a-dish request could mean: a title holding each word said, in any order, most of its words said first, so a long title is found by a word or two. A near spelling only when nothing holds the words. */
+export const findDishesToAdd = <T extends { id: string; title: string }>(
+  query: string,
+  pool: T[],
+): T[] => {
+  const held = matchByName(
+    query,
+    pool.map((dish) => ({ ...dish, names: [dish.title] })),
+    true,
+  );
+  if (held.length > 0) {
+    const size = (dish: T) => toNameWords(dish.title).length;
+    return [...held].sort((a, b) => size(a) - size(b));
+  }
+  const close = dishNameMatcher.match(query, pool) as T | null;
+  return close ? [close] : [];
+};
+
+const parseSwitch = (
+  text: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  const query = text.match(SWITCH_PATTERN)?.groups?.query;
+  if (!query) return null;
+  const found = resolveSwitch(query, context.recipes, context.shownRecipeId);
+  return found ? { kind: 'SWITCH_RECIPE', ...found } : null;
+};
+
+const ADD_DISH_OPEN_PHRASES = new Set([
+  'add a dish',
+  'add another dish',
+  'add dish',
+  'add one more dish',
+  'add a recipe',
+  'add another recipe',
+]);
+const LIST_DISHES_PHRASES = new Set([
+  'whats cooking',
+  'what dishes',
+  'what dishes are cooking',
+  'what dishes do i have',
+  'what dishes are on',
+  'which dishes',
+  'list the dishes',
+  'list dishes',
+  'what are we cooking',
+  'what am i cooking',
+]);
+const ADD_DISH_AFTER_ALSO =
+  /^(?:and )?also (?:cook|make|start cooking|start making|start|put on) (?<query>.+?)(?: on)?$/;
+const ADD_DISH_BEFORE_TOO =
+  /^(?:cook|make|start cooking|start making|start|put) (?<query>.+?)(?: on)? (?:too|as well)$/;
+const ADD_DISH_TO_COOK =
+  /^add (?<query>.+?) to (?:the|my|this) (?:cook|cooking|session)$/;
+const MAX_DISH_NAME_WORDS = 6;
+const NOT_A_DISH_WORDS = new Set([
+  'it',
+  'them',
+  'that',
+  'this',
+  'tip',
+  'tips',
+  'note',
+  'notes',
+  'change',
+  'changes',
+  'timer',
+  'timers',
+  'alarm',
+  'serving',
+  'servings',
+  'portion',
+  'portions',
+  'people',
+  'more',
+  'another',
+  'minute',
+  'minutes',
+  'hour',
+  'hours',
+]);
+
+const readDishName = (raw: string) => {
+  const words = raw
+    .replace(/^(?:the|a|an|some) /, '')
+    .split(' ')
+    .filter(Boolean);
+  const isName =
+    words.length > 0 &&
+    words.length <= MAX_DISH_NAME_WORDS &&
+    !words.some(
+      (word) =>
+        QUERY_STOP_WORDS.has(word) ||
+        NOT_A_DISH_WORDS.has(word) ||
+        ALL_WORDS.has(word) ||
+        /\d/.test(word),
+    );
+  return isName ? words.join(' ') : null;
+};
+
+const parseAddDish = (
+  text: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  if (ADD_DISH_OPEN_PHRASES.has(text)) {
+    return { kind: 'ADD_DISH', query: null, isAsked: false };
+  }
+  const library = context.library ?? [];
+  const explicit = readDishName(
+    text.match(ADD_DISH_TO_COOK)?.groups?.query ?? '',
+  );
+  if (explicit !== null) {
+    return { kind: 'ADD_DISH', query: explicit, isAsked: false };
+  }
+  const raw = (
+    text.match(ADD_DISH_AFTER_ALSO) ?? text.match(ADD_DISH_BEFORE_TOO)
+  )?.groups?.query;
+  const query = raw === undefined ? null : readDishName(raw);
+  const held =
+    query === null
+      ? []
+      : matchByName(
+          query,
+          library.map((recipe) => ({ ...recipe, names: [recipe.title] })),
+        );
+  if (query === null || held.length === 0) return null;
+  return { kind: 'ADD_DISH', query, isAsked: true };
+};
+
+const parseDishTimeLeft = (
+  text: string,
+  context: CookVoiceContext,
+): CookCommand | null => {
+  if (context.recipes.length < 2) return null;
+  const query = text.match(TIME_LEFT_QUERY)?.groups?.query;
+  if (query === undefined) return null;
+  const read = readTimerWords(query);
+  if (read === null || read.hasNoun || read.isAll || read.name === null) {
+    return null;
+  }
+  const matches = matchByName(
+    read.name,
+    context.recipes.map((recipe) => ({ ...recipe, names: [recipe.title] })),
+  );
+  return matches.length === 1
+    ? { kind: 'DISH_TIME_LEFT', recipeId: matches[0].id }
+    : null;
 };
 
 /** The words said while a tip, note or change is being dictated: everything is the entry, except a way out. A phrase longer than a sentence or two is clipped at a word, never dropped. */
@@ -2189,6 +2405,13 @@ const parseOne = (
   if (renamed) return renamed;
   const named = parseTimeLeft(text, context);
   if (named) return named;
+  if (!isAsking) {
+    if (LIST_DISHES_PHRASES.has(text)) return { kind: 'LIST_DISHES' };
+    const added = parseAddDish(text, context);
+    if (added) return added;
+    const ofDish = parseDishTimeLeft(text, context);
+    if (ofDish) return ofDish;
+  }
   if (
     TIME_LEFT_PHRASES.has(text) ||
     TIME_LEFT_PHRASES.has(text.replace(TIMER_SUFFIX, ''))
@@ -2356,7 +2579,12 @@ export interface VoiceTimerState {
   clock: string;
   /** What the person called a timer they set themselves ("Pasta water"), so it is told by that and not by its length; null for a step's timer. */
   callName?: string | null;
+  /** The dish a step's timer belongs to while the session holds several; null otherwise. */
+  dishTitle?: string | null;
 }
+
+const forDish = (timer: VoiceTimerState) =>
+  timer.dishTitle ? ` for ${timer.dishTitle}` : '';
 
 const SPOKEN_LABEL_UNITS: Record<string, string> = {
   h: 'hour',
@@ -2383,14 +2611,14 @@ const describeOneTimer = (timer: VoiceTimerState) => {
   const spokenName = timer.callName ?? toSpokenLabel(timer.label);
   if (timer.status === 'done') {
     return {
-      show: `The ${shownName} timer is done`,
-      speak: `The ${spokenName} timer is done.`,
+      show: `The ${shownName} timer${forDish(timer)} is done`,
+      speak: `The ${spokenName} timer${forDish(timer)} is done.`,
     };
   }
   const isPaused = timer.status === 'paused';
   return {
-    show: `${timer.clock} left on the ${shownName} timer${isPaused ? ' (paused)' : ''}`,
-    speak: `${formatSpokenTime(timer.remainingMs)} left on the ${spokenName} timer.${isPaused ? " It's paused." : ''}`,
+    show: `${timer.clock} left on the ${shownName} timer${forDish(timer)}${isPaused ? ' (paused)' : ''}`,
+    speak: `${formatSpokenTime(timer.remainingMs)} left on the ${spokenName} timer${forDish(timer)}.${isPaused ? " It's paused." : ''}`,
   };
 };
 
@@ -2399,12 +2627,15 @@ export const describeTimersLeft = (timers: VoiceTimerState[], more = 0) => {
   if (timers.length === 1) return describeOneTimer(timers[0]);
   const parts = timers.map((timer) => {
     if (timer.status === 'done') {
-      return { show: 'Done', speak: `${timer.name} is done.` };
+      return {
+        show: 'Done',
+        speak: `${timer.name}${forDish(timer)} is done.`,
+      };
     }
     const paused = timer.status === 'paused' ? ', paused' : '';
     return {
       show: `${timer.clock} left${paused}`,
-      speak: `${timer.name}: ${formatSpokenTime(timer.remainingMs)} left${paused}.`,
+      speak: `${timer.name}${forDish(timer)}: ${formatSpokenTime(timer.remainingMs)} left${paused}.`,
     };
   });
   const isAllRunning = timers.every((timer) => timer.status === 'running');

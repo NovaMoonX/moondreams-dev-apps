@@ -24,7 +24,7 @@ import StatsTiles, {
 } from '@apps/pinch/components/calendar/StatsTiles';
 import AddToShoppingRow from '@apps/pinch/components/shared/AddToShoppingRow';
 import { MEAL_TYPE_LABELS, MEAL_TYPES } from '@apps/pinch/constants';
-import { usePinchOverlay } from '@apps/pinch/hooks/usePinchOverlay';
+import { useStartCooking } from '@apps/pinch/hooks/useStartCooking';
 import {
   selectCooksById,
   selectCostContext,
@@ -175,7 +175,7 @@ function DayDrawer({
   onEdit,
   onAddToShopping,
 }: DayDrawerProps) {
-  const { openSubview } = usePinchOverlay();
+  const startCooking = useStartCooking(uid);
   const mealsByDay = useAppSelector(selectPlannedByDay);
   const meals = mealsByDay.get(dayKey) ?? NO_MEALS;
   const costContext = useAppSelector(selectCostContext);
@@ -332,14 +332,15 @@ function DayDrawer({
           onEdit={onEdit}
           onStartCooking={(plate) => {
             if (plate.length === 0) return;
-            onClose();
-            openSubview({
-              kind: 'cook',
-              recipeId: plate[0].recipeId,
-              servings: plate[0].servings,
-              plannedMealId,
-              plate: plate.length > 1 ? plate : undefined,
-            });
+            void startCooking(
+              {
+                recipeId: plate[0].recipeId,
+                servings: plate[0].servings,
+                plannedMealId,
+                plate: plate.length > 1 ? plate : undefined,
+              },
+              onClose,
+            );
           }}
           footerEl={footerEl}
         />

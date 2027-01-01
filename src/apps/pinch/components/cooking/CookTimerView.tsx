@@ -234,11 +234,16 @@ function CookTimerView({
                 'border-[var(--pinch-drizzle)] bg-[var(--pinch-drizzle-soft)]',
             )}
           >
-            {recipeTitle !== null && (
-              <p className='text-muted-foreground truncate text-sm'>
-                {recipeTitle}
-              </p>
-            )}
+            {recipeTitle !== null &&
+              (isDone ? (
+                <h3 className='truncate text-2xl font-semibold'>
+                  {recipeTitle}
+                </h3>
+              ) : (
+                <p className='text-muted-foreground truncate text-sm'>
+                  {recipeTitle}
+                </p>
+              ))}
             <p className='text-base font-medium text-balance wrap-break-word'>
               {timer.stepName} · {timer.label}
               {isPaused && (
@@ -324,7 +329,9 @@ function CookTimerView({
               )}
             </div>
             <span role='status' className='sr-only'>
-              {isDone ? `The ${timer.label} timer is done.` : ''}
+              {isDone
+                ? `The ${timer.label} timer${recipeTitle === null ? '' : ` for ${recipeTitle}`} is done.`
+                : ''}
             </span>
           </section>
         </div>
